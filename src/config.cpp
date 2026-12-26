@@ -744,6 +744,8 @@ static const char kDefaultIni[] =
     "; Menu pressed alone reaches the game 0.12 s later, so that the pair does not also pause the game. A change counts from the\r\n"
     "; next opening.\r\n"
     "PadControl=1\r\n"
+    "; Settings pinned to the menu's Home page (P on a setting), up to five: Section.Key;Section.Key. Empty = the usual four.\r\n"
+    "Pins=\r\n"
     "; Language of the menu: 0 = Ukrainian, 1 = English (System, Language in the menu changes it).\r\n"
     "Language=-1\r\n"
     "; Settings menu inside the game, opened with F10.\r\n"

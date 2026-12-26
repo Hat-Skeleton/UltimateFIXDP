@@ -557,8 +557,14 @@ impl Studio {
                     (0, Kind::Line, "Репліка й анімація", "A line and a motion"),
                     (1, Kind::Reach, "Гравець у зоні", "The player in a zone"),
                     (1, Kind::Wait, "Настала година", "The hour has come"),
+                    (2, Kind::Fish, "Спіймати рибу", "Catch fish"),
+                    (2, Kind::Darts, "Очки в дартсі", "Score at darts"),
+                    (2, Kind::HaveItem, "Мати предмет", "Have an item"),
+                    (2, Kind::HaveMoney, "Мати гроші", "Have money"),
+                    (2, Kind::Drive, "Сісти за кермо", "Drive a car"),
+                    (2, Kind::Defeat, "Здолати ворогів", "Defeat enemies"),
                 ];
-                for (group, uk, en) in [(0, "Дії", "Actions"), (1, "Умови", "Conditions")] {
+                for (group, uk, en) in [(0, "Дії", "Actions"), (1, "Умови", "Conditions"), (2, "Завдання", "Goals")] {
                     let shown: Vec<_> = blocks.iter().filter(|b| b.0 == group && (needle.is_empty() || b.2.to_lowercase().contains(&needle) || b.3.to_lowercase().contains(&needle))).collect();
                     if shown.is_empty() {
                         continue;
@@ -584,6 +590,12 @@ impl Studio {
                         Kind::Line => self.t("репліка", "line"),
                         Kind::Reach => self.t("зона", "zone"),
                         Kind::Wait => self.t("година", "hour"),
+                        Kind::Fish => self.t("риба", "fish"),
+                        Kind::Darts => self.t("дартс", "darts"),
+                        Kind::HaveItem => self.t("предмет", "item"),
+                        Kind::HaveMoney => self.t("гроші", "money"),
+                        Kind::Drive => self.t("машина", "car"),
+                        Kind::Defeat => self.t("вороги", "enemies"),
                     };
                     let name = if s.title.trim().is_empty() { format!("{}. {what}", i + 1) } else { format!("{}. {}", i + 1, s.title.trim()) };
                     if Self::list_row(ui, &name, self.selected == Some(i), false).clicked() {
@@ -793,7 +805,14 @@ impl Studio {
                         remove = ui.add(egui::Label::new(RichText::new(t("Видалити", "Delete")).color(FAINT).size(12.0)).sense(Sense::click())).clicked();
                     });
                 });
-                let kinds = [(Kind::Talk, t("Розмова з вибором", "Talk with a choice")), (Kind::Line, t("Репліка й анімація", "A line and a motion")), (Kind::Reach, t("Гравець у зоні", "The player in a zone")), (Kind::Wait, t("Настала година", "The hour has come"))];
+                let kinds = [(Kind::Talk, t("Розмова з вибором", "Talk with a choice")), (Kind::Line, t("Репліка й анімація", "A line and a motion")), (Kind::Reach, t("Гравець у зоні", "The player in a zone")), (Kind::Wait, t("Настала година", "The hour has come")),
+                    (Kind::Fish, t("Спіймати рибу", "Catch fish")),
+                    (Kind::Darts, t("Очки в дартсі", "Score at darts")),
+                    (Kind::HaveItem, t("Мати предмет", "Have an item")),
+                    (Kind::HaveMoney, t("Мати гроші", "Have money")),
+                    (Kind::Drive, t("Сісти за кермо", "Drive a car")),
+                    (Kind::Defeat, t("Здолати ворогів", "Defeat enemies")),
+                ];
                 Self::prop(ui, t("Тип", "Kind"), |ui| {
                     let now = kinds.iter().find(|k| k.0 == step.kind).map(|k| k.1).unwrap_or("");
                     egui::ComboBox::from_id_salt("kind").selected_text(now).width(ui.available_width()).show_ui(ui, |ui| {
@@ -889,6 +908,53 @@ impl Studio {
                         ui.label(RichText::new(":00").color(FAINT));
                     });
                 }
+                if step.kind == Kind::Fish {
+                    let fish = |id: i32| match id {
+                        0 => t("будь-яка риба", "any fish").to_string(),
+                        1 => t("будь-який улов", "any catch").to_string(),
+                        _ => items.as_ref().and_then(|l| l.iter().find(|e| e.0 == id)).map(|e| e.1.clone()).unwrap_or_else(|| format!("№ {id}")),
+                    };
+                    Self::prop(ui, t("Що спіймати", "What to catch"), |ui| {
+                        egui::ComboBox::from_id_salt("goalfish").selected_text(fish(step.goal_item)).width(ui.available_width()).show_ui(ui, |ui| {
+                            for id in [0, 1, 117, 118, 119] {
+                                ui.selectable_value(&mut step.goal_item, id, fish(id));
+                            }
+                        });
+                    });
+                }
+                if step.kind == Kind::HaveItem {
+                    Self::prop(ui, t("Предмет", "Item"), |ui| {
+                        Self::number(ui, &mut step.goal_item, 1..=365);
+                        let name = items.as_ref().and_then(|l| l.iter().find(|e| e.0 == step.goal_item)).map(|e| e.1.clone()).unwrap_or_default();
+                        ui.label(RichText::new(name).color(FAINT).size(12.0));
+                    });
+                }
+                if step.kind.counts() {
+                    let (label, most) = match step.kind {
+                        Kind::Darts => (t("Очки за одну гру", "Points in one game"), 9999),
+                        Kind::HaveMoney => (t("Сума, $", "Sum, $"), 99999),
+                        _ => (t("Скільки", "How many"), 99),
+                    };
+                    Self::prop(ui, label, |ui| Self::number(ui, &mut step.goal_count, 1..=most));
+                }
+                if step.kind == Kind::HaveMoney || (step.kind == Kind::HaveItem && step.goal_item > 66) {
+                    Self::prop(ui, t("Забрати", "Take it away"), |ui| {
+                        let mut on = step.take != 0;
+                        if ui.checkbox(&mut on, t("коли крок виконано", "when the step is done")).changed() {
+                            step.take = on as i32;
+                        }
+                    });
+                }
+                if !step.kind.has_character() {
+                    Self::prop(ui, t("Ліміт, секунд", "Limit, seconds"), |ui| {
+                        let had = step.limit > 0;
+                        Self::number(ui, &mut step.limit, 0..=3600);
+                        if step.limit > 0 && !had && step.next_no == 0 {
+                            step.next_no = -1; // out of time: the quest fails
+                        }
+                        ui.label(RichText::new(t("0 = немає", "0 = none")).color(FAINT).size(12.0));
+                    });
+                }
 
                 ui.add_space(4.0);
                 let weather = [t("не міняти", "leave"), t("ясно", "clear"), t("хмарно", "cloudy"), t("дощ", "rain")];
@@ -963,6 +1029,7 @@ impl Studio {
                 }
 
                 let talk = step.kind == Kind::Talk;
+                let branches = step.branches();
                 let short = |next: i32| match next {
                     0 => t("далі", "next").to_string(),
                     -1 => t("кінець", "end").to_string(),
@@ -970,6 +1037,8 @@ impl Studio {
                 };
                 let summary = if talk {
                     format!("{} → {} · {} → {}", t("так", "yes"), short(step.next_yes), t("ні", "no"), short(step.next_no))
+                } else if branches {
+                    format!("→ {} · {} → {}", short(step.next_yes), t("час вийшов", "out of time"), short(step.next_no))
                 } else {
                     format!("→ {}", short(step.next_yes))
                 };
@@ -984,8 +1053,8 @@ impl Studio {
                     });
                     Self::prop(ui, t("Гроші", "Money"), |ui| Self::number(ui, &mut step.money, 0..=99999));
                     Self::prop(ui, if talk { t("Після «так»", "After \"yes\"") } else { t("Далі", "Then") }, |ui| Self::next_combo(ui, "nextyes", &mut step.next_yes, count, english));
-                    if talk {
-                        Self::prop(ui, t("Після «ні»", "After \"no\""), |ui| Self::next_combo(ui, "nextno", &mut step.next_no, count, english));
+                    if branches {
+                        Self::prop(ui, if talk { t("Після «ні»", "After \"no\"") } else { t("Час вийшов", "Out of time") }, |ui| Self::next_combo(ui, "nextno", &mut step.next_no, count, english));
                     }
                 }
                 if let Some(p) = teleport_to {
@@ -1057,8 +1126,8 @@ impl Studio {
 
     // ---- the canvas ---------------------------------------------------------------------------------------
 
-    fn port_position(rect: Rect, kind: Kind, yes: bool, zoom: f32) -> Pos2 {
-        if kind == Kind::Talk {
+    fn port_position(rect: Rect, branches: bool, yes: bool, zoom: f32) -> Pos2 {
+        if branches {
             pos2(rect.right(), rect.top() + (if yes { 44.0 } else { 64.0 }) * zoom)
         } else {
             pos2(rect.right(), rect.top() + 54.0 * zoom)
@@ -1088,11 +1157,11 @@ impl Studio {
             };
             for (i, s) in self.quest.steps.iter().enumerate() {
                 for yes in [true, false] {
-                    if !yes && s.kind != Kind::Talk {
+                    if !yes && !s.branches() {
                         continue;
                     }
-                    let from = Self::port_position(rects[i], s.kind, yes, zoom);
-                    let color = if s.kind != Kind::Talk { TEXT } else if yes { GREEN } else { CORAL };
+                    let from = Self::port_position(rects[i], s.branches(), yes, zoom);
+                    let color = if !s.branches() { TEXT } else if yes { GREEN } else { CORAL };
                     match self.quest.target_of(i, yes) {
                         Some(to) => {
                             painter.add(curve(from, pos2(rects[to].left(), rects[to].top() + 14.0 * zoom), color));
@@ -1128,6 +1197,12 @@ impl Studio {
                     Kind::Line => self.t("Репліка", "Line"),
                     Kind::Reach => self.t("Гравець у зоні", "Player in a zone"),
                     Kind::Wait => self.t("Настала година", "The hour has come"),
+                    Kind::Fish => self.t("Спіймати рибу", "Catch fish"),
+                    Kind::Darts => self.t("Очки в дартсі", "Score at darts"),
+                    Kind::HaveItem => self.t("Мати предмет", "Have an item"),
+                    Kind::HaveMoney => self.t("Мати гроші", "Have money"),
+                    Kind::Drive => self.t("Сісти за кермо", "Drive a car"),
+                    Kind::Defeat => self.t("Здолати ворогів", "Defeat enemies"),
                 };
                 painter.text(head.left_center() + vec2(10.0 * zoom, 0.0), egui::Align2::LEFT_CENTER, format!("{}. {kind}", i + 1), font(13.0), Color32::WHITE);
                 if now {
@@ -1138,21 +1213,27 @@ impl Studio {
                     Kind::Line => s.line.clone(),
                     Kind::Reach => format!("{:.0} · {:.0} · {:.0}   ·   {} {}", s.target.x, s.target.y, s.target.z, s.radius, self.t("м", "m")),
                     Kind::Wait => format!("{:02}:00", s.hour),
+                    Kind::Drive => s.title.clone(),
+                    Kind::HaveItem => format!("№ {} × {}", s.goal_item, s.goal_count),
+                    Kind::HaveMoney => format!("$ {}", s.goal_count),
+                    Kind::Fish | Kind::Darts | Kind::Defeat => format!("× {}", s.goal_count),
                 };
-                let room = rect.width() - (if s.kind == Kind::Talk { 54.0 } else { 20.0 }) * zoom;
+                let room = rect.width() - (if s.branches() { 54.0 } else { 20.0 }) * zoom;
                 let galley = painter.layout(summary, font(12.5), MUTED, room);
                 let clip = Rect::from_min_max(rect.min + vec2(10.0, 35.0) * zoom, pos2(rect.min.x + 10.0 * zoom + room, rect.bottom() - 6.0 * zoom));
                 painter.with_clip_rect(clip).galley(clip.min, galley, MUTED);
                 painter.circle_filled(pos2(rect.left(), rect.top() + 14.0 * zoom), 4.0 * zoom, MUTED);
 
                 for yes in [true, false] {
-                    if !yes && s.kind != Kind::Talk {
+                    if !yes && !s.branches() {
                         continue;
                     }
-                    let at = Self::port_position(rect, s.kind, yes, zoom);
-                    let color = if s.kind != Kind::Talk { MUTED } else if yes { GREEN } else { CORAL };
+                    let at = Self::port_position(rect, s.branches(), yes, zoom);
+                    let color = if !s.branches() { MUTED } else if yes { GREEN } else { CORAL };
                     if s.kind == Kind::Talk {
                         painter.text(at - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, if yes { self.t("так", "yes") } else { self.t("ні", "no") }, font(11.0), color);
+                    } else if !yes {
+                        painter.text(at - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, self.t("час вийшов", "out of time"), font(11.0), color);
                     }
                     let port = ui.interact(Rect::from_center_size(at, Vec2::splat(18.0)), ui.id().with(("port", i, yes)), Sense::drag());
                     painter.circle_filled(at, (if port.hovered() || port.dragged() { 7.0 } else { 5.0 }) * zoom, color);

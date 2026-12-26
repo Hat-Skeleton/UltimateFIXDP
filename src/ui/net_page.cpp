@@ -171,7 +171,7 @@ void Do(int action, bool) {
             break;
         case kStory:
             if (NetMode() == kNetOff && NetStoryHooks()) g_storyWish = !g_storyWish;
-            else if (!NetStoryHooks()) Error(L"Увімкніть «Кооператив» у «Гра і світ», «Експериментальне», і перезапустіть гру.", L"Turn on Co-op in Game and world, Experimental, and restart the game.");
+            else if (NetMode() == kNetOff) CoopSwitch();
             else Error(L"Правило обирають до запуску сервера.", L"This rule is chosen before the server starts.");
             break;
         case kFire: if (NetMode() >= kNetHost && NetAmAdmin()) NetAct(NetFire() ? net::kActFireOff : net::kActFireOn, 0); break;
@@ -340,8 +340,9 @@ void Lobby() {
 
     // the server's card
     const float cx = kCardX + 24, cw = kCardW - 48;
-    const wchar_t* note = !NetStoryHooks() ? T(L"Щоб пройти гру разом, увімкніть «Кооператив» у «Гра і світ», «Експериментальне», і перезапустіть гру. Між іграми йдуть лише числа й текст чату, жодних файлів.",
-                                               L"To play the story together, turn on Co-op in Game and world, Experimental, and restart the game. Only numbers and chat text go between the games, never files.")
+    const wchar_t* note = CoopWaits() ? T(L"Спільну історію ввімкнено: вона запрацює після перезапуску гри (кнопка внизу або R).", L"The shared story is on: it works after the game is restarted (the button below, or R).")
+                          : !NetStoryHooks() ? T(L"Щоб пройти гру разом, увімкніть «Спільну історію» тут: гра спитає про перезапуск. Її має ввімкнути кожен гравець. Між іграми йдуть лише числа й текст чату, жодних файлів.",
+                                               L"To play the story together, turn on Shared story here: the game asks for a restart. Every player turns it on. Only numbers and chat text go between the games, never files.")
                                            : T(L"Спільна історія ще експеримент: проходити гру разом можна, але не все перевірено. Між іграми йдуть лише числа й текст чату, жодних файлів.",
                                                L"The shared story is still an experiment: you can play it together, but not everything was checked. Only numbers and chat text go between the games, never files.");
     const int noteLines = DrawLines(note, 0, 0, 0, 15, 21, cw, 6, false);
@@ -351,7 +352,7 @@ void Lobby() {
     Field(T(L"Назва сервера", L"Server name"), g_cfg.netServerName, L"Greenvale", cx, 312, cw, 1, kFocusName);
     const bool admin = mode >= kNetHost && NetAmAdmin();
     FillRect(cx, 390, cw, 1, kHair);
-    SwitchRow(T(L"Спільна історія", L"Shared story"), kCardX + 8, 391, kCardW - 16, 40, mode == kNetOff ? g_storyWish && NetStoryHooks() : story, Do, kStory, mode == kNetOff && NetStoryHooks());
+    SwitchRow(T(L"Спільна історія", L"Shared story"), kCardX + 8, 391, kCardW - 16, 40, mode == kNetOff ? (NetStoryHooks() ? g_storyWish : CoopWaits()) : story, Do, kStory, mode == kNetOff);
     FillRect(cx, 432, cw, 1, kHair);
     SwitchRow(T(L"Вогонь по своїх", L"Friendly fire"), kCardX + 8, 433, kCardW - 16, 40, mode >= kNetHost && !story && NetFire(), Do, kFire, admin && !story);
     DrawLines(note, cx, 482, kMuted, 15, 21, cw, 6, true);

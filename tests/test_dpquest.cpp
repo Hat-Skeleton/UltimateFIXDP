@@ -3,7 +3,9 @@
 
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <string>
+#include <utility>
 
 using namespace ufx;
 
@@ -67,6 +69,48 @@ int main() {
     // nesting without an end, huge numbers
     CHECK(!Parse("{\"format\":\"dpquest\",\"version\":1,\"a\":" + std::string(5000, '[') + "}", m));
     CHECK(Parse("{\"format\":\"dpquest\",\"version\":1,\"steps\":[{\"radius\":1e400,\"hour\":-99999999999999999999,\"money\":1e-400}]}", m));
+
+    // the goals: every kind by its word, what an unknown word becomes, the fields of a goal
+    CHECK(Parse("{\"format\":\"dpquest\",\"version\":1,\"steps\":[{\"kind\":\"fish\",\"goal_item\":119,\"goal_count\":3,\"limit\":90,\"next_no\":-1},{\"kind\":\"darts\",\"goal_count\":500},"
+                "{\"kind\":\"have_item\",\"goal_item\":100,\"take\":1},{\"kind\":\"have_money\"},{\"kind\":\"drive\"},{\"kind\":\"defeat\"},{\"kind\":\"defeated\"},{\"kind\":\"dance\"}]}", m));
+    for (int i = 0; i < 6; ++i) CHECK(m.steps[i].kind == kMkFish + i);
+    CHECK(m.steps[6].kind == kMkTalk && m.steps[7].kind == kMkTalk);
+    CHECK(m.steps[0].goalItem == 119 && m.steps[0].goalCount == 3 && m.steps[0].limit == 90 && m.steps[1].goalCount == 500 && m.steps[2].take == 1);
+
+    CHECK(CatchCounts(0x75, 0, 0) && CatchCounts(0x77, 4, 0) && !CatchCounts(0x70, 0, 0) && !CatchCounts(-2, 3, 0));
+    CHECK(CatchCounts(0x70, 0, 1) && CatchCounts(-2, 3, 1) && !CatchCounts(0, 1, 1) && !CatchCounts(-2, 8, 1));
+    CHECK(CatchCounts(0x76, 0, 0x76) && !CatchCounts(0x75, 0, 0x76));
+    CatchWatch held = {true};
+    CHECK(!held.Look(true) && !held.Look(false) && held.Look(true) && !held.Look(true) && !held.Look(false) && held.Look(true));
+
+    static DownWatch down;
+    const auto round = [&](std::initializer_list<std::pair<unsigned, int>> all) {
+        int n = 0;
+        down.Begin();
+        for (const auto& [h, hp] : all) n += down.Look(h, hp);
+        down.End();
+        return n;
+    };
+    CHECK(round({{5, 100}, {6, 0}, {7, 40}}) == 0);  // number 6 lay there before
+    CHECK(round({{5, 20}, {6, 0}, {7, 0}}) == 1);
+    CHECK(round({{5, 0}, {6, 0}, {7, -3}}) == 1);
+    CHECK(round({}) == 0 && round({{5, 0}}) == 0);   // gone, and its number comes back on another one
+    CHECK(round({{5, 80}}) == 0 && round({{5, 0}}) == 1);
+    int n = 0;
+    down.Reset(), down.Begin();
+    for (unsigned h = 1; h <= 300; ++h) n += down.Look(h, 10);
+    down.End(), down.Begin();
+    for (unsigned h = 1; h <= 300; ++h) n += down.Look(h, 0);
+    CHECK(n == DownWatch::kMax);
+
+    StepClock clock;
+    clock.Start(0, 1000);
+    CHECK(!clock.Over(900000) && !clock.Warn(10000));
+    clock.Start(1, 0xFFFFFF00u);  // across the turn of the tick counter
+    CHECK(!clock.Over(0xFFFFFFF0u) && clock.left == 760);
+    CHECK(!clock.Over(500000) && clock.left == 510);  // a pause takes a quarter of a second
+    CHECK(clock.Warn(600) && !clock.Warn(600));
+    CHECK(!clock.Over(500200) && !clock.Over(500400) && clock.Over(500600) && !clock.Over(500800));
 
     if (g_failed) return 1;
     std::printf("test_dpquest: ok\n");

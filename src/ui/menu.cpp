@@ -1541,7 +1541,7 @@ Page g_pages[] = {
     OWN_PAGE(DrawHome),
     SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE,
     SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE,
-    SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE,
+    SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE,
     OWN_PAGE(DrawMods), OWN_PAGE(DrawModsAdd),
     OWN_PAGE(DrawNetLobby), OWN_PAGE(DrawNetServers), OWN_PAGE(DrawNetPlaces), OWN_PAGE(DrawNetRace), OWN_PAGE(DrawNetTest),
     OWN_PAGE(DrawTools), SETTINGS_PAGE, SETTINGS_PAGE, SETTINGS_PAGE, OWN_PAGE(ResidentsPage), OWN_PAGE(DrawStory),
@@ -1567,7 +1567,7 @@ inline int PageN() { return g_studio ? kStudioPages : g_editor ? kEditorPages : 
 // The line of sections at the top; each is a run of pages shown as tabs under it.
 const Tr kGfxTabs[4] = {{L"Екран", L"Screen"}, {L"Чіткість", L"Sharpness"}, {L"Світло й тіні", L"Light and shadows"}, {L"Колір і стиль", L"Colour and style"}};
 const Tr kCtlTabs[4] = {{L"Загальне", L"General"}, {L"Бій і машина", L"Combat and driving"}, {L"DualSense", L"DualSense"}, {L"Миша", L"Mouse"}};
-const Tr kWorldTabs[4] = {{L"Ґеймплей", L"Gameplay"}, {L"Мапа й мітка", L"Map and marker"}, {L"Дальність", L"Distance"}, {L"Експериментальне", L"Experimental"}};
+const Tr kWorldTabs[5] = {{L"Ґеймплей", L"Gameplay"}, {L"Мапа й мітка", L"Map and marker"}, {L"Дальність", L"Distance"}, {L"Машина", L"Car"}, {L"Експериментальне", L"Experimental"}};
 const Tr kModTabs[2] = {{L"Бібліотека", L"Library"}, {L"Як додати мод", L"How to add a mod"}};
 const Tr kNetTabs[5] = {{L"Лобі", L"Lobby"}, {L"Сервери", L"Servers"}, {L"Локації", L"Places"}, {L"Перегони", L"Races"}, {L"Тест наодинці", L"Try it alone"}};
 const Tr kToolTabs[6] = {{L"Усе", L"All"}, {L"Гравець", L"Player"}, {L"Світ", L"World"}, {L"Предмети й машини", L"Items and cars"}, {L"Жителі", L"Residents"}, {L"Сюжет", L"Story"}};
@@ -1581,7 +1581,7 @@ constexpr int kSections = 8;
 const Group kGroups[kSections] = {{{L"Головна", L"Home"}, kHome, 1, nullptr},
                                   {{L"Графіка", L"Graphics"}, kGfxScreen, 4, kGfxTabs},
                                   {{L"Керування", L"Controls"}, kCtlGeneral, 4, kCtlTabs},
-                                  {{L"Гра і світ", L"Game and world"}, kWorldPlay, 4, kWorldTabs},
+                                  {{L"Гра і світ", L"Game and world"}, kWorldPlay, 5, kWorldTabs},
                                   {{L"Моди", L"Mods"}, kMods, 2, kModTabs},
                                   {{L"Мультиплеєр", L"Multiplayer"}, kNetLobby, 5, kNetTabs},
                                   {{L"Інструменти", L"Tools"}, kTools, 6, kToolTabs},
@@ -1859,7 +1859,7 @@ bool Pressed(int vk) {
 
 const int kMenuKeys[] = {VK_F10, VK_ESCAPE, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_SPACE, VK_TAB,
                          VK_PRIOR, VK_NEXT, VK_LBUTTON, VK_RBUTTON, VK_BACK, 'Y', 'N', 'R', VK_F9, VK_F1,
-                         'V', 'Q', 'E', 'F', VK_DELETE, VK_F3};  // every key given to Pressed() must be here, or a held one counts every frame
+                         'V', 'Q', 'E', 'F', 'P', 'Z', VK_DELETE, VK_F3};  // every key given to Pressed() must be here, or a held one counts every frame
 
 void RememberKeys() {
     for (int vk : kMenuKeys) g_prev[vk] = Down(vk) ? 1 : 0;
@@ -1943,10 +1943,31 @@ void FlushUnsaved() {
     Log("menu: %S = %d", it.key, *it.value);
 }
 
+// ---- Ctrl+Z: the changes made since the game was started, newest last. Those of one frame (a quality preset, "restore defaults")
+// are one step; a drag or a held direction is one too.
+struct Undo {
+    Item* item;
+    int was;
+    unsigned frame;
+};
+Undo g_undo[256];
+int g_undoCount = 0;
+bool g_undoing = false;
+
+void UndoNote(Item& it) {
+    if (g_undoing || !it.key || g_unsaved == &it) return;
+    if (g_undoCount == 256) {
+        for (int i = 128; i < 256; ++i) g_undo[i - 128] = g_undo[i];
+        g_undoCount = 128;
+    }
+    g_undo[g_undoCount++] = {&it, *it.value, g_motionFrame};
+}
+
 void SetValue(Item& it, int v) {
     if (v < it.lo) v = it.lo;
     if (v > it.hi) v = it.hi;
     if (v == *it.value) return;
+    UndoNote(it);
     *it.value = v;
     if (it.kind == kBool) {  // its knob slides over (DrawItemRow)
         g_flipItem = &it;
@@ -1963,6 +1984,29 @@ void SetValue(Item& it, int v) {
         if (it.key) Log("menu: %S = %d", it.key, v);
     }
     if (it.apply) it.apply();
+}
+
+void UndoLast() {
+    FlushUnsaved();
+    if (!g_undoCount) {
+        ShowNotice(L"Нема чого скасовувати", L"Nothing to undo", L"Від запуску гри нічого не змінено.", L"Nothing was changed since the game started.", 3);
+        return;
+    }
+    const unsigned frame = g_undo[g_undoCount - 1].frame;
+    int n = 0;
+    Item* last = nullptr;
+    g_undoing = true;
+    while (g_undoCount && g_undo[g_undoCount - 1].frame == frame) {
+        const Undo u = g_undo[--g_undoCount];
+        SetValue(*u.item, u.was);
+        last = u.item;
+        ++n;
+    }
+    g_undoing = false;
+    wchar_t text[160];
+    if (n == 1) lstrcpynW(text, Loc(Tx(last->label)), 160);
+    else wsprintfW(text, g_cfg.language == 1 ? L"Settings put back: %d" : L"Повернено налаштувань: %d", n);
+    ShowNotice(L"Скасовано", L"Undone", text, text, 3);
 }
 
 int g_confirm = 0;  // 0 nothing, 1 asking about this page, 2 asking about everything, 3 asking to restart the game
@@ -1993,6 +2037,9 @@ bool g_helpOpen = false;
 int g_helpScroll = 0;  // its first visible line
 int g_helpMax = 0;     // the largest first line, from the last frame it was drawn
 int g_helpPage = 1;    // lines that PgUp / PgDn (LT / RT) move it
+
+void PinToggle(const Item& it);
+bool Pinned(const Item& it);
 
 void OpenHelp() {
     g_helpOpen = true;
@@ -2297,7 +2344,7 @@ const wchar_t* RowName(const Item& it, wchar_t* out) {
     }
     return out;
 }
-bool Experimental(const Item& it) { return g_page == kWorldExperimental || Contains(it.label.en, L"experiment"); }
+bool Experimental(const Item& it) { return g_page == kWorldExperimental || g_page == kWorldCar || Contains(it.label.en, L"experiment"); }
 
 // A value in few words: the name of a ready value (2x), else as FormatValue writes it.
 void ShortValue(const Item& it, int v, wchar_t* out) {
@@ -2530,7 +2577,7 @@ struct Hot {
     float x, y, w, h;
     int action, arg;
 };
-enum { kActPage, kActFilter, kActSearch, kActRestart, kActBack, kActDefault, kActNextTab, kActAccept, kActCompare, kActDetails, kActShot, kActHide };
+enum { kActPage, kActFilter, kActSearch, kActRestart, kActBack, kActDefault, kActNextTab, kActAccept, kActCompare, kActDetails, kActShot, kActHide, kActPin };
 Hot g_hot[40];
 int g_hotCount = 0;
 void HotAdd(float x, float y, float w, float h, int action, int arg = 0) {
@@ -2546,12 +2593,13 @@ int HotAt(float mx, float my) {
 // Typed with the keyboard of the game's window, or picked letter by letter with the pad; a result is a setting of the panel's
 // pages by its name or its short line.
 struct Found {
-    short page, item;
+    short page, item;  // item -1: the page itself; page -1: a window of its own (item 0 the photo mode, 1 the quest editor)
 };
+const Tr kWindows[2] = {{L"Фоторежим", L"Photo mode"}, {L"Редактор квестів", L"Quest editor"}};
 bool g_searching = false;
 wchar_t g_query[40];
 int g_queryLen = 0, g_foundCount = 0, g_foundSel = 0, g_foundScroll = 0;
-Found g_found[64];
+Found g_found[160];
 constexpr int kFoundShown = 9;
 constexpr float kFoundX = 224, kFoundR = 1056, kFoundTop = 186, kFoundH = 50;
 // the pad's letters: four in a row beside the results
@@ -2573,14 +2621,26 @@ bool Holds(const wchar_t* text, const wchar_t* lowerQuery) {
 
 void Search() {
     g_foundCount = g_foundSel = g_foundScroll = 0;
-    if (!g_queryLen) return;
+    if (!g_queryLen) {  // nothing typed: everything that was changed, on every page
+        for (int p = 0; p < kMainPages; ++p)
+            for (int i = 0; !g_pages[p].about && i < g_pages[p].count && g_foundCount < 160; ++i)
+                if (g_pages[p].items[i].key && Changed(g_pages[p].items[i])) g_found[g_foundCount++] = {(short)p, (short)i};
+        return;
+    }
     wchar_t q[40];
     lstrcpynW(q, g_query, 40);
     CharLowerW(q);
+    for (int i = 0; i < 2; ++i)
+        if (Holds(kWindows[i].uk, q) || Holds(kWindows[i].en, q)) g_found[g_foundCount++] = {-1, (short)i};
+    for (const Group& g : kGroups)
+        for (int i = 0; i < g.count; ++i) {
+            const Tr& name = g.tabs ? g.tabs[i] : g.name;
+            if (Holds(name.uk, q) || Holds(name.en, q) || (!i && (Holds(g.name.uk, q) || Holds(g.name.en, q)))) g_found[g_foundCount++] = {(short)(g.first + i), -1};
+        }
     for (int p = 0; p < kMainPages; ++p) {
         const Page& pg = g_pages[p];
         if (pg.about || !pg.items) continue;
-        for (int i = 0; i < pg.count && g_foundCount < 64; ++i) {
+        for (int i = 0; i < pg.count && g_foundCount < 160; ++i) {
             const Item& it = pg.items[i];
             if (it.value == &g_resetPick) continue;
             // in the menu's language, in the other one, and in a community translation
@@ -2638,7 +2698,10 @@ void SearchStart() {
 void SearchJump(int n) {
     if (n < 0 || n >= g_foundCount) return;
     g_searching = false;
-    OpenSetting(g_found[n].page, g_found[n].item);
+    const Found f = g_found[n];
+    if (f.page < 0) f.item ? MsOpen() : StudioOpen();
+    else if (f.item < 0) SelectPage(f.page);
+    else OpenSetting(f.page, f.item);
 }
 
 void TypeLetter(int n) {
@@ -2850,6 +2913,7 @@ void RunHot(const Hot& h) {
             break;
         case kActCompare: if (it && CanCompare(*it)) CompareStart(*it); break;
         case kActDetails: if (it) OpenHelp(); break;
+        case kActPin: if (it) PinToggle(*it); break;
         case kActShot: RequestScreenshot(); break;
         case kActHide: g_open = false; break;  // the camera flies on; F10 brings the panel back
         default: break;
@@ -2898,6 +2962,8 @@ void HelpInput(unsigned pad) {
     // a click outside the card closes it and does nothing else
     float mx, my;
     const bool outside = Pressed(VK_LBUTTON) && MousePosition(&mx, &my) && (mx < kHelpX || mx >= kHelpX + kHelpW || my < kHelpY || my >= kHelpY + g_helpH);
+    const Item* it = Chosen();
+    if (it && (Pressed('P') || (pad & kPadX))) PinToggle(*it);
     if (Pressed(VK_ESCAPE) || Pressed(VK_F1) || (pad & (kPadBack | kPadDetails)) || outside) g_helpOpen = false;
 }
 
@@ -3080,6 +3146,12 @@ void HandleInput(bool foreground) {
         if (click) g_editing = false;  // a click elsewhere cancels
         return;
     }
+    if (Down(VK_CONTROL) && Pressed('Z')) {
+        UndoLast();
+        g_wheel = 0;
+        return;
+    }
+    if (chosen && !side && Pressed('P')) PinToggle(*chosen);
     if (chosen && (Pressed(VK_F1) || (pad & kPadDetails))) {
         OpenHelp();
         g_wheel = 0;
@@ -3795,7 +3867,9 @@ void DrawHints() {
     float x = 56;
     if (g_helpOpen) {
         x = DrawHint(L"A", L"↑ ↓", en ? L"Scroll" : L"Гортати", x, y, -1);
-        DrawHint(L"B", L"Esc", en ? L"Close" : L"Закрити", x, y, -1);
+        x = DrawHint(L"B", L"Esc", en ? L"Close" : L"Закрити", x, y, -1);
+        const Item* open = Chosen();
+        if (open && open->key) DrawHint(L"X", L"P", Pinned(*open) ? (en ? L"Take off Home" : L"Прибрати з головної") : (en ? L"Pin to Home" : L"Закріпити на головній"), x, y, -1);
         return;
     }
     const Item* it = Chosen();
@@ -3819,7 +3893,14 @@ void DrawHints() {
     }
     if (g_page != kHome && !SelectedTriggerKind()) x = DrawHint(L"LT RT", L"Tab", en ? L"Tab" : L"Вкладка", x, y, kActNextTab);
     if (it || g_page == kHome) x = DrawHint(L"Y", L"Ctrl F", en ? L"Search" : L"Пошук", x, y, kActSearch);
-    DrawHint(L"B", L"Esc", en ? L"To the game" : L"До гри", x, y, kActBack);
+    x = DrawHint(L"B", L"Esc", en ? L"To the game" : L"До гри", x, y, kActBack);
+    // what is good to know but not needed: only where there is room, and with the keyboard
+    const float most = PendingCount() || ModsChanged() ? 840.f : 1224.f;
+    auto spare = [&](const wchar_t* key, const wchar_t* text, int action) {
+        if (!g_padMode && DrawHint(nullptr, key, text, x, y, -1, false) - 24 <= most) x = DrawHint(nullptr, key, text, x, y, action);
+    };
+    if (it && it->key && !SideWindow()) spare(L"P", Pinned(*it) ? (en ? L"Off Home" : L"З головної") : (en ? L"To Home" : L"На головну"), kActPin);
+    if (it && g_undoCount) spare(L"Ctrl Z", en ? L"Undo" : L"Скасувати", -1);
     DrawRestartButton();
 }
 
@@ -3841,6 +3922,10 @@ int Facts(const Item& it, Fact* f) {
         f[n].value[0] = 0;
         return f[n++].value;
     };
+    if (g_page == kCtlSense) {  // these rows do nothing without the controller
+        const bool here = DualSenseConnected();
+        lstrcpyW(add(L"DualSense", here ? kText : kWarn), here ? (en ? L"connected" : L"підключено") : (en ? L"not found" : L"не знайдено"));
+    }
     if (it.def != kNoDefault) ShortValue(it, it.def, add(en ? L"Default" : L"Типово", kText));
     if (it.format == FormatScale) {
         const int base = g_cfg.outputWidth ? g_cfg.outputWidth : 1280;
@@ -3953,7 +4038,13 @@ void DrawChoices(const Item& it) {
 void DrawSearch() {
     const bool en = g_cfg.language == 1;
     FillRect(0, 0, 1280, 720, 0xFF0A0A0D);
-    DrawText(en ? L"Search all the settings" : L"Пошук серед усіх налаштувань", 240, 72, 0xFFC9C9CC, 16);
+    DrawText(en ? L"Search all the settings and pages" : L"Пошук серед усіх налаштувань і сторінок", 240, 72, 0xFFC9C9CC, 16);
+    if (!g_queryLen) {
+        wchar_t text[96];
+        if (g_foundCount) wsprintfW(text, en ? L"Start typing. Changed by you: %d" : L"Почніть писати. Змінено вами: %d", g_foundCount);
+        else lstrcpyW(text, en ? L"Start typing. Nothing was changed yet." : L"Почніть писати. Поки що нічого не змінено.");
+        DrawText(text, 256, 116, kFaint, 20);
+    }
     const float qw = g_queryLen ? DrawPlain(g_query, 240, 94, kLight, 52, kTitle) : 0.f;
     if ((GetTickCount() / 500) % 2 == 0 || !g_queryLen) FillRect(240 + qw + 4, 104, 3, 44, kAccentText);
     FillRect(240, 163, 800, 3, kLight);
@@ -3961,9 +4052,18 @@ void DrawSearch() {
         const float y = kFoundTop + (float)(i - g_foundScroll) * kFoundH, centre = y + kFoundH / 2;
         const bool sel = i == g_foundSel && !g_onLetters;
         const int page = g_found[i].page;
+        if (sel) FillRect(kFoundX, y, kFoundR - kFoundX, kFoundH, kLight);
+        if (page < 0 || g_found[i].item < 0) {  // a page or a window
+            const Group& in = kGroups[page < 0 ? SectionOf(kTools) : SectionOf(page)];
+            const Tr& title = page < 0 ? kWindows[g_found[i].item] : in.tabs ? in.tabs[page - in.first] : in.name;
+            DrawFitted(Loc(Tx(title)), 240, MidY(centre, 17), sel ? kInk : kText, 17, 440, kSemibold);
+            DrawFitted(Loc(Tx(in.name)), 700, MidY(centre, 16), sel ? kInkMuted : 0xFFB4B4B8, 16, 230);
+            TextRight(en ? L"page" : L"сторінка", 1040 - 28, centre, sel ? kInkMuted : 0xFFB4B4B8, 16);
+            DrawIcon(kIconArrow, 1040 - 20, centre - 10, 20, sel ? kInk : kText);
+            continue;
+        }
         const Item& it = g_pages[page].items[g_found[i].item];
         const Group& g = kGroups[SectionOf(page)];
-        if (sel) FillRect(kFoundX, y, kFoundR - kFoundX, kFoundH, kLight);
         wchar_t name[120], where[96], value[80];
         ShortValue(it, *it.value, value);
         if (IsActionRow(it)) value[0] = 0;
@@ -4044,7 +4144,7 @@ bool UpdateLine(wchar_t* t, u32* color) {
     return true;
 }
 
-// The settings the home page shows, by their Ukrainian labels.
+// The settings the home page shows when the player has pinned none, by their Ukrainian labels.
 const wchar_t* const kHomeRows[4] = {L"Роздільність 3D", L"Кут огляду в грі, %", L"Вигляд кадру в грі", L"Складність (нова гра і зараз)"};
 bool FindByLabel(const wchar_t* label, int* page, int* item) {
     for (int p = 0; p < kMainPages; ++p)
@@ -4057,11 +4157,89 @@ bool FindByLabel(const wchar_t* label, int* page, int* item) {
     return false;
 }
 
+// The pinned ones: [Menu] Pins, "Section.Key;Section.Key" (the ini is not in Unicode, a label would not survive it).
+constexpr int kPins = 5;
+Item* g_pins[kPins];
+int g_pinCount = -1;  // -1 = not read yet
+
+void PinsRead() {
+    if (g_pinCount >= 0) return;
+    g_pinCount = 0;
+    wchar_t all[512], name[96];
+    GetPrivateProfileStringW(L"Menu", L"Pins", L"", all, 512, g_paths.iniFile);
+    for (const wchar_t* at = all; *at && g_pinCount < kPins;) {
+        int n = 0;
+        while (at[n] && at[n] != L';') ++n;
+        for (int p = 0; p < kMainPages; ++p)
+            for (int i = 0; !g_pages[p].about && i < g_pages[p].count && g_pinCount < kPins; ++i) {
+                Item& it = g_pages[p].items[i];
+                if (!it.key || !it.section || lstrlenW(it.key) + lstrlenW(it.section) > 90) continue;
+                wsprintfW(name, L"%s.%s", it.section, it.key);
+                if (lstrlenW(name) != n || Pinned(it)) continue;
+                int k = 0;
+                while (k < n && name[k] == at[k]) ++k;
+                if (k == n) g_pins[g_pinCount++] = &it;
+            }
+        at += n;
+        if (*at) ++at;
+    }
+}
+bool Pinned(const Item& it) {
+    PinsRead();
+    for (int i = 0; i < g_pinCount; ++i)
+        if (g_pins[i] == &it) return true;
+    return false;
+}
+void PinToggle(const Item& it) {
+    if (!it.key || !it.section || SideWindow()) return;
+    const wchar_t* name = Loc(Tx(it.label));
+    if (Pinned(it)) {
+        int n = 0;
+        for (int i = 0; i < g_pinCount; ++i)
+            if (g_pins[i] != &it) g_pins[n++] = g_pins[i];
+        g_pinCount = n;
+        ShowNotice(L"Прибрано з головної", L"Off the Home page", name, name, 3);
+    } else if (g_pinCount >= kPins) {
+        ShowNotice(L"На головній уже п'ять", L"Home holds five already", L"Спершу приберіть одне: P на ньому.", L"Take one off first: P on it.", 4);
+        return;
+    } else {
+        g_pins[g_pinCount++] = const_cast<Item*>(&it);
+        ShowNotice(L"Закріплено на головній", L"Pinned to the Home page", name, name, 3);
+    }
+    wchar_t all[512] = L"";
+    for (int i = 0; i < g_pinCount; ++i) {
+        if (lstrlenW(all) + lstrlenW(g_pins[i]->section) + lstrlenW(g_pins[i]->key) + 3 >= 512) break;
+        if (i) lstrcatW(all, L";");
+        lstrcatW(all, g_pins[i]->section);
+        lstrcatW(all, L".");
+        lstrcatW(all, g_pins[i]->key);
+    }
+    WritePrivateProfileStringW(L"Menu", L"Pins", g_pinCount ? all : nullptr, g_paths.iniFile);
+    Log("menu: pinned to the home page: %d", g_pinCount);
+}
+// The n-th setting of the home page.
+bool HomeSetting(int n, int* page, int* item) {
+    PinsRead();
+    if (!g_pinCount) return n < 4 && FindByLabel(kHomeRows[n], page, item);
+    if (n >= g_pinCount) return false;
+    for (int p = 0; p < kMainPages; ++p)
+        if (!g_pages[p].about && g_pins[n] >= g_pages[p].items && g_pins[n] < g_pages[p].items + g_pages[p].count) {
+            *page = p;
+            *item = (int)(g_pins[n] - g_pages[p].items);
+            return true;
+        }
+    return false;
+}
+int HomeSettings() {
+    PinsRead();
+    return g_pinCount ? g_pinCount : 4;
+}
+
 void HomeRow(int row, bool) {
     int page, item;
     if (row == 0) g_open = false;
-    else if (row == 5) AskRestart();
-    else if (FindByLabel(kHomeRows[row - 1], &page, &item)) OpenSetting(page, item);
+    else if (row == HomeSettings() + 1) AskRestart();
+    else if (HomeSetting(row - 1, &page, &item)) OpenSetting(page, item);
 }
 void GoPage(int page, bool) { SelectPage(page); }
 void GoPhoto(int, bool) { StudioOpen(); }
@@ -4099,23 +4277,23 @@ void DrawHome(int context) {
     DrawFitted(line, 56, 184, color, 17, 700);
 
     const bool wait = PendingCount() || ModsChanged();
-    const int rows = wait ? 6 : 5;
-    const float h = wait ? 40.f : 44.f;
+    const int last = HomeSettings() + 1, rows = wait ? last + 1 : last;
+    const float h = rows <= 5 ? 44.f : rows == 6 ? 40.f : 35.f;
     for (int i = 0; i < rows; ++i) {
         const float y = 222 + (float)i * h, centre = y + h / 2;
         const bool sel = HitAdd(40, y, 560, h, HomeRow, i, kHitList);
         if (sel) FillRect(40, y, 560, h, kLight);
-        const u32 text = sel ? kInk : i == 5 ? kWarn : kText;
+        const u32 text = sel ? kInk : i == last ? kWarn : kText;
         if (i == 0) {
             TextMid(en ? L"Back to the game" : L"Повернутися до гри", 56, centre, text, 17, kSemibold);
-        } else if (i == 5) {
+        } else if (i == last) {
             TextMid(en ? L"Restart the game" : L"Перезапустити гру", 56, centre, text, 17, kSemibold);
             if (PendingCount()) wsprintfW(line, en ? L"changes waiting: %d" : L"чекають змін: %d", PendingCount());
             else lstrcpyW(line, en ? L"the mods changed" : L"моди змінилися");
             TextRight(line, 584, centre, text, 17, kSemibold);
         } else {
             int page, item;
-            if (!FindByLabel(kHomeRows[i - 1], &page, &item)) continue;
+            if (!HomeSetting(i - 1, &page, &item)) continue;
             const Item& it = g_pages[page].items[item];
             wchar_t name[120];
             TextMid(RowName(it, name), 56, centre, text, 17, kSemibold);
@@ -4181,6 +4359,14 @@ void DrawLanguages(int context) {
 }
 
 void AboutLogs(int, bool) { OpenLogFolder(); }
+// The report is written, its folder is shown and the page for a new issue opens: the player attaches the two files.
+void AboutReport(int, bool) {
+    WriteDiagnosticReport();
+    OpenLogFolder();
+    OpenWebPage(L"https://github.com/LittleBitUA/UltimateFIXDP/issues/new");
+    ShowNotice(L"Опишіть проблему в браузері", L"Describe the problem in the browser", L"Додайте з відкритої теки файли ufx.log та ufx_report.txt.",
+               L"Attach ufx.log and ufx_report.txt from the folder that opened.", 8);
+}
 void AboutSite(int, bool) { OpenWebPage(L"https://ultimatefixdp.github.io"); }
 
 void DrawAbout(int context) {
@@ -4211,8 +4397,10 @@ void DrawAbout(int context) {
         y += 36;
     }
     y += 18;
-    const float w = Button(en ? L"Open the log folder" : L"Відкрити теку журналів", 56, y, 0, 44, kButtonLight, AboutLogs);
-    Button(L"ultimatefixdp.github.io", 56 + w + 12, y, 0, 44, kButtonGrey, AboutSite);
+    float x = 56;
+    x += Button(en ? L"Report a problem" : L"Повідомити про проблему", x, y, 0, 44, kButtonLight, AboutReport) + 12;
+    x += Button(en ? L"Open the log folder" : L"Відкрити теку журналів", x, y, 0, 44, kButtonGrey, AboutLogs) + 12;
+    Button(L"ultimatefixdp.github.io", x, y, 0, 44, kButtonGrey, AboutSite);
     u32 color;
     if (UpdateLine(line, &color)) DrawFitted(line, 56, y + 62, color, 17, 1100);
 }
@@ -5127,6 +5315,15 @@ bool PanelRoom(float* right, float* top) {
     return true;
 }
 void OpenMenuPage(int netTab) { SelectPage(kNetLobby + netTab); }
+// The co-op's option from the lobby: on (or off again while it waits), and the question about the restart it needs.
+bool CoopWaits() { return g_cfg.netStory && !NetStoryHooks(); }
+void CoopSwitch() {
+    int page, item;
+    if (NetStoryHooks() || !FindByLabel(L"Кооператив: пройти гру разом", &page, &item)) return;
+    Item& it = g_pages[page].items[item];
+    SetValue(it, *it.value ? 0 : 1);
+    if (*it.value) AskRestart();
+}
 void CloseMenu() { if (g_open && !g_studio && !g_editor) g_open = false; }
 bool PadHintsShown() { return g_open && g_padMode; }
 void SwallowEscapeKey() { g_swallowEsc = true; }

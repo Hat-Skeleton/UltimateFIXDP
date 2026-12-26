@@ -13,6 +13,12 @@ pub enum Kind {
     Line,
     Reach,
     Wait,
+    Fish,
+    Darts,
+    HaveItem,
+    HaveMoney,
+    Drive,
+    Defeat,
 }
 
 impl Kind {
@@ -22,6 +28,12 @@ impl Kind {
             Kind::Line => 1,
             Kind::Reach => 2,
             Kind::Wait => 3,
+            Kind::Fish => 4,
+            Kind::Darts => 5,
+            Kind::HaveItem => 6,
+            Kind::HaveMoney => 7,
+            Kind::Drive => 8,
+            Kind::Defeat => 9,
         }
     }
     pub fn from_number(n: i32) -> Kind {
@@ -29,11 +41,21 @@ impl Kind {
             1 => Kind::Line,
             2 => Kind::Reach,
             3 => Kind::Wait,
+            4 => Kind::Fish,
+            5 => Kind::Darts,
+            6 => Kind::HaveItem,
+            7 => Kind::HaveMoney,
+            8 => Kind::Drive,
+            9 => Kind::Defeat,
             _ => Kind::Talk,
         }
     }
     pub fn has_character(self) -> bool {
         matches!(self, Kind::Talk | Kind::Line)
+    }
+    /// A goal with a number: catches, points, things, dollars, enemies.
+    pub fn counts(self) -> bool {
+        matches!(self, Kind::Fish | Kind::Darts | Kind::HaveItem | Kind::HaveMoney | Kind::Defeat)
     }
 }
 
@@ -97,6 +119,16 @@ pub struct Step {
     // wait for an hour
     #[serde(default)]
     pub hour: i32,
+    // a goal: which thing (fish: 0 any fish, 1 any catch, 117..=119 that one), how many, whether it is taken away
+    #[serde(default)]
+    pub goal_item: i32,
+    #[serde(default = "one")]
+    pub goal_count: i32,
+    #[serde(default)]
+    pub take: i32,
+    /// Seconds the step gives, 0 = no limit. When they are over the quest goes to `next_no`, or fails when that is -1.
+    #[serde(default)]
+    pub limit: i32,
     // when the step begins
     #[serde(default)]
     pub teleport: Option<Place>,
@@ -128,6 +160,10 @@ pub struct Step {
 }
 
 impl Step {
+    /// Whether the step has a second way out: the second answer, or the time running out.
+    pub fn branches(&self) -> bool {
+        self.kind == Kind::Talk || (!self.kind.has_character() && self.limit > 0)
+    }
     pub fn new(kind: Kind) -> Step {
         Step {
             kind,
@@ -146,6 +182,14 @@ impl Step {
             radius: 15,
             zone: -1,
             hour: 12,
+            goal_item: if kind == Kind::HaveItem { 100 } else { 0 },
+            goal_count: match kind {
+                Kind::Darts => 500,
+                Kind::HaveMoney => 100,
+                _ => 1,
+            },
+            take: 0,
+            limit: 0,
             teleport: None,
             set_hour: -1,
             weather: 0,
@@ -156,7 +200,7 @@ impl Step {
             give_count: 1,
             money: 0,
             next_yes: 0,
-            next_no: 0,
+            next_no: if kind.has_character() { 0 } else { -1 },
             node: [0.0, 0.0],
         }
     }
@@ -274,6 +318,14 @@ impl Quest {
                         add(at, true, "Година від 0 до 23.", "An hour from 0 to 23.");
                     }
                 }
+                Kind::HaveItem => {
+                    if !(1..=365).contains(&s.goal_item) {
+                        add(at, true, "Предмет: номер від 1 до 365.", "Item: a number from 1 to 365.");
+                    } else if s.goal_item <= 66 && s.take != 0 {
+                        add(at, false, "Зброю квест не забирає, вона лишиться в гравця.", "A quest takes no weapons away, the player keeps it.");
+                    }
+                }
+                Kind::Fish | Kind::Darts | Kind::HaveMoney | Kind::Drive | Kind::Defeat => {}
             }
             for (text, cap) in [(&s.title, 95), (&s.line, 199), (&s.question, 199), (&s.yes, 39), (&s.no, 39), (&s.after_yes, 199), (&s.after_no, 199)] {
                 if text.chars().count() > cap {
@@ -294,7 +346,7 @@ impl Quest {
                 continue;
             }
             stack.extend(self.target_of(i, true));
-            if self.steps[i].kind == Kind::Talk {
+            if self.steps[i].branches() {
                 stack.extend(self.target_of(i, false));
             }
         }
@@ -350,6 +402,18 @@ impl Quest {
             }
             if s.kind == Kind::Wait {
                 put(&mut t, "Hour", s.hour.to_string());
+            }
+            if s.kind == Kind::Fish || s.kind == Kind::HaveItem {
+                put(&mut t, "GoalItem", s.goal_item.to_string());
+            }
+            if s.kind.counts() {
+                put(&mut t, "GoalCount", s.goal_count.to_string());
+            }
+            if s.kind == Kind::HaveItem || s.kind == Kind::HaveMoney {
+                put(&mut t, "Take", s.take.to_string());
+            }
+            if !s.kind.has_character() {
+                put(&mut t, "Limit", s.limit.to_string());
             }
             put(&mut t, "Teleport", (s.teleport.is_some() as i32).to_string());
             if let Some(p) = s.teleport {
@@ -441,6 +505,10 @@ impl Quest {
             s.radius = int("radius", 15);
             s.zone = int("zone", -1);
             s.hour = int("hour", 0);
+            s.goal_item = int("goalitem", 0);
+            s.goal_count = int("goalcount", 1);
+            s.take = int("take", 0);
+            s.limit = int("limit", 0);
             if int("teleport", 0) != 0 {
                 s.teleport = Some(place("tx", "ty", "tz", "tyaw"));
             }
@@ -534,6 +602,29 @@ mod tests {
         q.steps[0].next_no = -1;
         q.steps.push(Step::new(Kind::Wait));
         assert!(q.problems().iter().any(|p| !p.error && p.step == Some(1)));
+    }
+
+    #[test]
+    fn goals_round_trip() {
+        let mut q = sample();
+        for n in 4..=9 {
+            let mut s = Step::new(Kind::from_number(n));
+            assert_eq!(s.kind.number(), n);
+            s.goal_count = if s.kind.counts() { 3 } else { 1 };
+            s.limit = 60;
+            q.steps.push(s);
+        }
+        q.steps[2].goal_item = 119;
+        q.steps[4].take = 1;
+        assert_eq!(Quest::from_json(&q.to_json()).unwrap(), q);
+        for word in ["fish", "darts", "have_item", "have_money", "drive", "defeat"] {
+            assert!(q.to_json().contains(&format!("\"kind\": \"{word}\""))); // what src/questgoal.h reads
+        }
+        let back = Quest::from_ini(&q.to_ini());
+        for (a, b) in q.steps.iter().zip(&back.steps).skip(2) {
+            assert_eq!((a.kind, a.goal_item, a.goal_count, a.take, a.limit, a.next_no), (b.kind, b.goal_item, b.goal_count, b.take, b.limit, b.next_no));
+        }
+        assert!(q.steps[2].branches() && q.target_of(2, false).is_none());
     }
 
     #[test]

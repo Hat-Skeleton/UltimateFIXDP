@@ -187,6 +187,8 @@ void NetPageLeave();                             // a click beside everything le
 void ModsPage(bool add, int context);            // the mods' library, or how to add one (mods_page.cpp)
 void ModsPageFolder();                           // the pad's X: the chosen mod's folder
 void OpenMenuPage(int netTab);                   // menu.cpp: another tab of the multiplayer section
+void CoopSwitch();                               // the co-op's option turned on from the lobby; asks for the restart
+bool CoopWaits();                                // it is on, the restart is still to come
 void ScreenshotFrame(void* device);              // saves a PNG when the screenshot key is pressed
 void ReleasePostResources();                     // before the device is reset (also frees the reused state block)
 // "Before / after" (overlay.cpp): keep this frame's picture, then draw it left of the line over the live game.

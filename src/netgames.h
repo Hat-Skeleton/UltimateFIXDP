@@ -74,6 +74,23 @@ inline bool BoardFrom(const StoryMsg& m, const uint32_t zone[3], uint32_t* state
     if (*state != 3) *part = 0;
     return true;
 }
+// The score of his game: a = the points, b = 1 while he plays, 2 = that was the end of it. The most a game can give: 24 darts at
+// three times twenty, ten times over.
+constexpr uint8_t kStScore = 67;
+constexpr uint32_t kScoreMost = 24 * 60 * 10;
+inline StoryMsg ScoreMsg(uint32_t points, bool over) {
+    StoryMsg m = {};
+    m.kind = kStScore;
+    m.a = (uint16_t)(points > kScoreMost ? kScoreMost : points);
+    m.b = over ? 2 : 1;
+    return m;
+}
+inline bool ScoreFrom(const StoryMsg& m, int* points, bool* over) {
+    if (m.kind != kStScore || m.a > kScoreMost || (m.b != 1 && m.b != 2)) return false;
+    *points = m.a;
+    *over = m.b == 2;
+    return true;
+}
 // Is there something new to tell? The same part hit twice in a row is told twice: the flash begins anew (its step goes back).
 struct BoardWatch {
     uint32_t state, part, step;

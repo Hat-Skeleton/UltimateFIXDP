@@ -4,13 +4,16 @@
 #pragma once
 #include <stddef.h>
 
+#include "questgoal.h"
+
 namespace ufx {
 
 struct MissionStep {
-    int kind;  // 0 talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour of the game's clock
+    int kind;  // MissionKind (questgoal.h): 0 talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour, 4..9 a goal
     int resident, placed, x, y, z, yaw, motionSet, motion;  // the character of a talk (placed 0 = in front of York)
     int radius, zone, hour;                                  // reach: metres around x y z, zone -1 = any; wait: the hour
     int nextYes, nextNo;                                     // the step after it: 0 = the following one, -1 = the quest ends
+    int goalItem, goalCount, take, limit;                    // a goal: which thing, how many (points, dollars), 1 = it is taken away; seconds the step gives (0 = no limit; then nextNo)
     int giveItem, giveCount, money;                          // the reward when the step is done (a talk: for the first answer)
     int carPlace, carX, carY, carZ, carYaw;                  // where the car goes: 0 behind York, 1 well ahead of him, 2 at carX.. (thousandths)
     int car, setHour, weather, teleport, tx, ty, tz, tyaw;   // done when the step begins: car 1..16, hour 0..23 or -1, weather 0..3 (0 none)
@@ -251,9 +254,9 @@ inline bool DpquestParse(const char* text, size_t size, Mission& m) {
                 int targetX = 0, targetY = 0, targetZ = 0;  // the place of a "reach" step; the runner keeps it in x y z
                 Object(in, [&](const char* k) {
                     if (Is(k, "kind")) {
-                        wchar_t v[8];
-                        String(in, v, 8);
-                        s.kind = v[0] == 'l' ? 1 : v[0] == 'r' ? 2 : v[0] == 'w' ? 3 : 0;
+                        wchar_t v[16] = {};
+                        String(in, v, 16);
+                        s.kind = MissionKindOf(v);
                     } else if (Is(k, "title")) String(in, s.title, 96);
                     else if (Is(k, "line")) String(in, s.line, 200);
                     else if (Is(k, "question")) String(in, s.question, 200);
@@ -267,6 +270,10 @@ inline bool DpquestParse(const char* text, size_t size, Mission& m) {
                     else if (Is(k, "radius")) s.radius = Whole(in);
                     else if (Is(k, "zone")) s.zone = Whole(in);
                     else if (Is(k, "hour")) s.hour = Whole(in);
+                    else if (Is(k, "goal_item")) s.goalItem = Whole(in);
+                    else if (Is(k, "goal_count")) s.goalCount = Whole(in);
+                    else if (Is(k, "take")) s.take = Whole(in);
+                    else if (Is(k, "limit")) s.limit = Whole(in);
                     else if (Is(k, "set_hour")) s.setHour = Whole(in);
                     else if (Is(k, "weather")) s.weather = Whole(in);
                     else if (Is(k, "car")) s.car = Whole(in);

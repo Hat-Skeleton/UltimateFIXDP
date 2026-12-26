@@ -777,6 +777,7 @@ bool NetFoesNext(net::WireFoes* p);
 void InstallNetGames();                          // net_games.cpp: another player's darts and the lamps of his board
 bool NetGamesTake(const net::StoryMsg& m);
 void NetGamesStep();
+int NetDartScore(int who);                       // the points of another player's running game of darts, -1 = none
 void NetGamesForget();
 void InstallNetTitle();                          // net_title.cpp: the Online entry of the main menu
 // net_coop.cpp: the story's channel. n = a player, -1 = everybody it reaches
@@ -838,6 +839,7 @@ void MissionOpenFile();               // the file in Notepad
 void MissionRequest(int what, int slot = 0);  // 2 = run (from the saved step), 3 = stop, 4 = run from the first step; slot 0 = the loaded one
 const wchar_t* MissionState();
 void MissionTick(void* player);       // from the player update
+u8* NetAngler();                      // combat_strafe.cpp: the copy of York that fishes (1470684h), or null
 bool MissionActive();
 void MissionTalkOver(bool firstAnswer);  // combat_strafe.cpp: the talk of the running step is over
 int MissionStepNow();                 // 1..N while a quest runs, 0 otherwise

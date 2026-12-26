@@ -2,17 +2,21 @@
 // reader takes both), written by the quest editor (the page the mod serves, editor_server.cpp) or by hand:
 //
 //   [Mission]  Name, Author, Banner (the start banner; empty = none), EndText (shown when the quest is done), Steps (1..16)
-//   [StepN]    Kind      0 a talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour
+//   [StepN]    Kind      0 a talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour,
+//                        4 catch fish, 5 score at darts, 6 have a thing, 7 have money, 8 drive a car, 9 put enemies down
 //              Title     the objective shown when the step begins
 //              talk / line: Resident (1..49), Placed (0 = in front of York), X Y Z Yaw (thousandths), MotionSet, Motion,
 //                           Line, Question, Yes, No, AfterYes, AfterNo
 //              reach:       X Y Z, Radius (metres), Zone (-1 = any)
 //              wait:        Hour (0..23)
+//              4..9:        GoalItem (fish: 0 any fish, 1 any catch, 117..119 that fish; a thing: its number), GoalCount (how many,
+//                           the points or the dollars), Take (1 = the thing or the money is taken when the step is done)
+//              2..9:        Limit (seconds; 0 = none): when they are over the quest goes to NextNo, or fails when that is -1
 //              when it begins: Teleport (1 = York is put at TX TY TZ TYaw), SetHour (-1 = leave), Weather (0 leave, 1 clear,
 //                           2 cloudy, 3 rain), Car (0 none, 1..16 of the spawner's list), CarPlace (0 behind York, 1 well ahead of him,
 //                           2 at CarX CarY CarZ CarYaw)
 //              when it is done: GiveItem, GiveCount, Money (a talk: for the first answer only)
-//              then:        NextYes, NextNo (0 = the following step, -1 = the quest ends, N = step N; "No" only for a talk)
+//              then:        NextYes, NextNo (0 = the following step, -1 = the quest ends, N = step N; "No" only for a talk and a limit)
 //
 // A file of the first version ([Actor] and [Talk]) is read as a quest of one talk. One character stands at a time: the one of
 // the running step. Where a quest stopped is kept in missions\progress.ini, never in the game's save.
@@ -35,6 +39,10 @@ bool g_active = false;
 int g_step = 0;              // the running step, 0-based
 int g_phase = 0;             // 0 = the step has to begin, 1 = it waits for its condition
 volatile int g_talkDone = 0; // 1 = the talk ended with the second answer (or had none), 2 = with the first
+int g_count = 0;             // how far the goal of the running step is
+CatchWatch g_catch;
+DownWatch g_down;
+StepClock g_clock;
 int g_bannerWait = 0;        // player updates to wait for the start banner before the first step begins
 wchar_t g_state[2][40] = {L"не запущено", L"not running"};
 
@@ -116,6 +124,86 @@ void Finish() {
     Log("mission: slot %d done", m.slot);
 }
 
+// The time was over and the step leads nowhere
+void Fail() {
+    Stop(L"не встигли", L"out of time");
+    SaveProgress(0, 0);
+    ShowNotice(L"Час вийшов", L"Out of time", L"Квест не виконано. Його можна почати знову в F10.", L"The quest has failed. It can be started again in F10.", 7);
+    Log("mission: slot %d failed, the time was over", g_mission.slot);
+}
+
+u8* TheGame() { return *(u8* volatile*)(uintptr_t)kGameManagerPtrVa; }
+
+// York fishes (a copy of him does, NetAngler) or plays darts: a character must not be put before him now
+bool AtSmallGame(const void* player) { return NetAngler() || (player && *(volatile u8*)((const u8*)player + 0x673)); }
+
+// Looks at the game for the running goal. The new count, or what is there now (a score, a purse, a pocket).
+int GoalLook(const MissionStep& s, const void* player) {
+    u8* game = TheGame();
+    if (s.kind == kMkFish) {
+        const u8* a = NetAngler();
+        if (!g_catch.Look(a && *(void* volatile*)(a + 0x7E8))) return g_count;
+        const int item = *(volatile int*)(a + 0x64C), result = *(volatile int*)(a + 0x648);
+        const bool counts = CatchCounts(item, result, s.goalItem);
+        Log("mission: a catch: item %d, result %d, wanted %d: %s", item, result, s.goalItem, counts ? "counts" : "does not count");
+        return g_count + (counts ? 1 : 0);
+    }
+    if (s.kind == kMkDarts) {  // the running total of the game that is played (60BCF5 adds to it, 60B997 shows it)
+        const u8* darts = *(const u8* volatile*)(uintptr_t)0x1470668;
+        if (!darts || !player || !*(volatile u8*)((const u8*)player + 0x673) || IsBadReadPtr(darts, 0x114)) return 0;
+        return *(const volatile u16*)(darts + 0xA6);
+    }
+    if (s.kind == kMkItem) return game && s.goalItem > 0 ? *(volatile int*)(game + 0x98270 + s.goalItem * 4) : 0;
+    if (s.kind == kMkMoney) return game ? (int)*(volatile float*)(game + 0x8C5F0) : 0;
+    if (s.kind == kMkDrive) return player && *(volatile u32*)((const u8*)player + 0x654) == 0x87 ? 1 : 0;
+    if (s.kind == kMkDefeat) {
+        const u8* main = *(const u8* volatile*)(uintptr_t)0x138A760;  // the live characters (+114h, 128 of them)
+        if (!main || IsBadReadPtr(main + 0x114, 128 * 4)) return g_count;
+        int count = g_count;
+        g_down.Begin();
+        for (int i = 0; i < 128; ++i) {
+            const u8* npc = *(const u8* const volatile*)(main + 0x114 + i * 4);
+            if (!npc || IsBadReadPtr(npc, 0x670)) continue;
+            const u8* what = *(const u8* const*)(*(const u8* const*)npc + 0xA4);  // mov al, KIND; ret
+            if (what[0] != 0xB0 || (what[1] != 3 && what[1] != 4)) continue;      // an enemy or a hostile dog
+            if (g_down.Look(*(const volatile u32*)(npc + 0x3C), *(const volatile short*)(npc + 0x66E))) ++count;
+        }
+        g_down.End();
+        return count;
+    }
+    return g_count;
+}
+int GoalNeed(const MissionStep& s) { return s.kind == kMkDrive || s.goalCount < 1 ? 1 : s.goalCount; }
+
+// The thing or the money the step asked for goes away. A weapon stays: its place in the hands is more than a number.
+void GoalTake(const MissionStep& s) {
+    u8* game = TheGame();
+    if (!s.take || !game) return;
+    if (s.kind == kMkItem && s.goalItem > 66) {
+        volatile int* have = (volatile int*)(game + 0x98270 + s.goalItem * 4);
+        const int was = *have;
+        *have = was > GoalNeed(s) ? was - GoalNeed(s) : 0;
+        Log("mission: item %d taken, carried %d -> %d", s.goalItem, was, *have);
+    } else if (s.kind == kMkMoney) {
+        volatile float* have = (volatile float*)(game + 0x8C5F0);
+        const float left = *have - (float)GoalNeed(s);
+        *have = left > 0.f ? left : 0.f;
+        Log("mission: %d dollars taken, %d left", GoalNeed(s), (int)*have);
+    }
+}
+
+void StepState() {
+    const Mission& m = g_mission;
+    const MissionStep& s = m.steps[g_step];
+    wchar_t st[2][40];
+    int a = wsprintfW(st[0], L"крок %d із %d", g_step + 1, m.stepCount), b = wsprintfW(st[1], L"step %d of %d", g_step + 1, m.stepCount);
+    if (s.kind >= kMkFish && s.kind != kMkDrive) {
+        wsprintfW(st[0] + a, L" · %d/%d", g_count, GoalNeed(s));
+        wsprintfW(st[1] + b, L" · %d/%d", g_count, GoalNeed(s));
+    }
+    SetState(st[0], st[1]);
+}
+
 // The step begins: what it changes in the world, its character, its objective
 bool BeginStep(int index) {
     Mission& m = g_mission;
@@ -168,16 +256,22 @@ bool BeginStep(int index) {
     g_talkDone = 0;
     g_phase = 1;
     SaveProgress(index + 1, 0);
-    wchar_t st[2][40];
-    wsprintfW(st[0], L"крок %d із %d", index + 1, m.stepCount);
-    wsprintfW(st[1], L"step %d of %d", index + 1, m.stepCount);
-    SetState(st[0], st[1]);
-    static const wchar_t* const kDefUk[4] = {L"Підійдіть до персонажа й натисніть E.", L"Підійдіть до персонажа й натисніть E.", L"Дійдіть до позначеного місця.", L"Дочекайтеся потрібної години."};
-    static const wchar_t* const kDefEn[4] = {L"Walk up to the character and press E.", L"Walk up to the character and press E.", L"Reach the place.", L"Wait for the hour."};
-    wchar_t head[2][48];
-    wsprintfW(head[0], L"Ціль %d / %d", index + 1, m.stepCount);
-    wsprintfW(head[1], L"Objective %d / %d", index + 1, m.stepCount);
-    ShowNotice(head[0], head[1], s.title[0] ? s.title : kDefUk[s.kind & 3], s.title[0] ? s.title : kDefEn[s.kind & 3], 7);
+    g_count = 0;
+    g_catch = {true};  // a catch held up already is not this step's
+    g_down.Reset();
+    g_clock.Start(s.kind >= kMkReach ? s.limit : 0, GetTickCount());
+    StepState();
+    static const wchar_t* const kDefUk[kMkCount] = {L"Підійдіть до персонажа й натисніть E.", L"Підійдіть до персонажа й натисніть E.", L"Дійдіть до позначеного місця.", L"Дочекайтеся потрібної години.",
+                                               L"Наловіть риби.", L"Наберіть очки в дартсі.", L"Здобудьте потрібний предмет.", L"Зберіть гроші.", L"Сядьте за кермо машини.", L"Здолайте ворогів."};
+    static const wchar_t* const kDefEn[kMkCount] = {L"Walk up to the character and press E.", L"Walk up to the character and press E.", L"Reach the place.", L"Wait for the hour.",
+                                               L"Catch some fish.", L"Score at darts.", L"Get the item.", L"Get the money.", L"Get behind the wheel of a car.", L"Defeat the enemies."};
+    wchar_t head[2][64];
+    int a = wsprintfW(head[0], L"Ціль %d / %d", index + 1, m.stepCount), b = wsprintfW(head[1], L"Objective %d / %d", index + 1, m.stepCount);
+    if (g_clock.on) {
+        wsprintfW(head[0] + a, L" · час: %d с", s.limit);
+        wsprintfW(head[1] + b, L" · time: %d s", s.limit);
+    }
+    ShowNotice(head[0], head[1], s.title[0] ? s.title : kDefUk[s.kind], s.title[0] ? s.title : kDefEn[s.kind], 7);
     Log("mission: slot %d step %d of %d begins (kind %d, resident %d, teleport %d, hour %d, weather %d, car %d)", m.slot, index + 1, m.stepCount, s.kind,
         s.kind <= 1 ? s.resident : 0, s.teleport, s.setHour, s.weather, s.car);
     return true;
@@ -197,8 +291,10 @@ void CompleteStep(bool first) {
         }
         if (s.money > 0) CheatMoney(s.money > 9999 ? 9999 : s.money);
     }
+    g_clock.on = false;
     int next = first ? s.nextYes : s.nextNo;
-    Log("mission: step %d done (%s), next %d", g_step + 1, first ? "first answer / reached" : "second answer", next);
+    Log("mission: step %d done (%s), next %d", g_step + 1, first ? "first answer / reached" : "second answer / out of time", next);
+    if (next < 0 && !first && s.kind >= kMkReach) { Fail(); return; }
     if (next < 0) { Finish(); return; }
     next = next == 0 ? g_step + 1 : next - 1;
     if (next >= m.stepCount) { Finish(); return; }
@@ -284,6 +380,8 @@ void StepField(MissionStep& s, const wchar_t* key, int keyLen, const wchar_t* va
         {L"Kind", &MissionStep::kind}, {L"Resident", &MissionStep::resident}, {L"Placed", &MissionStep::placed}, {L"X", &MissionStep::x},
         {L"Y", &MissionStep::y}, {L"Z", &MissionStep::z}, {L"Yaw", &MissionStep::yaw}, {L"MotionSet", &MissionStep::motionSet},
         {L"Motion", &MissionStep::motion}, {L"Radius", &MissionStep::radius}, {L"Zone", &MissionStep::zone}, {L"Hour", &MissionStep::hour},
+        {L"GoalItem", &MissionStep::goalItem},
+        {L"GoalCount", &MissionStep::goalCount}, {L"Take", &MissionStep::take}, {L"Limit", &MissionStep::limit},
         {L"NextYes", &MissionStep::nextYes}, {L"NextNo", &MissionStep::nextNo}, {L"GiveItem", &MissionStep::giveItem},
         {L"GiveCount", &MissionStep::giveCount}, {L"Money", &MissionStep::money}, {L"Car", &MissionStep::car}, {L"SetHour", &MissionStep::setHour},
         {L"Weather", &MissionStep::weather}, {L"Teleport", &MissionStep::teleport}, {L"TX", &MissionStep::tx}, {L"TY", &MissionStep::ty},
@@ -304,7 +402,13 @@ void MissionTidy(Mission& m) {
     if (m.stepCount < 0) m.stepCount = 0;
     if (m.stepCount > kMissionSteps) m.stepCount = kMissionSteps;
     for (MissionStep& s : m.steps) {
-        s.kind &= 3;
+        if (s.kind < 0 || s.kind >= kMkCount) s.kind = kMkTalk;
+        if (s.goalItem < 0 || s.goalItem > 0x16D) s.goalItem = 0;
+        if (s.goalCount < 1) s.goalCount = 1;
+        if (s.goalCount > 99999) s.goalCount = 99999;
+        s.take = s.take ? 1 : 0;
+        if (s.limit < 0) s.limit = 0;
+        if (s.limit > 3600) s.limit = 3600;
         s.motionSet &= 3;
         if (s.resident < 1 || s.resident > 49) s.resident = 6;
         if (s.giveItem < 0 || s.giveItem > 0x16D) s.giveItem = 0;
@@ -399,6 +503,7 @@ void MissionLoad(int slot) {
         s.resident = 6;
         s.motionSet = 1;
         s.giveCount = 1;
+        s.goalCount = 1;
         s.radius = 15;
         s.zone = -1;
         s.setHour = -1;
@@ -525,6 +630,7 @@ void MissionTick(void* player) {
             }
             return;
         }
+        if ((m.steps[g_step].kind <= 1 || m.steps[g_step].teleport) && AtSmallGame(player)) return;  // he puts the rod or the darts away first
         BeginStep(g_step);
         return;
     }
@@ -536,6 +642,29 @@ void MissionTick(void* player) {
             CompleteStep(s.kind == 1 || done == 2);
         } else if ((*(volatile u32*)(uintptr_t)kEventModeVa & 0x80000000u) && !DollStands()) {
             g_phase = 0;  // a scene of the game took the character away: the step begins again after it
+        }
+        return;
+    }
+    if (g_clock.Over(GetTickCount())) {
+        ShowNotice(L"Час вийшов", L"Out of time", L"Крок не виконано вчасно.", L"The step was not done in time.", 4);
+        CompleteStep(false);
+        return;
+    }
+    if (g_clock.Warn(10000) && s.limit > 15) ShowNotice(L"Лишилося 10 секунд", L"10 seconds left", L"Поспішіть.", L"Hurry up.", 3);
+    if (s.kind >= kMkFish) {
+        const int now = GoalLook(s, player), need = GoalNeed(s), was = g_count;
+        g_count = now;
+        if (now >= need) {
+            GoalTake(s);
+            CompleteStep(true);
+        } else if (now != was) {
+            StepState();
+            if (now > was && (s.kind == kMkFish || s.kind == kMkDefeat || s.kind == kMkItem)) {
+                wchar_t head[24];
+                wsprintfW(head, L"%d / %d", now, need);
+                ShowNotice(head, head, s.kind == kMkFish ? L"Є улов." : s.kind == kMkDefeat ? L"Ворога здолано." : L"Предмет є.",
+                           s.kind == kMkFish ? L"A catch." : s.kind == kMkDefeat ? L"An enemy is down." : L"The item is there.", 3);
+            }
         }
         return;
     }

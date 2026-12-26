@@ -16,3 +16,9 @@ hold a space.) `cargo test` checks the file formats.
 
 The game side is the small HTTP interface of `src/modules/editor_server.cpp` on 127.0.0.1, ports 47800 to 47809; the
 program looks for it by itself. A quest from the studio runs in the mod's quest slot 9.
+
+Steps a quest can hold (`kind`): `talk`, `line`, `reach`, `wait`, and the goals `fish` (`goal_item` 0 any fish, 1 any catch,
+117 to 119 that fish), `darts` (points in one game), `have_item`, `have_money`, `drive` and `defeat`. `goal_count` is how many,
+`take` 1 takes the item or the money away when the step is done. Any step without a character may have a `limit` in seconds: when
+it runs out the quest goes to `next_no`, or fails when that is -1. The goals need UltimateFIXDP newer than 1.0.1; an older one
+reads them as a talk.

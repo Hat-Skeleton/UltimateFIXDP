@@ -51,6 +51,18 @@ int main() {
         CHECK(BoardFrom(BoardMsg(3, 57, zone), zone, &state, &part) && state == 3 && part == 57);
         CHECK(!BoardFrom(BoardMsg(3, 57, zone), other, &state, &part) && !BoardFrom(DartMsg({{0, 0, 0}, 0, 0}), zone, &state, &part));
     }
+    {   // the score
+        int points = -1;
+        bool over = false;
+        CHECK(ScoreFrom(ScoreMsg(2017, false), &points, &over) && points == 2017 && !over);
+        CHECK(ScoreFrom(ScoreMsg(999999, true), &points, &over) && points == (int)kScoreMost && over);
+        StoryMsg m = ScoreMsg(5, false);
+        m.b = 0;
+        CHECK(!ScoreFrom(m, &points, &over));
+        m = ScoreMsg(5, false);
+        m.a = 0xFFFF;
+        CHECK(!ScoreFrom(m, &points, &over) && !ScoreFrom(DartMsg({{0, 0, 0}, 0, 0}), &points, &over));
+    }
     {   // when it is told
         BoardWatch w = {};
         CHECK(w.Look(4, 12, 0) && !w.Look(4, 13, 0) && !w.Look(4, 13, 0));  // (the part means nothing outside state 3)

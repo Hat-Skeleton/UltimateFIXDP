@@ -61,7 +61,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #steps li.sel .n{color:#eef3fc}
 #steps .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ico{width:18px;height:18px;flex:none;border-radius:3px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#111}
-.k0{background:#e8a33d}.k1{background:#d9c85a}.k2{background:#5fb0e8}.k3{background:#b58ae6}.kq{background:#9a9aa0}
+.k0{background:#e8a33d}.k1{background:#d9c85a}.k2{background:#5fb0e8}.k3{background:#b58ae6}.k4{background:#4fb3a5}.k5{background:#d9705a}.k6{background:#8fae4f}.k7{background:#c9a24a}.k8{background:#7d93b8}.k9{background:#b8566a}.kq{background:#9a9aa0}
 canvas{display:block;width:100%;height:100%;background:var(--canvas);cursor:grab}
 canvas.drag{cursor:grabbing}
 #mapwrap{position:relative;flex:1;min-height:0}
@@ -116,7 +116,7 @@ body.nodes #center>:nth-child(1),body.nodes #center>:nth-child(2){display:none}
 .chk i{width:9px;height:9px;border-radius:50%;flex:none;margin-top:4px;background:var(--ok)}
 .chk.bad i{background:var(--bad)} .chk.warn i{background:var(--warn);border-radius:2px;transform:rotate(45deg)}
 #flow .port{cursor:crosshair}
-#addmenu{position:fixed;width:270px;background:var(--panel);border:1px solid var(--edge);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:20;display:none;padding:4px}
+#addmenu{position:fixed;width:270px;background:var(--panel);border:1px solid var(--edge);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:20;display:none;padding:4px;max-height:calc(100vh - 60px);overflow-y:auto}
 #addmenu.open{display:block}
 #addmenu .it{display:flex;gap:9px;align-items:center;padding:7px 8px;border-radius:var(--r);cursor:pointer}
 #addmenu .it:hover{background:var(--panel2)}
@@ -166,7 +166,7 @@ body.nodes #center>:nth-child(1),body.nodes #center>:nth-child(2){display:none}
     <div></div>
     <div class="pane">
       <div class="phead"><span data-t="Хід квесту|Quest flow"></span><span class="sp"></span>
-        <span class="legend"><span><i style="background:var(--ok)"></i><span data-t="далі / перша відповідь|next / first answer"></span></span><span><i style="background:var(--bad)"></i><span data-t="друга відповідь|second answer"></span></span></span></div>
+        <span class="legend"><span><i style="background:var(--ok)"></i><span data-t="далі / перша відповідь|next / first answer"></span></span><span><i style="background:var(--bad)"></i><span data-t="друга відповідь / час вийшов|second answer / out of time"></span></span></span></div>
       <div id="flowwrap"><svg id="flow"></svg></div>
     </div>
   </div>
@@ -214,17 +214,24 @@ function applyLang() {
 const $ = id => document.getElementById(id);
 
 // ---------- the quest ----------
-const KIND = () => [T("Розмова з вибором", "Talk with a choice"), T("Репліка", "A line"), T("Дійти до місця", "Reach a place"), T("Дочекатися години", "Wait for an hour")];
-const KLET = ["?", "“", "◎", "◷"];
-const STEP_NUM = ["Kind", "Resident", "Placed", "X", "Y", "Z", "Yaw", "MotionSet", "Motion", "Radius", "Zone", "Hour", "NextYes", "NextNo", "GiveItem", "GiveCount", "Money", "Car", "SetHour", "Weather", "Teleport", "TX", "TY", "TZ", "TYaw", "CarPlace", "CarX", "CarY", "CarZ", "CarYaw"];
+const KIND = () => [T("Розмова з вибором", "Talk with a choice"), T("Репліка", "A line"), T("Дійти до місця", "Reach a place"), T("Дочекатися години", "Wait for an hour"),
+  T("Спіймати рибу", "Catch fish"), T("Очки в дартсі", "Score at darts"), T("Мати предмет", "Have an item"), T("Мати гроші", "Have money"), T("Сісти за кермо", "Drive a car"), T("Здолати ворогів", "Defeat enemies")];
+const KLET = ["?", "“", "◎", "◷", "≈", "⊕", "◆", "$", "▣", "✕"];
+const KCOL = ["#e8a33d", "#d9c85a", "#5fb0e8", "#b58ae6", "#4fb3a5", "#d9705a", "#8fae4f", "#c9a24a", "#7d93b8", "#b8566a"];
+const FISH = () => [[0, T("будь-яка риба", "any fish")], [1, T("будь-який улов", "any catch")]].concat([117, 118, 119].map(id => { const c = lists.items.find(x => x.id === id); return [id, c ? c.name : "#" + id]; }));
+const STEP_NUM = ["Kind", "Resident", "Placed", "X", "Y", "Z", "Yaw", "MotionSet", "Motion", "Radius", "Zone", "Hour", "NextYes", "NextNo", "GiveItem", "GiveCount", "Money", "GoalItem", "GoalCount", "Take", "Limit", "Car", "SetHour", "Weather", "Teleport", "TX", "TY", "TZ", "TYaw", "CarPlace", "CarX", "CarY", "CarZ", "CarYaw"];
 const STEP_TXT = ["Title", "Line", "Question", "Yes", "No", "AfterYes", "AfterNo"];
 const LIMIT = { Title: 95, Line: 199, Question: 199, Yes: 39, No: 39, AfterYes: 199, AfterNo: 199, Name: 63, Author: 63, Banner: 95, EndText: 199 };
 const MAXSTEPS = 16;
 function newStep(kind) {
   const s = { Kind: kind, Resident: 6, Placed: 0, X: 0, Y: 0, Z: 0, Yaw: 0, MotionSet: 1, Motion: 0, Radius: 15, Zone: -1, Hour: 12, NextYes: 0, NextNo: 0,
-    GiveItem: 0, GiveCount: 1, Money: 0, Car: 0, SetHour: -1, Weather: 0, Teleport: 0, TX: 0, TY: 0, TZ: 0, TYaw: 0, CarPlace: 0, CarX: 0, CarY: 0, CarZ: 0, CarYaw: 0,
+    GiveItem: 0, GiveCount: 1, Money: 0, GoalItem: 0, GoalCount: 1, Take: 0, Limit: 0, Car: 0, SetHour: -1, Weather: 0, Teleport: 0, TX: 0, TY: 0, TZ: 0, TYaw: 0, CarPlace: 0, CarX: 0, CarY: 0, CarZ: 0, CarYaw: 0,
     Title: "", Line: "", Question: "", Yes: "", No: "", AfterYes: "", AfterNo: "" };
   if (kind === 0) { s.Yes = T("Так", "Yes"); s.No = T("Ні", "No"); }
+  if (kind >= 2) s.NextNo = -1;  // where a limit of time leads: the quest fails
+  if (kind === 5) s.GoalCount = 500;
+  if (kind === 6) s.GoalItem = 100;
+  if (kind === 7) s.GoalCount = 100;
   return s;
 }
 function newQuest() { return { Name: "", Author: "", Banner: "", EndText: "", steps: [] }; }
@@ -506,10 +513,46 @@ function renderProps() {
       button(T("Йорка сюди", "York here"), () => needGame() && cmd(`do=tele&x=${s.X}&y=${s.Y}&z=${s.Z}&yaw=0`)));
     r.appendChild(h);
     note(r, T("Крок виконано, коли Йорк опиняється в колі. Зона: 0 = Грінвейл надворі, інші числа це приміщення; -1 = будь-де.", "The step is done when York is inside the circle. Zone: 0 = Greenvale outdoors, other numbers are interiors; -1 = anywhere."));
+  } else if (s.Kind === 4) {
+    r = section("goal", T("Риболовля", "Fishing"));
+    row(r, T("Що спіймати", "What to catch"), pick(s, "GoalItem", FISH()));
+    row(r, T("Скільки", "How many"), num(s, "GoalCount", 1, 99));
+    note(r, T("Лічиться те, що спіймано після початку кроку. Гравцеві потрібні вудка й місце для риболовлі: вудку можна дати нагородою попереднього кроку. «Будь-який улов» рахує і речі з дна.", "Counts what is caught after the step begins. The player needs a rod and a fishing spot: the rod can be the reward of the step before. \"Any catch\" counts things from the bottom too."));
+  } else if (s.Kind === 5) {
+    r = section("goal", T("Дартс", "Darts"));
+    row(r, T("Очки за одну гру", "Points in one game"), num(s, "GoalCount", 1, 9999));
+    note(r, T("Крок виконано, щойно рахунок поточної гри в дартс дійде до цього числа. Перший рекорд у таблиці гри: 2017.", "The step is done as soon as the score of the game being played reaches this number. The first record in the game's own table is 2017."));
+  } else if (s.Kind === 6) {
+    r = section("goal", T("Предмет при собі", "An item carried"));
+    row(r, T("Предмет", "Item"), pick(s, "GoalItem", itemOptions(s.GoalItem), true));
+    row(r, T("Скільки", "How many"), num(s, "GoalCount", 1, 99));
+    if (s.GoalItem > 66) row(r, T("Забрати", "Take it away"), pick(s, "Take", [[0, T("ні, лишити гравцеві", "no, the player keeps it")], [1, T("так, коли крок виконано", "yes, when the step is done")]]));
+    note(r, T("Рахується те, що Йорк має при собі, а не у сховищі. Якщо предмет уже є, крок виконається одразу.", "Counts what York carries, not what lies in the storage. If he has it already, the step is done at once."));
+  } else if (s.Kind === 7) {
+    r = section("goal", T("Гроші", "Money"));
+    row(r, T("Сума, $", "Sum, $"), num(s, "GoalCount", 1, 99999));
+    row(r, T("Забрати", "Take it away"), pick(s, "Take", [[0, T("ні, лишити гравцеві", "no, the player keeps it")], [1, T("так, коли крок виконано", "yes, when the step is done")]]));
+    note(r, T("Крок виконано, коли в гаманці є ця сума.", "The step is done when the purse holds this sum."));
+  } else if (s.Kind === 8) {
+    r = section("goal", T("Машина", "Car"));
+    note(r, T("Крок виконано, коли Йорк сидить за кермом будь-якої машини. Машину можна поставити поруч нижче, у «Коли крок починається».", "The step is done when York is at the wheel of any car. A car can be put near him below, in \"When the step begins\"."));
+  } else if (s.Kind === 9) {
+    r = section("goal", T("Вороги", "Enemies"));
+    row(r, T("Скільки", "How many"), num(s, "GoalCount", 1, 99));
+    note(r, T("Лічаться вороги, здолані після початку кроку. Квест сам ворогів не створює: ставте цей крок там, де вони є в грі.", "Counts the enemies put down after the step begins. The quest makes no enemies itself: use this step where the game has them."));
   } else {
     r = section("time", T("Час", "Time"));
     row(r, T("Година", "Hour"), num(s, "Hour", 0, 23));
     note(r, T("Крок виконано, коли годинник гри показує цю годину.", "The step is done when the game's clock shows this hour."));
+  }
+
+  if (s.Kind >= 2) {
+    r = section("limit", T("Обмеження часу", "Time limit"));
+    const limit = num(s, "Limit", 0, 3600), had = s.Limit > 0;
+    limit.onchange = () => { if (s.Limit > 0 === had) return; if (s.Limit > 0 && !s.NextNo) s.NextNo = -1; changed(); };
+    row(r, T("Ліміт, секунд", "Limit, seconds"), limit);
+    if (s.Limit > 0) row(r, T("Якщо не встиг", "When it runs out"), pick(s, "NextNo", [[i + 1, T("цей крок спочатку", "this step again")]].concat(nextOptions(i).map(o => o[0] === -1 ? [-1, T("квест не виконано", "the quest fails")] : o))));
+    note(r, T("0 = без обмеження. Пауза, сцени й завантаження часу не забирають. Коли лишається 10 секунд, гравець бачить попередження.", "0 = no limit. Pauses, scenes and loading take no time. The player is warned when 10 seconds are left."));
   }
 
   r = section("begin", T("Коли крок починається", "When the step begins"));
@@ -549,7 +592,7 @@ function renderProps() {
 
 // ---------- flow graph ----------
 function target(i, key) { const s = Q.steps[i], v = s[key]; if (v < 0) return Q.steps.length; if (v === 0) return i + 1; return v - 1; }
-const outs = s => (s.Kind === 0 ? ["NextYes", "NextNo"] : ["NextYes"]);
+const outs = s => (s.Kind === 0 || (s.Kind >= 2 && s.Limit > 0) ? ["NextYes", "NextNo"] : ["NextYes"]);
 function reach() {  // how many links from the first step to each one, -1 = no link leads there
   const n = Q.steps.length, dep = Array(n).fill(-1); if (!n) return dep;
   const q = [0]; dep[0] = 0;
@@ -567,6 +610,7 @@ function checkQuest() {
     if (s.Kind <= 1 && !String(s.Line || "").trim()) add(true, i, "немає тексту репліки.", "the line has no text.");
     if (s.Kind === 0 && !String(s.Question || "").trim()) add(false, i, "немає питання, вибір з'явиться без нього.", "there is no question, the choice comes without one.");
     if (s.Kind === 2 && !s.X && !s.Z) add(true, i, "місце не задано (X і Z нульові).", "the place is not set (X and Z are zero).");
+    if (s.Kind === 6) { const g = lists.items.find(c => c.id === s.GoalItem); if (!s.GoalItem || (lists.items.length && !g)) add(true, i, "не вибрано предмет.", "no item is chosen."); else if (s.GoalItem <= 66 && s.Take) add(false, i, "зброю квест не забирає, вона лишиться в гравця.", "a quest takes no weapons away, the player keeps it."); }
     for (const k of outs(s)) if (s[k] > n) add(true, i, "перехід веде на крок " + s[k] + ", якого немає.", "a link leads to step " + s[k] + ", which is not there.");
     const it = lists.items.find(c => c.id === s.GiveItem); if (it && it.max === 0) add(true, i, "нагороду «" + it.name + "» гра не дає.", "the game gives no \"" + it.name + "\" as a reward.");
     if (s.Car && s.CarPlace === 2 && !s.CarX && !s.CarZ) add(true, i, "місце машини не задано.", "the car's place is not set.");
@@ -599,19 +643,19 @@ function drawNodes() {
   if (n) wires.appendChild(mk("path", { d: curve(116, Y0 + 34, pos[0].x, pos[0].y + 34), fill: "none", stroke: cOk, "stroke-width": 2 }));
   const eg = mk("g", { "data-node": "end" }); eg.append(mk("rect", { x: end.x, y: end.y, width: 110, height: 34, rx: 6, fill: cEnd, stroke: cEdge }), mk("text", { x: end.x + 14, y: end.y + 22, fill: cText, "font-size": 13 }, T("Кінець", "The end"))); nodes.appendChild(eg);
   if (lost.length) nodes.appendChild(mk("text", { x: X0, y: lostY - 12, fill: cDim, "font-size": 12 }, T("Недосяжні кроки: до них не веде жоден перехід", "Steps no link leads to")));
-  const colors = ["#e8a33d", "#d9c85a", "#5fb0e8", "#b58ae6"], cut = (t, m) => (t.length > m ? t.slice(0, m - 1) + "…" : t);
+  const cut = (t, m) => (t.length > m ? t.slice(0, m - 1) + "…" : t);
   Q.steps.forEach((s, i) => {
-    const p = pos[i], two = s.Kind === 0, H = two ? 92 : 70, run = live && live.running && live.slot === slot && live.step === i + 1;
+    const p = pos[i], two = outs(s).length > 1, H = two ? 92 : 70, run = live && live.running && live.slot === slot && live.step === i + 1;
     const g = mk("g", { "data-node": i, style: "cursor:pointer" });
     g.append(mk("rect", { x: p.x, y: p.y, width: W, height: H, rx: 6, fill: cNode, stroke: i === sel ? cAcc : run ? cOk : cEdge, "stroke-width": i === sel || run ? 2.5 : 1, "stroke-dasharray": dep[i] < 0 ? "5 4" : "none" }),
-      mk("path", { d: `M${p.x + 1},${p.y + 22} v-15 a6,6 0 0 1 6,-6 h${W - 14} a6,6 0 0 1 6,6 v15 z`, fill: colors[s.Kind] }),
+      mk("path", { d: `M${p.x + 1},${p.y + 22} v-15 a6,6 0 0 1 6,-6 h${W - 14} a6,6 0 0 1 6,6 v15 z`, fill: KCOL[s.Kind] }),
       mk("text", { x: p.x + 10, y: p.y + 16, fill: "#111", "font-size": 12, "font-weight": 600 }, (i + 1) + " · " + KIND()[s.Kind]),
       mk("text", { x: p.x + 10, y: p.y + 40, fill: cText, "font-size": 13 }, cut(stepName(s, i), 28)));
     if (s.Kind <= 1) g.appendChild(mk("text", { x: p.x + W - 10, y: p.y + 16, fill: "#111", "font-size": 12, "text-anchor": "end" }, cut(resName(s.Resident), 12)));
     g.appendChild(mk("circle", { cx: p.x, cy: p.y + 34, r: 5, fill: cDim, stroke: cEdge }));
     outs(s).forEach((k, o) => {
       const y = p.y + 60 + o * 22, t = Math.min(target(i, k), n), col = o ? cBad : cOk;
-      const label = (two ? cut((o ? s.No : s.Yes) || (o ? T("Ні", "No") : T("Так", "Yes")), 16) + "  " : "") + "→ " + (t >= n ? T("кінець", "end") : t + 1);
+      const label = (!two ? "" : (s.Kind ? (o ? T("час вийшов", "out of time") : T("виконано", "done")) : cut((o ? s.No : s.Yes) || (o ? T("Ні", "No") : T("Так", "Yes")), 16)) + "  ") + "→ " + (t >= n ? (o && s.Kind ? T("невдача", "failed") : T("кінець", "end")) : t + 1);
       g.appendChild(mk("text", { x: p.x + W - 12, y: y + 4, fill: col, "font-size": 12, "text-anchor": "end" }, label));
       const [tx, ty] = inPort(t);
       wires.appendChild(mk("path", { d: curve(p.x + W, y, tx, ty), fill: "none", stroke: col, "stroke-width": 2, "stroke-dasharray": o ? "7 5" : "none", opacity: .9 }));
@@ -655,13 +699,12 @@ function drawFlow() {
       d = `M${x1},${y} C${x1},${y + lift} ${x2},${y + lift} ${x2},${y + (up ? -2 : 2)}`; }
     svg.appendChild(mk("path", { d, fill: "none", stroke: col, "stroke-width": 1.6, "marker-end": `url(#${mid})`, opacity: .9 }));
   };
-  for (let i = 0; i < n; ++i) { edge(i, Math.min(target(i, "NextYes"), n), false); if (Q.steps[i].Kind === 0) edge(i, Math.min(target(i, "NextNo"), n), true); }
-  const colors = ["#e8a33d", "#d9c85a", "#5fb0e8", "#b58ae6"];
+  for (let i = 0; i < n; ++i) { edge(i, Math.min(target(i, "NextYes"), n), false); if (outs(Q.steps[i]).length > 1) edge(i, Math.min(target(i, "NextNo"), n), true); }
   for (let i = 0; i <= n; ++i) {
     const end = i === n, g = mk("g", { style: end ? "" : "cursor:pointer" });
     const run = live && live.running && live.slot === slot && live.step === i + 1;
     g.appendChild(mk("rect", { x: x(i), y: Y0, width: end ? 90 : W, height: H, rx: 5, fill: end ? css("--node-end") : css("--node"), stroke: !end && i === sel ? css("--accent") : run ? css("--ok") : css("--edge"), "stroke-width": !end && (i === sel || run) ? 2 : 1 }));
-    if (!end) g.appendChild(mk("rect", { x: x(i), y: Y0, width: 5, height: H, rx: 2, fill: colors[Q.steps[i].Kind] }));
+    if (!end) g.appendChild(mk("rect", { x: x(i), y: Y0, width: 5, height: H, rx: 2, fill: KCOL[Q.steps[i].Kind] }));
     const t1 = mk("text", { x: x(i) + 12, y: Y0 + 17, fill: css("--dim"), "font-size": 11 }); t1.textContent = end ? "" : (i + 1) + " · " + KIND()[Q.steps[i].Kind];
     const t2 = mk("text", { x: x(i) + 12, y: Y0 + (end ? 27 : 34), fill: css("--text"), "font-size": 12 });
     let name = end ? T("Кінець", "The end") : stepName(Q.steps[i], i); if (name.length > 20) name = name.slice(0, 19) + "…"; t2.textContent = name;
@@ -843,7 +886,13 @@ $("addbtn").onclick = e => {
   const what = [T("Розмова з вибором|Персонаж говорить і питає, гравець обирає одну з двох відповідей", "Talk with a choice|A character speaks and asks, the player picks one of two answers"),
     T("Репліка|Персонаж каже одну фразу, без вибору", "A line|A character says one line, no choice"),
     T("Дійти до місця|Крок виконано, коли Йорк опиниться в колі на мапі", "Reach a place|Done when York is inside a circle on the map"),
-    T("Дочекатися години|Крок виконано, коли в грі настане задана година", "Wait for an hour|Done when the game's clock comes to the set hour")];
+    T("Дочекатися години|Крок виконано, коли в грі настане задана година", "Wait for an hour|Done when the game's clock comes to the set hour"),
+    T("Спіймати рибу|Лічить улов: будь-яку рибу або певну", "Catch fish|Counts the catch: any fish or a certain one"),
+    T("Очки в дартсі|Виконано, коли рахунок гри дійде до числа", "Score at darts|Done when the score of a game reaches the number"),
+    T("Мати предмет|Принести річ; її можна забрати", "Have an item|Bring a thing; it can be taken away"),
+    T("Мати гроші|Зібрати суму; її можна забрати", "Have money|Gather a sum; it can be taken away"),
+    T("Сісти за кермо|Виконано, коли Йорк у машині", "Drive a car|Done when York is at the wheel"),
+    T("Здолати ворогів|Лічить тих, кого здолано під час кроку", "Defeat enemies|Counts those put down during the step")];
   m.innerHTML = "";
   what.forEach((w, k) => { const [name, hint] = w.split("|"), d = document.createElement("div"); d.className = "it"; d.innerHTML = '<span class="ico k' + k + '"></span><span><b></b><small></small></span>';
     d.children[0].textContent = KLET[k]; d.querySelector("b").textContent = name; d.querySelector("small").textContent = hint; d.onclick = () => { m.classList.remove("open"); addStep(k); }; m.appendChild(d); });

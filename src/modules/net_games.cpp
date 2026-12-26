@@ -7,7 +7,9 @@
 //   the board    (type A1h) lights the part that was hit and plays its lights after a round. Its state is told by who plays, and
 //                put into the nearest board here. The game's own step (568980) does the rest.
 //
-// The score is on the screen of who plays, and is his. Read in the code of DP.exe 1.01b; NOT yet run in a game with two players.
+//   the score    is told when it grows and when the game is over: the player list (Tab) shows it, and the end is said to all.
+//
+// Read in the code of DP.exe 1.01b; NOT yet run in a game with two players.
 #include "../base.h"
 #include "../netgames.h"
 #include "../sites.h"
@@ -28,6 +30,8 @@ struct Board { Obj o; DWORD seen; } g_boards[4];
 net::BoardWatch g_watch;
 struct Lit { Obj o; int who; DWORD at; } g_lit;                 // the board that shows another player's game
 DWORD g_asked = 0;
+int g_myScore = -1;                                             // told last; -1 = no game of darts here
+struct Score { int points; DWORD at; } g_scores[net::kMaxPlayers];  // the others' running games; at 0 = none
 
 bool Say() { return g_said < 60 && ++g_said; }
 u8* Object(u32 handle) {
@@ -107,6 +111,21 @@ void BoardTell(const u8* york) {
     Tell(net::BoardMsg(state, state == 3 ? part : 0, zone));
 }
 
+// The running total (+A6h, 60BCF5) while the game counts (+D0h = 2). It is over when York plays no more.
+void ScoreTell(const u8* york) {
+    const u8* game = *(const u8* volatile*)(uintptr_t)kDartGame;
+    if (!Plays(york) || !game) {
+        if (g_myScore > 0) Tell(net::ScoreMsg((u32)g_myScore, true));
+        g_myScore = -1;
+        return;
+    }
+    if (*(const volatile u32*)(game + 0xD0) != 2) return;
+    const int points = *(const volatile u16*)(game + 0xA6);
+    if (points == g_myScore) return;
+    g_myScore = points;
+    Tell(net::ScoreMsg((u32)points, false));
+}
+
 // ---- the others'
 bool DartFiles() {
     void* res = ((void*(__cdecl*)())(uintptr_t)0x4051F0)();
@@ -169,6 +188,19 @@ bool SameRoom(const NetPeerState& s) {
 
 // From the story's channel, on the game's thread between two updates. False: not a record of this module.
 bool NetGamesTake(const StoryMsg& m) {
+    if (m.kind == net::kStScore) {
+        int points;
+        bool over;
+        if (m.who >= net::kMaxPlayers || m.who == NetMyNumber() || !net::ScoreFrom(m, &points, &over)) return true;
+        g_scores[m.who] = {points, over ? 0u : StampNow()};
+        NetPeerState he;
+        if (over && NetStoryLive() && NetCoopPlayer(m.who, &he)) {
+            wchar_t text[96];
+            wsprintfW(text, g_cfg.language == 1 ? L"%s: %d points" : L"%s: %d очок", NetNickOf(m.who), points);
+            ShowNotice(L"Гру в дартс закінчено", L"A game of darts is over", text, text, 5);
+        }
+        return true;
+    }
     if (m.kind != net::kStDart && m.kind != net::kStBoard) return false;
     NetPeerState his;
     u8* york = York();
@@ -223,11 +255,15 @@ void NetGamesStep() {
     if (!york) return;
     ThrownStep();
     BoardTell(york);
+    ScoreTell(york);
 }
+int NetDartScore(int who) { return who >= 0 && who < net::kMaxPlayers && g_scores[who].at ? g_scores[who].points : -1; }
 void NetGamesForget() {
     for (Thrown& t : g_thrown) t = {};
     for (Board& b : g_boards) b = {};
     g_watch = {};
+    g_myScore = -1;
+    for (Score& s : g_scores) s = {};
     g_lit = {};  // (the darts go by themselves)
 }
 
