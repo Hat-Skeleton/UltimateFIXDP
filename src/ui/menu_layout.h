@@ -169,6 +169,7 @@ const Place kPlaces[] = {
     {L"Зависла репліка: чекати голос, с", kWorldExperimental, 0, {L"Щоб розмова не застрягала", L"So a talk does not get stuck"}},
     {L"Темні частинки, як на консолі", kWorldExperimental, 0, {L"Бризки тіней не чорні", L"The shadows' spray is not black"}},
     {L"Бризки тіней, як на Xbox 360", kWorldExperimental, 0, {L"Яскраві пурпурові краплі замість темної плями", L"Bright magenta drops instead of a dark splash"}},
+    {L"Розклад жителів: описки в назвах дій", kWorldExperimental, 0, {L"Житель не стоїть без діла через описку", L"A resident does not stand idle because of a typo"}},
     {L"Виправлення сценаріїв гри", kWorldExperimental, 0, {L"Чотири описки авторів гри", L"Four slips of the game's authors"}},
     {L"Консольне розмиття", kWorldExperimental, 0, {L"Глибина різкості й м'який фокус, як на Xbox 360", L"Depth of field and soft focus as on the Xbox 360"}},
     {L"Консольне світіння", kWorldExperimental, 0, {L"Ореол ламп такої ширини, як на Xbox 360", L"The glow of lamps as wide as on the Xbox 360"}},

@@ -611,6 +611,11 @@ static const char kDefaultIni[] =
     "; Made only when a script is exactly the game's own (number, size and checksum). Takes effect after a restart. Found\r\n"
     "; by reading the scripts, not seen in the game yet.\r\n"
     "ScriptFixes=0\r\n"
+    "; The residents' timetables name what a resident does at an hour; thirteen of the names are typing slips (idirng, idring,\r\n"
+    "; shoping, relaxr ...), the game finds no routine under them and the resident just stands. With 1 the mod asks once\r\n"
+    "; more under the name as it is spelt everywhere else. A name the game finds is never changed. Takes effect after a\r\n"
+    "; restart. Found by reading the game's tables, not seen in the game yet.\r\n"
+    "RoutineNames=0\r\n"
     "; The full trace of the car you drive, for reports about its handling: 1 = on. It changes nothing in the game. While the car\r\n"
     "; moves, every call of its control becomes one line of UltimateFix\\car_trace.csv: time, speed, steering, the body's place,\r\n"
     "; orientation, velocity and turn rate, the mass centre, and for every wheel its load, the point and directions of its\r\n"
@@ -1051,6 +1056,7 @@ void LoadConfig(const wchar_t* ini) {
         g_cfg.expFullWeight = ranged(L"PhysicsFullWeight", 0, 0, 1);
         g_cfg.expConsoleSpray = ranged(L"ConsoleShadowSpray", 0, 0, 1);
         g_cfg.expScriptFixes = ranged(L"ScriptFixes", 0, 0, 1);
+        g_cfg.expRoutineNames = ranged(L"RoutineNames", 0, 0, 1);
         g_cfg.expCarTwoWheelGrip = ranged(L"CarTwoWheelGrip", 0, 0, 3);
         g_cfg.expCarMassCentre = ranged(L"CarMassCentre", 0, 0, 3);
         g_cfg.expCarDownforce = ranged(L"CarDownforce", 0, 0, 3);

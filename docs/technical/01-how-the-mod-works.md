@@ -268,6 +268,7 @@ The keys of 0.8.2:
 | `TwoSidedModels` | 0 | 0 or 1 (a check, in the file only) | at once |
 | `SceneFloor` | 0 | 0 or 1 | at once |
 | `ConsoleShadowSpray` | 0 | 0 or 1 (the shadows' spray effects and pictures rebuilt as on the console) | after a restart |
+| `RoutineNames` | 0 | 0 or 1 (a resident's timetable action with a misspelt name is looked up under the name meant, [12, section 14](12-event-scripts.md#14-a-cross-check-of-all-scripts-and-the-slips-it-found)) | after a restart |
 | `ScriptFixes` | 0 | 0 or 1 (four slips in the game's own event scripts corrected in memory, [12, section 14](12-event-scripts.md#14-a-cross-check-of-all-scripts-and-the-slips-it-found)) | after a restart |
 | `ConsoleBlur` | 0 | 0 or 1 | at once |
 | `ConsoleBlurRows` | 144 | 72 to 720 (144 = the console's 256x144) | at once |

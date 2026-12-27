@@ -503,13 +503,15 @@ Each is a slip where one copy of an event differs from its sisters. The mod chan
 
 Whether the sofa copy is ever chosen in a real game, and whether the card has another source in native code, is not known; if it has, the correction gives a second one.
 
+**Timetable names (`[Experimental] RoutineNames`, off by default).** A row of a resident's timetable (`TB_*.PRM`, 108 tables) names an action; `0x4D0850` asks `0x43C040` for the event of that name in the resident's own script, and when there is none the resident is put into state 2 with no routine. 51 pairs of a resident and a name fail so. Thirteen names, in 34 rows, are typing slips of names the same scripts have and other rows use: `idirng`, `idlig`, `iding`, `idring`, `ilding` for `idling` (19 rows); `lunch.forrest` for `lunch.forest`; `leave .forrest`, `leave .diane` with a stray space; `deskwork.` with a stray full stop; `relaxr` for `relax.r`; `pillowtark` for `pillow.tark`; `care.for.lod` for `care.for.rod`; `shoping`. The mod stands at the one call (`0x4D08DC`): when the game's search returns -1 and the name is one of the thirteen, it asks once more with the name meant (`src/routinefix.h`). The search starts nothing until it has found the event, so the second question has no side effect. Each pair was checked against the tables and the scripts: the slip is the name of no event, the name meant is an event and is used by other rows. What the residents then do at those hours has not been seen in the game.
+
 ### 14.2 Found, not corrected
 
 Reported by the program; only what the table says was looked at by hand.
 
 | Where | What | Why it waits |
 |---|---|---|
-| Residents' timetables (`TB_*.PRM`) | 51 pairs of a resident and an action name have no event of that name; 16 are typing slips (`idirng`, `idring`, `ilding`, `idlig` for `idling`; `shoping`; `relaxr` for `relax.r`; a stray space or full stop). The lookup then fails and the resident stands with no routine for that hour | the names are in a parameter table, not in a script; the effect in the game is unseen |
+| Residents' timetables (`TB_*.PRM`) | besides the thirteen slips of 14.1: names that exist only for other residents (`sleep`, `meeting`, `work`, `relax`, `eating` ...), a placeholder `dummy` (99 rows), and two slips whose event no timetable ever names | what was meant is a guess |
 | Talk gestures | `@talk_*_suprise` (4 events) and `@talk_drive_normal` (1): the game asks for `surprise`, `normal0`, `normal1` | the right name is longer: the event table would have to be rebuilt |
 | 14, start-up | two places use text 14441, which does not exist; the two places beside them use 14440 | which text was meant is a guess |
 | 328, event 0 | `Bgm(-1, play)` with a fade, where every other use of -1 is a stop: the music before is probably not faded out | what "play -1" does natively is not read |

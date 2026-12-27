@@ -2,6 +2,7 @@
 // code. None of it has been run in the game yet; everything is off (or the game's own value) until the player asks for it.
 #include "../base.h"
 #include "../carstab.h"
+#include "../routinefix.h"
 #include "../scriptfix.h"
 #include "../shadow_fit.h"
 #include "../sites.h"
@@ -1151,8 +1152,36 @@ bool InstallScriptFixes() {
     return true;
 }
 
+// ---- RoutineNames: a timetable action whose name is a typing slip is asked for once more under the name meant
+// (routinefix.h). The function stands in the place of the game's 0x43C040 at its one call and has its shape: the event system
+// in ecx, the name and the resident's actor number on the stack, taken off by the callee; -1 = no such event. The game's own
+// search only looks the name up before it starts anything, so asking twice starts nothing twice.
+typedef int(__attribute__((thiscall)) * RoutineLookupFn)(void* events, const char* name, u32 actor);
+constexpr u32 kRoutineLookupFn = 0x43C040;
+long g_routineLines = 0;
+int __attribute__((thiscall)) RoutineLookupHook(void* events, const char* name, u32 actor) {
+    const int r = ((RoutineLookupFn)(uintptr_t)kRoutineLookupFn)(events, name, actor);
+    if (r != -1) return r;
+    const char* meant = RoutineNameMeant(name);
+    if (!meant) return r;
+    const int again = ((RoutineLookupFn)(uintptr_t)kRoutineLookupFn)(events, meant, actor);
+    if (++g_routineLines <= 60) Log("routines: actor %04X: no action \"%s\", \"%s\" %s", actor, name, meant, again != -1 ? "started instead" : "was not found either");
+    return again;
+}
+bool InstallRoutineNames() {
+    static const u8 kLookup[6] = {0x81, 0xEC, 0x28, 0x01, 0x00, 0x00};
+    if (!Matches(kSiteRoutineLookupCall) || !BytesMatch(kRoutineLookupFn, kLookup, 6)) {
+        Log("routines: the timetable code differs from DP.exe 1.01b, nothing done");
+        return false;
+    }
+    if (!PatchCall(kSiteRoutineLookupCall.va, kSiteRoutineLookupCall.bytes, kSiteRoutineLookupCall.len, (const void*)RoutineLookupHook)) return false;
+    Log("routines: misspelt action names of the residents' timetables are looked up under the name meant");
+    return true;
+}
+
 bool InstallExperimental() {
     int on = 0;
+    if (g_cfg.expRoutineNames && InstallRoutineNames()) ++on;
     if (g_cfg.expScriptFixes && InstallScriptFixes()) ++on;
     {   // lamp lights: all six operands or none
         bool ok = true;

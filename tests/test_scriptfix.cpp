@@ -3,6 +3,7 @@
 //
 //     test_scriptfix [FOLDER]     FOLDER: the game's own scripts (UPDATA/EVENT as tools/dpserial.py extracts it), not in the
 //                                 repository; with it the table is checked against the real files as well
+#include "routinefix.h"
 #include "scriptfix.h"
 #include <cstdio>
 #include <cstring>
@@ -116,6 +117,35 @@ int main(int argc, char** argv) {
         CHECK(Run(b, 0x400, 3, &script, org, 1, wrong, 1) == 0 && b == good);
         ScriptFix outside[] = {{321, 1, 2, 0x3FF, {good[0x3FF], 0}, {7, 7}}};
         CHECK(Run(b, 0x400, 3, &script, org, 1, outside, 1) == 0 && b == good);
+    }
+
+    // The timetable names: a slip gives the name meant, anything else nothing; a name is read to its end and no further.
+    {
+        CHECK(RoutineNameMeant(nullptr) == nullptr);
+        CHECK(RoutineNameMeant("") == nullptr && RoutineNameMeant("idling") == nullptr && RoutineNameMeant("idirn") == nullptr);
+        CHECK(RoutineNameMeant("idirngs") == nullptr && RoutineNameMeant("Idirng") == nullptr);
+        const char* m = RoutineNameMeant("idirng");
+        CHECK(m && !strcmp(m, "idling"));
+        m = RoutineNameMeant("leave .forrest");
+        CHECK(m && !strcmp(m, "leave.forrest"));
+        const int n = (int)(sizeof kRoutineNames / sizeof kRoutineNames[0]);
+        for (int i = 0; i < n; ++i) {
+            const RoutineName& r = kRoutineNames[i];
+            CHECK(strlen(r.slip) >= 1 && strlen(r.slip) < 32 && strlen(r.meant) >= 1 && strlen(r.meant) < 32);
+            CHECK(strcmp(r.slip, r.meant) != 0);
+            CHECK(!strchr(r.slip, '_') && !strchr(r.meant, '_'));  // the game cuts a name at an underscore
+            CHECK(RoutineNameMeant(r.meant) == nullptr);           // a name meant is not itself a slip: no chains
+            for (int k = 0; k < i; ++k) CHECK(strcmp(kRoutineNames[k].slip, r.slip) != 0);
+            // an exact-size copy with no end after it: the function must stop at the name's end
+            const size_t len = strlen(r.slip) + 1;
+            char* exact = new char[len];
+            memcpy(exact, r.slip, len);
+            CHECK(RoutineNameMeant(exact) == r.meant);
+            delete[] exact;
+        }
+        char full[32];
+        memset(full, 'a', sizeof full);  // a field filled to the last character
+        CHECK(RoutineNameMeant(full) == nullptr);
     }
 
     // 3. with the game's scripts: the real table fits the real files
