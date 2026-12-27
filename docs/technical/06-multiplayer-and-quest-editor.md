@@ -631,13 +631,39 @@ The page "Game" shows the running game in the middle of the window, with a free 
 2. two frames later asks for its contents in a system-memory surface (`GetRenderTargetData`); there are three pairs of target and surface. Asked for in the same frame, a picture cost the game's thread about 5 ms and more (measured in a player's log: 93 frames a second became 70);
 3. locks that surface a frame or more after that with `D3DLOCK_DONOTWAIT`, so the processor does not wait for the video card, and copies the rows into the next of three places of the block.
 
-A place has a sequence number that is 0 while it is written; the Studio compares it before and after copying. With the picture comes the matrix it was drawn with (`0x01481238`), and beside it the list of the characters near the player: type, resident number, place, heading, name. Nobody asks for pictures: nothing is copied. The render target is released before a device Reset.
+A place has a sequence number that is 0 while it is written; the Studio compares it before and after copying. With the picture comes the matrix it was drawn with (`0x01481238`), and beside it the list of the things near the camera (below). Nobody asks for pictures: nothing is copied. The render target is released before a device Reset.
 
 **The way back.** Numbers only: how far the mouse has gone, which keys are held, the speed, and three switches (free camera, stopped time, no interface). They are narrowed in `ViewRead` and applied in the camera hook of `freecam.cpp`, whichever window is in front. A counter that a thread of the Studio raises five times a second says that it is there; three seconds without it and a camera it took goes back to the game.
 
-**Choosing.** A click takes the nearest character whose upright box (18 units high) is under the pointer. Elsewhere it takes a place on the floor: the line of sight met with the level **York stands on**. No ray is cast into the game's collision, so on a slope or another storey the place is off by the difference in height.
+**The things of the world (layout version 2; nothing of this paragraph and the next three was run in the game).** `src/modules/studio_edit.cpp` walks the object manager's chain four times a second (pointer at `0x00BD7670`; first object at manager+10h+54h, next at object+54h; the heads of the manager's groups are links of the same chain and lie inside the manager; objects with `80000000h` or `60h` in +DCh are skipped, as the game's own walks do) and keeps the nearest 384 within 2500 units of the camera that have a model (+160h) or are of the types 1 to 9. Between the walks each one is looked up again by its handle (+3Ch) with the game's own lookup `0x006C5FD0`, so a deleted object leaves the list with the next picture. Every pointer is checked against the pages Windows says can be read. An entry of the block is 128 bytes: handle, type (+30h, low byte), resident number, flags, place (+58h), heading (+7Ch), category and subtype (+2Ch, +2Eh), a name for York and the residents, and three shapes:
 
-**Limits.** The game has to draw: in exclusive full screen it stops when another window is in front. `viewblock.h` and `studio/src/view.rs` describe the same bytes twice; `tests/test_viewblock.cpp` and `cargo test` compare both with `studio/tests/block.bin`.
+| Shape | Where it comes from |
+|---|---|
+| box, for everything | centre +E0h and half extents +F4h along the world's axes: the box the game tests the object's **visibility** with (`0x006BA970` hands them to the test against the camera's planes, `0x006BB370`). It is not a collision shape, and its default is 1 x 1 x 1 |
+| capsule, for York and the types 2 to 8 | the character controller: slot number at +950h (York) or +6D4h (others, negative = none), pointer at physics+67CD8h+slot*4 (physics object: pointer at `0x00BDA0C8`), then the library's own methods: +0Ch `getPosition` (three doubles), +34h `getType` (1 = capsule), +38h `getRadius`, +40h `getHeight` |
+| second box, for York | his other controller (slot at +94Ch, `getType` 0): the place is read live, the half extents 3.2 x 2.0 x 3.2 are **the numbers of his set-up code**, not read from the library: the method that gives a box controller's size was not confirmed by disassembly |
+
+Each of the library's methods is called only when the controller's pointer and its table can be read and the method's address lies in a loaded module's code; a shape whose numbers are no place within 60 units of the feet is dropped (the game parks an unused controller far away). The Studio draws exactly these numbers as lines in the picture: for a character the capsule and York's box, for everything else the visibility box.
+
+**Choosing.** Under the pointer the thing is taken whose drawn shape has the **smallest rectangle in the picture** that contains the pointer, so a cup is taken from a table in a house. A thing without a shape is a small spot where it stands. Elsewhere a click takes a place on the floor: the line of sight met with the level **York stands on**. No ray is cast into the game's collision, so on a slope or another storey the place is off by the difference in height.
+
+**Moving.** The Studio writes one edit at a time into the block (a counter, the action, the handle, a place, a heading) and waits until the game has answered it; `ViewEditRead` narrows every number (action 1 to 4, a place within 100000 units, a heading that is a number). A drag keeps the thing on the horizontal plane at its own height and sends action 4 while the button is held and action 1 when it is let go; the fields X, Y, Z and heading send action 1. What the game does with it:
+
+| Thing | How it is moved |
+|---|---|
+| York | the quest runner's teleport |
+| a car (type 53h) | `0x00541760`, the game's own placing: it writes the place and both copies of the rotation and sets the flag `20000000h` at +434h, on which the car drops its physics body and lies down on the ground at its next update. While dragged, a car **without** a physics body (+26Ch) has that flag cleared again; one with a body keeps it, or the body would carry the car back. Refused while the car is driven (+434h bit `8000h`) |
+| another character (types 2 to 8) | place and heading written (+58h, +7Ch, +6Ch), and its controller put there with `0x006F9CE0` (physics object, slot, place), keeping the controller's offset from the feet as it was before the move |
+| a traffic car (type 9) | not moved: it follows its road |
+| anything else | place and heading written, then `0x006BABF0(object, 1, 0)` (the matrix and the visibility box anew) and `0x006C1430(object, 0)` (the model's pose): the two calls the car's placing ends with |
+
+The first bytes of each of these five functions are compared before the first use; where they differ the action is left out and the log says so (`studio: objects: ...`). The first place of everything moved is kept (128 things at most), for "Put it back" and "Put everything back"; an entry is dropped when its handle gives another object or none.
+
+**Limits of moving.** The collision of a building or of the location is another object of the physics library and **stays where it was**: only the picture moves. Nothing is saved: a change lasts until the area is loaded again (saving the changes as a mod is the next step). A resident walks back by their own timetable. A character moved onto a place without floor falls as the game makes it. None of it was run in the game.
+
+**The places of a quest's step.** The chosen step's character place, zone (a circle of its radius on the floor) and York's arrival are drawn in the picture and dragged the same way; that changes the quest's file only.
+
+**Limits.** The game has to draw: in exclusive full screen it stops when another window is in front. `viewblock.h` and `studio/src/view.rs` describe the same bytes twice; `tests/test_viewblock.cpp` and `cargo test` compare both with `studio/tests/block.bin`. A Studio and a mod of different layout versions refuse each other ("the game gives no picture").
 
 ### The `.dpquest` format
 

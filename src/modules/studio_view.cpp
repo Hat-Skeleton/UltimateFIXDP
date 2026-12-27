@@ -13,7 +13,8 @@
 #include "../viewblock.h"
 
 namespace ufx {
-int StudioObjects(ViewObject* out, int max);  // char_watch.cpp
+int StudioObjectsFill(ViewObject* out, int max, const float eye[3]);  // studio_edit.cpp
+void StudioEditFrame(ViewBlock* b, bool inWorld);
 namespace {
 
 using namespace d3d;
@@ -273,6 +274,8 @@ void StudioViewFrame(void* dev) {
     b->inGame = PlayerObjectNow() ? 1 : 0;
     b->state = (g_cfg.photoActive ? kViewFree : 0u) | (g_cfg.photoFreeze ? kViewFrozen : 0u) | (g_cfg.photoHud ? kViewNoHud : 0u);
 
+    if (alive) StudioEditFrame(b, b->inGame != 0);
+
     if (dev != g_device && g_device) Free();
     for (Shot& s : g_shots) ++s.age;
     static u32 lastBeat = 0;
@@ -289,7 +292,8 @@ void StudioViewFrame(void* dev) {
         Take(dev, b);
         ++b->objectSeq;
         __sync_synchronize();
-        b->objectCount = b->inGame ? (u32)StudioObjects(b->objects, kViewObjects) : 0;
+        float eye[3] = {0, 0, 0}, target[3], fov;
+        b->objectCount = b->inGame && CameraView(eye, target, &fov) ? (u32)StudioObjectsFill(b->objects, kViewObjects, eye) : 0;
         __sync_synchronize();
         ++b->objectSeq;
     }

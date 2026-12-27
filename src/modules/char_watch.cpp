@@ -10,7 +10,6 @@
 #include "../base.h"
 #include "../ui/ui.h"
 #include "../ui/theme.h"
-#include "../viewblock.h"
 
 namespace ufx {
 bool NpcNameOf(u32 object, char* out, int capacity);  // npc_map.cpp: the resident's name, false for others
@@ -157,29 +156,6 @@ int CharacterObjects(u32* out, int max) {
     int n = 0;
     for (int i = 0; i < kSlots && n < max; ++i)
         if (const u32 p = ActorObject(i)) out[n++] = p;
-    return n;
-}
-
-// Every character near the player and York himself, for the picture in DPQuest Studio.
-int StudioObjects(ViewObject* out, int max) {
-    int n = 0;
-    for (int i = 0; i < kActors && n < max; ++i) {
-        const u32 p = ActorObject(i);
-        if (!p) continue;
-        ViewObject& o = out[n];
-        o.x = F(p + 0x58), o.y = F(p + 0x5C), o.z = F(p + 0x60), o.yaw = F(p + 0x7C);
-        if (!(Abs(o.x) < 1e7f && Abs(o.y) < 1e7f && Abs(o.z) < 1e7f)) continue;  // not a number, too
-        o.slot = (u32)i;
-        o.kind = U(p + 0x30) & 0xFF;
-        const u32 who = *(volatile const u16*)(uintptr_t)(p + 0x2E);
-        o.resident = o.kind == 2 && who > 0x7F00 && who <= 0x7F00 + 49 ? who - 0x7F00 : 0;
-        int bones, frames;
-        u32 record;
-        Motion(p, &bones, &frames, &record);
-        o.frames = (u32)frames;
-        Name(p, o.name, sizeof(o.name));
-        ++n;
-    }
     return n;
 }
 

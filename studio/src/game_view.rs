@@ -4,6 +4,23 @@
 use crate::view::{self, View};
 use crate::*;
 
+/// What the left button holds in the picture.
+#[derive(Clone, Copy, PartialEq)]
+enum Grab {
+    Object(u32),     // the game's handle
+    Mark(usize, u8), // a place of a quest's step: 0 the character, 1 the zone, 2 York's arrival
+}
+
+/// A thing being dragged over the level it stands on.
+struct Drag {
+    what: Grab,
+    level: f32,
+    offset: [f32; 2], // from the floor under the pointer to the thing's own place
+    yaw: f32,
+    last: [f32; 3],
+    went: bool,
+}
+
 pub struct GameView {
     view: Option<View>,
     asked: Option<Instant>,
@@ -11,13 +28,23 @@ pub struct GameView {
     size: Vec2,
     proj: [f32; 16],
     objects: Vec<view::Object>,
-    chosen: Option<(u32, String)>,
+    /// The chosen thing, by the game's handle.
+    chosen: Option<u32>,
     spot: Option<[f32; 3]>,
     speed: u32,
     looking: bool,
     demo: bool,
     came: Instant,
     times: std::collections::VecDeque<Instant>,
+    /// Thin frames of everything near, not only of what the pointer is on.
+    all_wires: bool,
+    drag: Option<Drag>,
+    /// The newest edit the game has not been told yet: (action, handle, place, heading).
+    wish: Option<(u32, u32, [f32; 3], f32)>,
+    /// The game's answer to an edit, until it is told to the user.
+    answer: Option<u32>,
+    /// The numbers being typed or dragged in the fields of the chosen thing: X Y Z and the heading in degrees.
+    fields: Option<(u32, [f32; 4])>,
 }
 
 impl GameView {
@@ -36,6 +63,11 @@ impl GameView {
             demo: false,
             came: Instant::now(),
             times: Default::default(),
+            all_wires: false,
+            drag: None,
+            wish: None,
+            answer: None,
+            fields: None,
         }
     }
     pub fn connect(&mut self, id: u32) {
@@ -46,14 +78,14 @@ impl GameView {
         if self.demo {
             return;
         }
-        *self = GameView { speed: self.speed, ..GameView::new() };
+        *self = GameView { speed: self.speed, all_wires: self.all_wires, ..GameView::new() };
     }
     /// The window's look without the game: a filled block from a file.
     #[cfg(not(windows))]
     pub fn demo(&mut self, block: &std::path::Path) {
         self.view = View::from_file(block);
         self.demo = true;
-        self.chosen = Some((4, "Emily".into()));
+        self.chosen = Some(0x30004);
     }
 
     /// The camera back to the game: a quest is about to run.
@@ -82,33 +114,103 @@ impl GameView {
         if let Some(objects) = view.objects() {
             self.objects = objects;
         }
+        if let Some(answer) = view.edited() {
+            self.answer = Some(answer);
+        }
+        if let Some((op, handle, at, yaw)) = self.wish {
+            if view.edit(op, handle, at, yaw) {
+                self.wish = None;
+            }
+        }
         if !view.in_game() {
             self.chosen = None;
             self.spot = None;
+            self.drag = None;
+            self.wish = None;
         }
+    }
+
+    fn chosen_object(&self) -> Option<&view::Object> {
+        self.chosen.and_then(|handle| self.objects.iter().find(|o| o.handle == handle))
     }
 }
 
-const HEAD: f32 = 18.0; // world units from the feet to above the head: York is about 17 tall
+/// A thing of the world as it lies in the picture: its lines and the rectangle around them.
+struct Seen {
+    index: usize,
+    lines: Vec<[Pos2; 2]>,
+    bounds: Rect,
+}
 
 impl Studio {
     fn kind_name(&self, kind: u32) -> &'static str {
         match kind {
             1 => self.t("гравець", "the player"),
             2 => self.t("житель", "resident"),
-            3 => self.t("ворог", "enemy"),
+            3 | 8 => self.t("ворог", "enemy"),
             4 => self.t("перехожий", "passer-by"),
-            5 | 6 => self.t("тварина", "animal"),
+            5 => self.t("тварина", "animal"),
+            6 => self.t("собака", "dog"),
             7 => self.t("птах", "bird"),
-            9 => self.t("машина", "car"),
+            9 => self.t("машина на дорозі", "traffic car"),
+            0x13 => self.t("персонаж", "character"),
+            0x14 | 0x5A => self.t("предмет", "item"),
+            0x28 => self.t("локація", "location"),
+            0x33 => self.t("будинок", "house"),
+            0x47 | 0x58 | 0x59 | 0x5F | 0x6C | 0x6F => self.t("двері", "door"),
+            0x48 => self.t("вантаж", "freight"),
+            0x49 => self.t("полиця", "shelf"),
+            0x4A => self.t("важіль", "lever"),
+            0x4B => self.t("світло", "light"),
+            0x4C => self.t("вода", "water"),
+            0x50 => self.t("замок", "padlock"),
+            0x51 => self.t("манекен", "mannequin"),
+            0x52 => self.t("схованка", "hiding place"),
+            0x53 => self.t("автомобіль", "car"),
+            0x54 => self.t("шахта", "shaft"),
+            0x55 => self.t("ліфт", "elevator"),
+            0x56 => self.t("ящик із предметом", "item box"),
+            0x57 => self.t("ящик з інструментами", "toolbox"),
+            0x5B => self.t("позначка", "mark"),
+            0x5C => self.t("сигнал", "signal"),
+            0x5D => self.t("годинник", "clock"),
+            0x5E => self.t("вентилятор", "fan"),
+            0x60 => self.t("шестерня", "gear"),
+            0x62 => self.t("ціль", "target"),
+            0x63 => self.t("телефон", "phone"),
+            0x64..=0x66 | 0xA6 => self.t("трава", "grass"),
+            0x68 => self.t("ворота", "gate"),
+            0x69 => self.t("сітка", "wire net"),
+            0x6A => self.t("телевізор", "TV set"),
+            0x6B => self.t("кава", "coffee"),
+            0x6D => self.t("ролета", "shutter"),
+            0x6E => self.t("валіза", "suitcase"),
+            0x70 => self.t("стовп", "pole"),
+            0x9A => self.t("хатина", "hut"),
+            0xBA => self.t("лісопилка", "lumber mill"),
             _ => self.t("об'єкт", "object"),
         }
     }
     fn object_name(&self, o: &view::Object) -> String {
+        let kind = self.kind_name(o.kind);
         match o.kind {
-            1 | 2 => o.name.clone(),
-            k => format!("{} {}", self.kind_name(k), o.slot),
+            _ if !o.name.is_empty() => o.name.clone(),
+            0x53 => format!("{kind} {}", o.subtype),
+            1..=9 | 0x33 | 0x28 => kind.to_string(),
+            k if kind == self.t("об'єкт", "object") => format!("{kind} {k:02X}"),
+            _ => kind.to_string(),
         }
+    }
+    /// What the game answered to an edit, in plain words; nothing when it was done.
+    fn edit_answer(&self, answer: u32) -> Option<&'static str> {
+        Some(match answer {
+            0 => return None,
+            view::GONE => self.t("цього об'єкта в грі вже немає", "the game has this object no more"),
+            view::FIXED => self.t("цей об'єкт гра пересунути не дає", "the game does not let this object be moved"),
+            view::DRIVEN => self.t("цю машину зараз ведуть: спершу вийдіть із неї", "this car is being driven: leave it first"),
+            view::FULL => self.t("пересунуто вже 128 об'єктів: поверніть щось на місце", "128 objects are moved already: put something back first"),
+            _ => self.t("гра не прийняла це місце", "the game did not take this place"),
+        })
     }
 
     pub fn page_tabs(&mut self, ui: &mut egui::Ui) {
@@ -127,8 +229,11 @@ impl Studio {
             let _ = self.to_game.send(Request::View);
         }
         self.world.take(ctx);
+        if let Some(text) = self.world.answer.take().and_then(|a| self.edit_answer(a)) {
+            self.note(text.to_string());
+        }
         egui::TopBottomPanel::top("game_tools").exact_height(46.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 0)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| self.game_tools(ui));
-        egui::TopBottomPanel::bottom("game_chosen").exact_height(76.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 8)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| self.game_chosen(ui));
+        egui::TopBottomPanel::bottom("game_chosen").exact_height(84.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 8)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| self.game_chosen(ui));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(BG)).show(ctx, |ui| self.game_picture(ui));
         if self.world.view.is_some() {
             ctx.request_repaint_after(Duration::from_millis(15));
@@ -166,65 +271,155 @@ impl Studio {
             ui.add_space(8.0);
             ui.label(RichText::new(self.t("Швидкість", "Speed")).color(MUTED));
             ui.add(egui::DragValue::new(&mut self.world.speed).range(10..=1000).speed(2).suffix(" %"));
+            ui.add_space(8.0);
+            self.wires_switch(ui);
         });
     }
 
+    /// The switch "frames of everything": draws into whatever place it is given.
+    fn wires_switch(&mut self, ui: &mut egui::Ui) {
+        let on = self.world.all_wires;
+        let text = RichText::new(self.t("Усі рамки", "All frames")).font(bold(14.0)).color(if on { INK } else { TEXT });
+        let tip = self.t("Тонкі рамки всього, що гра тримає поруч: будинки, двері, предмети, машини.", "Thin frames of everything the game keeps near: houses, doors, items, cars.");
+        if ui.add(egui::Button::new(text).fill(if on { LIGHT } else { BUTTON }).stroke(Stroke::NONE).min_size(vec2(0.0, 30.0))).on_hover_text(tip).clicked() {
+            self.world.all_wires = !on;
+        }
+    }
+
+    /// What is chosen in the picture and what can be done with it.
     fn game_chosen(&mut self, ui: &mut egui::Ui) {
-        let step = self.selected.filter(|&i| i < self.quest.steps.len());
+        let object = self.world.chosen_object().cloned();
+        if object.is_none() && self.world.spot.is_none() {
+            ui.label(RichText::new(self.t("Тримайте праву кнопку миші й літайте: WASD, вище E, нижче Q, швидше Shift, коліщатко міняє швидкість. Esc повертає камеру Йорку.", "Hold the right mouse button and fly: WASD, up E, down Q, faster Shift, the wheel changes the speed. Esc gives the camera back.")).color(MUTED));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(self.t("Лівий клік вибирає об'єкт або місце на підлозі; вибране тягніть лівою кнопкою.", "A left click chooses an object or a place on the floor; drag the chosen one with the left button.")).color(MUTED));
+                self.restore_all(ui);
+            });
+            return;
+        }
+        ui.horizontal(|ui| match &object {
+            Some(o) => self.object_fields(ui, o),
+            None => self.spot_line(ui),
+        });
+        ui.horizontal(|ui| self.step_takes(ui, object.as_ref()));
+    }
+
+    /// The chosen place on the floor, in one line.
+    fn spot_line(&mut self, ui: &mut egui::Ui) {
+        let Some(p) = self.world.spot else { return };
+        ui.label(RichText::new(self.t("Місце на підлозі", "A place on the floor")).font(bold(15.0)).color(LIGHT));
+        ui.label(RichText::new(format!("{:.1}  {:.1}  {:.1}", p[0], p[1], p[2])).color(MUTED));
+        self.restore_all(ui);
+    }
+
+    /// The chosen thing: its name, the place and the heading as numbers one can change, and the way back.
+    fn object_fields(&mut self, ui: &mut egui::Ui, o: &view::Object) {
+        let what = if o.kind == 2 && o.resident > 0 { format!("{} · {} {}", o.name, self.kind_name(o.kind), o.resident) } else { self.object_name(o) };
+        ui.label(RichText::new(what).font(bold(15.0)).color(LIGHT));
+        let live = [o.at[0], o.at[1], o.at[2], o.yaw.to_degrees()];
+        // while a number is typed or dragged it is the Studio's; otherwise it is what the game has
+        let mut v = match self.world.fields {
+            Some((handle, v)) if handle == o.handle => v,
+            _ => live,
+        };
+        let (mut busy, mut changed) = (false, false);
+        let heading = self.t("Напрям", "Heading");
+        ui.add_enabled_ui(o.movable(), |ui| {
+            for (i, name) in ["X", "Y", "Z", heading].into_iter().enumerate() {
+                ui.label(RichText::new(name).color(MUTED));
+                let field = if i < 3 { egui::DragValue::new(&mut v[i]).speed(0.25).range(-100000.0..=100000.0).max_decimals(1) } else { egui::DragValue::new(&mut v[i]).speed(1.0).range(-180.0..=180.0).max_decimals(0).suffix("°") };
+                let r = ui.add(field);
+                busy |= r.dragged() || r.has_focus();
+                changed |= r.changed();
+            }
+        });
+        if changed {
+            self.world.wish = Some((view::PLACE, o.handle, [v[0], v[1], v[2]], v[3].to_radians()));
+        }
+        self.world.fields = busy.then_some((o.handle, v));
+        if !o.movable() {
+            let why = if o.kind == 0x53 { self.t("машину ведуть: її не пересунути", "the car is being driven: it cannot be moved") } else { self.t("гра пересунути не дає", "the game does not let it be moved") };
+            ui.label(RichText::new(why).color(FAINT));
+        }
+        if o.moved() && Self::outline(ui, self.t("Повернути на місце", "Put it back"), true).on_hover_text(self.t("Туди, де об'єкт стояв до студії.", "Where the object stood before the Studio.")).clicked() {
+            self.world.wish = Some((view::RESTORE, o.handle, o.at, o.yaw));
+            self.world.fields = None;
+        }
+        self.restore_all(ui);
+    }
+
+    /// "Put everything back", shown when anything stands where the Studio put it.
+    fn restore_all(&mut self, ui: &mut egui::Ui) {
+        let moved = self.world.view.as_ref().map(|v| v.moved()).unwrap_or(0);
+        if moved == 0 {
+            return;
+        }
+        let text = format!("{} ({moved})", self.t("Повернути все", "Put everything back"));
+        if Self::outline(ui, &text, true).on_hover_text(self.t("Усе, що пересунуто в студії, стає туди, де стояло.", "Everything moved in the Studio goes back where it stood.")).clicked() {
+            self.world.wish = Some((view::RESTORE_ALL, 0, [0.0; 3], 0.0));
+            self.world.fields = None;
+        }
+    }
+
+    /// What the chosen step of the quest can take from the chosen thing or place.
+    fn step_takes(&mut self, ui: &mut egui::Ui, object: Option<&view::Object>) {
         let york = self.world.objects.iter().find(|o| o.kind == 1).map(|o| o.at);
         // from a place to York, so that a character put there looks at him
         let facing = |p: [f32; 3]| york.map(|y| (y[0] - p[0]).atan2(y[2] - p[2])).unwrap_or(0.0);
-        let object = self.world.chosen.as_ref().and_then(|(slot, name)| self.world.objects.iter().find(|o| o.slot == *slot && o.name == *name)).cloned();
-        let place = object.as_ref().map(|o| Place { x: o.at[0], y: o.at[1], z: o.at[2], yaw: o.yaw }).or(self.world.spot.map(|p| Place { x: p[0], y: p[1], z: p[2], yaw: facing(p) }));
-        let Some(place) = place else {
-            ui.label(RichText::new(self.t("Тримайте праву кнопку миші й літайте: WASD, вище E, нижче Q, швидше Shift, коліщатко міняє швидкість. Esc повертає камеру Йорку.", "Hold the right mouse button and fly: WASD, up E, down Q, faster Shift, the wheel changes the speed. Esc gives the camera back.")).color(MUTED));
-            ui.label(RichText::new(self.t("Лівий клік вибирає персонажа або місце на підлозі.", "A left click chooses a character or a place on the floor.")).color(MUTED));
+        let place = object.map(|o| Place { x: o.at[0], y: o.at[1], z: o.at[2], yaw: o.yaw }).or(self.world.spot.map(|p| Place { x: p[0], y: p[1], z: p[2], yaw: facing(p) }));
+        let Some(place) = place else { return };
+        let Some(i) = self.selected.filter(|&i| i < self.quest.steps.len()) else {
+            ui.label(RichText::new(self.t("Виберіть крок зліва, щоб узяти це в квест.", "Choose a step at the left to take this into the quest.")).color(FAINT));
             return;
         };
-        let what = match &object {
-            Some(o) if o.kind == 2 && o.resident > 0 => format!("{} · {} {}", o.name, self.kind_name(o.kind), o.resident),
-            Some(o) => self.object_name(o),
-            None => self.t("Місце на підлозі", "A place on the floor").to_string(),
-        };
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(what).font(bold(15.0)).color(LIGHT));
-            ui.label(RichText::new(format!("{:.1}  {:.1}  {:.1}", place.x, place.y, place.z)).color(MUTED));
-        });
-        ui.horizontal(|ui| {
-            let Some(i) = step else {
-                ui.label(RichText::new(self.t("Виберіть крок зліва, щоб узяти це в квест.", "Choose a step at the left to take this into the quest.")).color(FAINT));
-                return;
-            };
-            ui.label(RichText::new(format!("{} {}:", self.t("Крок", "Step"), i + 1)).color(FAINT));
-            let kind = self.quest.steps[i].kind;
-            let mut done = None;
-            if kind.has_character() {
-                if let Some(o) = object.as_ref().filter(|o| o.resident > 0) {
-                    if Self::outline(ui, self.t("Узяти цього жителя", "Take this resident"), true).clicked() {
-                        self.quest.steps[i].resident = o.resident;
-                        done = Some(self.t("жителя взято", "the resident is taken"));
-                    }
+        ui.label(RichText::new(format!("{} {}:", self.t("Крок", "Step"), i + 1)).color(FAINT));
+        let kind = self.quest.steps[i].kind;
+        let mut done = None;
+        if kind.has_character() {
+            if let Some(o) = object.filter(|o| o.resident > 0) {
+                if Self::outline(ui, self.t("Узяти цього жителя", "Take this resident"), true).clicked() {
+                    self.quest.steps[i].resident = o.resident;
+                    done = Some(self.t("жителя взято", "the resident is taken"));
                 }
-                if Self::outline(ui, self.t("Поставити персонажа сюди", "Put the character here"), true).clicked() {
-                    self.quest.steps[i].character_at = Some(place);
-                    self.quest.steps[i].own = 0;
-                    done = Some(self.t("персонаж стане в цьому місці", "the character stands in this place"));
-                }
-            } else if kind == Kind::Reach {
-                if Self::outline(ui, self.t("Зона тут", "The zone here"), true).clicked() {
-                    self.quest.steps[i].target = place;
-                    if let Some(g) = &self.game {
-                        self.quest.steps[i].zone = g.zone;
-                    }
-                    done = Some(self.t("зона тепер тут", "the zone is here now"));
-                }
-            } else {
-                ui.label(RichText::new(self.t("цьому кроку місце не потрібне", "this step needs no place")).color(FAINT));
             }
-            if let Some(text) = done {
-                self.note(format!("{} {}: {text}", self.t("Крок", "Step"), i + 1));
+            if Self::outline(ui, self.t("Поставити персонажа сюди", "Put the character here"), true).clicked() {
+                self.quest.steps[i].character_at = Some(place);
+                self.quest.steps[i].own = 0;
+                done = Some(self.t("персонаж стане в цьому місці", "the character stands in this place"));
             }
-        });
+        } else if kind == Kind::Reach {
+            if Self::outline(ui, self.t("Зона тут", "The zone here"), true).clicked() {
+                self.quest.steps[i].target = place;
+                if let Some(g) = &self.game {
+                    self.quest.steps[i].zone = g.zone;
+                }
+                done = Some(self.t("зона тепер тут", "the zone is here now"));
+            }
+        } else {
+            ui.label(RichText::new(self.t("цьому кроку місце не потрібне", "this step needs no place")).color(FAINT));
+        }
+        if let Some(text) = done {
+            self.note(format!("{} {}: {text}", self.t("Крок", "Step"), i + 1));
+        }
+    }
+
+    /// The places of the chosen step that can be shown in the world: (which, place, radius in world units, name).
+    fn step_marks(&self) -> Vec<(usize, u8, Place, f32, String)> {
+        let Some(i) = self.selected.filter(|&i| i < self.quest.steps.len()) else { return Vec::new() };
+        let s = &self.quest.steps[i];
+        let mut out = Vec::new();
+        if let Some(p) = s.character_at.filter(|_| s.kind.has_character() && s.own == 0) {
+            out.push((i, 0, p, 0.0, self.t("Персонаж", "Character").to_string()));
+        }
+        // a zone of another part of the world has the same numbers and another place
+        let here = s.zone < 0 || self.game.as_ref().is_none_or(|g| g.zone == s.zone);
+        if s.kind == Kind::Reach && s.target != Place::default() && here {
+            out.push((i, 1, s.target, s.radius as f32 * 4.0, format!("{} · {} {}", self.t("Зона", "Zone"), s.radius, self.t("м", "m")))); // about 4 units to a metre
+        }
+        if let Some(p) = s.teleport {
+            out.push((i, 2, p, 0.0, self.t("Прибуття Йорка", "York's arrival").to_string()));
+        }
+        out
     }
 
     fn game_picture(&mut self, ui: &mut egui::Ui) {
@@ -250,57 +445,172 @@ impl Studio {
         }
         self.game_fly(ui, &response, in_game);
         if !in_game || self.world.picture.is_none() {
+            self.world.drag = None;
             return;
         }
 
         let clip = ui.painter_at(rect);
-        let on_screen = |p: [f32; 3]| view::project(&self.world.proj, p).map(|(at, depth)| (rect.min + vec2(at[0] * rect.width(), at[1] * rect.height()), depth));
-        let pointer = response.hover_pos().filter(|p| rect.contains(*p) && !self.world.looking);
-        // the nearest character whose upright box is under the pointer
-        let mut under: Option<(f32, &view::Object, Rect)> = None;
-        let mut boxes = Vec::new();
-        for o in &self.world.objects {
-            let (Some((feet, depth)), Some((head, _))) = (on_screen(o.at), on_screen([o.at[0], o.at[1] + HEAD, o.at[2]])) else { continue };
-            if depth > 3000.0 {
-                continue;
+        let proj = self.world.proj;
+        let to = |p: [f32; 2]| rect.min + vec2(p[0] * rect.width(), p[1] * rect.height());
+        let back = |p: Pos2| [(p.x - rect.left()) / rect.width(), (p.y - rect.top()) / rect.height()];
+        let on_screen = |p: [f32; 3]| view::project(&proj, p).map(|(at, depth)| (to(at), depth));
+        let flat = |lines: &[[[f32; 3]; 2]]| -> Vec<[Pos2; 2]> { lines.iter().filter_map(|l| view::segment(&proj, l[0], l[1])).map(|l| [to(l[0]), to(l[1])]).collect() };
+        let around = |lines: &[[Pos2; 2]]| lines.iter().flatten().fold(Rect::NOTHING, |r, p| r.union(Rect::from_min_max(*p, *p))).intersect(rect);
+
+        // everything near, as it lies in the picture
+        let mut seen: Vec<Seen> = Vec::new();
+        for (index, o) in self.world.objects.iter().enumerate() {
+            let lines = flat(&o.wire());
+            let place = on_screen(o.at);
+            let bounds = match (lines.is_empty(), place) {
+                (false, _) => around(&lines),
+                (true, Some((at, _))) if rect.contains(at) => Rect::from_center_size(at, Vec2::splat(12.0)),
+                _ => continue,
+            };
+            if !bounds.is_positive() {
+                continue; // all of it lies outside the picture
             }
-            let half = ((feet.y - head.y).abs() * 0.22).max(5.0);
-            let body = Rect::from_min_max(pos2(feet.x.min(head.x) - half, head.y.min(feet.y)), pos2(feet.x.max(head.x) + half, head.y.max(feet.y)));
-            if pointer.is_some_and(|p| body.expand(3.0).contains(p)) && under.as_ref().is_none_or(|u| depth < u.0) {
-                under = Some((depth, o, body));
-            }
-            boxes.push((o, body));
+            seen.push(Seen { index, lines, bounds });
         }
-        for (o, body) in &boxes {
-            let chosen = self.world.chosen.as_ref().is_some_and(|c| c.0 == o.slot && c.1 == o.name);
-            let hot = under.as_ref().is_some_and(|u| u.1.slot == o.slot);
-            if !chosen && !hot {
-                clip.circle_filled(body.center_bottom(), 3.0, Color32::from_rgba_unmultiplied(244, 244, 242, 150));
+        let pointer = response.hover_pos().filter(|p| rect.contains(*p) && !self.world.looking);
+        let holds = |s: &Seen, p: Pos2| s.bounds.expand(3.0).contains(p);
+        // under the pointer: the thing with the smallest frame, so that a cup can be taken from a table in a house
+        let under = pointer.and_then(|p| seen.iter().filter(|s| holds(s, p)).min_by(|a, b| a.bounds.area().total_cmp(&b.bounds.area()))).map(|s| s.index);
+        let chosen = self.world.chosen.and_then(|handle| seen.iter().find(|s| self.world.objects[s.index].handle == handle)).map(|s| s.index);
+
+        // the places of the chosen step
+        let marks = self.step_marks();
+        let dragged_mark = self.world.drag.as_ref().and_then(|d| if let Grab::Mark(_, which) = d.what { Some(which) } else { None });
+        let mut handles: Vec<(u8, Pos2, Place)> = Vec::new();
+        for (_, which, place, radius, name) in &marks {
+            let base = [place.x, place.y, place.z];
+            let mut lines = Vec::new();
+            view::ring_wire(base, if *radius > 0.0 { *radius } else { 4.0 }, 48, &mut lines);
+            lines.push([base, [base[0], base[1] + 17.0, base[2]]]);
+            if *which != 1 {
+                lines.push([base, [base[0] + 9.0 * place.yaw.sin(), base[1], base[2] + 9.0 * place.yaw.cos()]]); // where it looks
+            }
+            let hot = dragged_mark == Some(*which);
+            for l in flat(&lines) {
+                clip.line_segment(l, Stroke::new(if hot { 2.0_f32 } else { 1.5 }, if hot { ACCENT_TEXT } else { LIGHT }));
+            }
+            let Some((top, _)) = on_screen([base[0], base[1] + 17.0, base[2]]) else { continue };
+            let text = clip.layout_no_wrap(name.clone(), bold(13.0), INK);
+            let tag = Rect::from_min_size(top - vec2(text.size().x * 0.5 + 6.0, text.size().y + 8.0), text.size() + vec2(12.0, 6.0));
+            clip.rect_filled(tag, 0.0, if hot { ACCENT } else { LIGHT });
+            clip.galley(tag.min + vec2(6.0, 3.0), text, INK);
+            if let Some((foot, _)) = on_screen(base) {
+                clip.circle_filled(foot, 4.0, if hot { ACCENT_TEXT } else { LIGHT });
+                handles.push((*which, foot, *place));
+                handles.push((*which, tag.center(), *place));
+            }
+        }
+
+        // the frames: the chosen thing in red, the one under the pointer thin and light
+        for s in &seen {
+            let o = &self.world.objects[s.index];
+            let (is_chosen, hot) = (chosen == Some(s.index), under == Some(s.index));
+            if !is_chosen && !hot {
+                if self.world.all_wires {
+                    for l in &s.lines {
+                        clip.line_segment(*l, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(244, 244, 242, 70)));
+                    }
+                } else if (1..=8).contains(&o.kind) {
+                    if let Some((at, _)) = on_screen(o.at) {
+                        clip.circle_filled(at, 3.0, Color32::from_rgba_unmultiplied(244, 244, 242, 150));
+                    }
+                }
                 continue;
             }
-            clip.rect_stroke(*body, 0.0, Stroke::new(if chosen { 2.0_f32 } else { 1.0 }, if chosen { ACCENT_TEXT } else { LIGHT }), egui::StrokeKind::Outside);
-            let name = clip.layout_no_wrap(self.object_name(o), bold(13.0), if chosen { Color32::WHITE } else { INK });
-            let tag = Rect::from_min_size(body.left_top() - vec2(2.0, name.size().y + 8.0), name.size() + vec2(12.0, 6.0));
-            clip.rect_filled(tag, 0.0, if chosen { ACCENT } else { LIGHT });
+            let stroke = Stroke::new(if is_chosen { 2.0_f32 } else { 1.0 }, if is_chosen { ACCENT_TEXT } else { LIGHT });
+            for l in &s.lines {
+                clip.line_segment(*l, stroke);
+            }
+            if s.lines.is_empty() {
+                clip.circle_stroke(s.bounds.center(), 6.0, stroke); // the game keeps no shape for it: only where it stands
+            }
+            let name = clip.layout_no_wrap(self.object_name(o), bold(13.0), if is_chosen { Color32::WHITE } else { INK });
+            let corner = pos2(s.bounds.left().max(rect.left() + 2.0), (s.bounds.top() - name.size().y - 8.0).max(rect.top() + 2.0));
+            let tag = Rect::from_min_size(corner, name.size() + vec2(12.0, 6.0));
+            clip.rect_filled(tag, 0.0, if is_chosen { ACCENT } else { LIGHT });
             clip.galley(tag.min + vec2(6.0, 3.0), name, INK);
         }
         if let Some((at, _)) = self.world.spot.and_then(on_screen) {
             clip.circle_stroke(at, 7.0, Stroke::new(2.0_f32, ACCENT_TEXT));
             clip.circle_filled(at, 2.5, LIGHT);
         }
-        let rate = clip.layout_no_wrap(format!("{} × {} · {} {}", self.world.size.x, self.world.size.y, self.world.times.len(), self.t("кадр/с", "fps")), FontId::proportional(12.0), MUTED);
+        let rate = clip.layout_no_wrap(format!("{} × {} · {} {} · {} {}", self.world.size.x, self.world.size.y, self.world.times.len(), self.t("кадр/с", "fps"), self.world.objects.len(), self.t("об'єктів", "objects")), FontId::proportional(12.0), MUTED);
         let corner = Rect::from_min_size(rect.right_top() + vec2(-rate.size().x - 12.0, 0.0), rate.size() + vec2(12.0, 6.0));
         clip.rect_filled(corner, 0.0, Color32::from_rgba_unmultiplied(8, 8, 10, 170));
         clip.galley(corner.min + vec2(6.0, 3.0), rate, MUTED);
+
+        // the left button: a drag moves a place of the step or the chosen thing over the level it stands on
+        let grab_at = |p: Pos2| -> Option<(Grab, [f32; 3], f32)> {
+            if let Some((which, _, place)) = handles.iter().filter(|h| (h.1 - p).length() < 14.0).min_by(|a, b| (a.1 - p).length().total_cmp(&(b.1 - p).length())) {
+                return Some((Grab::Mark(marks[0].0, *which), [place.x, place.y, place.z], place.yaw));
+            }
+            let s = seen.iter().find(|s| chosen == Some(s.index) && holds(s, p))?;
+            let o = &self.world.objects[s.index];
+            o.movable().then_some((Grab::Object(o.handle), o.at, o.yaw))
+        };
+        let can_grab = pointer.and_then(grab_at);
+        if response.drag_started_by(egui::PointerButton::Primary) && !self.world.looking {
+            let from = ui.input(|i| i.pointer.press_origin()).filter(|p| rect.contains(*p));
+            if let Some((p, (what, at, yaw))) = from.and_then(|p| Some((p, grab_at(p)?))) {
+                if let Some(floor) = view::on_level(&proj, back(p), at[1], at) {
+                    self.world.drag = Some(Drag { what, level: at[1], offset: [at[0] - floor[0], at[2] - floor[2]], yaw, last: at, went: false });
+                }
+            }
+        }
+        let held = response.dragged_by(egui::PointerButton::Primary);
+        let mut moved_mark = None;
+        if let (Some(d), Some(p), true) = (&mut self.world.drag, response.interact_pointer_pos(), held) {
+            if let Some(floor) = view::on_level(&proj, back(p), d.level, d.last) {
+                let at = [floor[0] + d.offset[0], d.level, floor[2] + d.offset[1]];
+                if at != d.last {
+                    d.last = at;
+                    d.went = true;
+                    match d.what {
+                        Grab::Object(handle) => self.world.wish = Some((view::DRAG, handle, at, d.yaw)),
+                        Grab::Mark(step, which) => moved_mark = Some((step, which, at)),
+                    }
+                }
+            }
+        }
+        if let Some((step, which, at)) = moved_mark.filter(|m| m.0 < self.quest.steps.len()) {
+            let s = &mut self.quest.steps[step];
+            let place = match which {
+                0 => s.character_at.as_mut(),
+                1 => Some(&mut s.target),
+                _ => s.teleport.as_mut(),
+            };
+            if let Some(place) = place {
+                (place.x, place.z) = (at[0], at[2]);
+            }
+        }
+        if !held {
+            if let Some(d) = self.world.drag.take().filter(|d| d.went) {
+                if let Grab::Object(handle) = d.what {
+                    self.world.wish = Some((view::PLACE, handle, d.last, d.yaw)); // the game lays it down here
+                }
+            }
+        }
+        if self.world.drag.is_some() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if can_grab.is_some() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        }
+
         if response.clicked() {
-            let found = under.map(|u| (u.1.slot, u.1.name.clone()));
+            let found = under.map(|i| self.world.objects[i].handle);
             let near = self.world.objects.iter().find(|o| o.kind == 1).map(|o| o.at);
-            let spot = match (&found, response.interact_pointer_pos().filter(|p| rect.contains(*p)), near) {
-                (None, Some(p), Some(york)) => view::on_level(&self.world.proj, [(p.x - rect.left()) / rect.width(), (p.y - rect.top()) / rect.height()], york[1], york),
+            let spot = match (found, response.interact_pointer_pos().filter(|p| rect.contains(*p)), near) {
+                (None, Some(p), Some(york)) => view::on_level(&proj, back(p), york[1], york),
                 _ => None,
             };
             self.world.chosen = found;
             self.world.spot = spot;
+            self.world.fields = None;
         }
     }
 

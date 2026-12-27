@@ -40,6 +40,15 @@ static void Steering() {
     CHECK(std::fabs(m.yaw) <= 1.21f && std::fabs(m.pitch) <= 1.21f && m.speed > 0);
     ViewRead(s, -2000000000, 2000000000, 0, 100, &m);  // round the end of the numbers
     CHECK(std::fabs(m.yaw) <= 1.21f);
+    ViewEdit e;
+    const float at[4] = {10.f, -5.f, 39999.f, 7.f}, far[4] = {0.f, 0.f, 200000.f, 0.f}, nan[4] = {0.f, std::nanf(""), 0.f, 0.f}, spin[4] = {0.f, 0.f, 0.f, 1e9f};
+    CHECK(ViewEditRead(kEditPlace, 5, at, &e) && e.at[2] == 39999.f && std::fabs(e.yaw - (7.f - 2.f * 3.14159265f)) < 1e-4f);
+    CHECK(ViewEditRead(kEditDrag, 5, at, &e) && !ViewEditRead(kEditPlace, 0, at, &e));
+    CHECK(!ViewEditRead(kEditPlace, 5, far, &e) && !ViewEditRead(kEditPlace, 5, nan, &e) && !ViewEditRead(kEditDrag, 5, spin, &e));
+    CHECK(!ViewEditRead(0, 5, at, &e) && !ViewEditRead(5, 5, at, &e) && !ViewEditRead(0xFFFFFFFFu, 5, at, &e));
+    CHECK(ViewEditRead(kEditRestore, 5, nan, &e) && ViewEditRead(kEditRestoreAll, 0, nan, &e));  // these carry no place
+    const float c[3] = {10.f, 5.f, 10.f}, h[3] = {2.f, 1.f, 2.f}, zero[3] = {2.f, 0.f, 2.f}, here[3] = {0.f, 0.f, 0.f}, bad[3] = {10.f, std::nanf(""), 10.f};
+    CHECK(ViewShapeOk(c, h, 3, here, 5000.f) && !ViewShapeOk(c, zero, 3, here, 5000.f) && !ViewShapeOk(bad, h, 3, here, 5000.f) && !ViewShapeOk(c, h, 3, here, 8.f));
     CHECK(ViewNextSlot(0) == 1 && ViewNextSlot(1) == 2 && ViewNextSlot(2) == 0 && ViewNextSlot(0xFFFFFFFFu) == 0);
 }
 
@@ -51,17 +60,21 @@ static std::vector<unsigned char> Sample() {
     b.slotSeq[0] = 5, b.slotSeq[1] = 7, b.slotSeq[2] = 6;
     for (int s = 0; s < kViewSlots; ++s)
         for (int i = 0; i < 16; ++i) b.slotProj[s][i] = (float)(s * 100 + i);
-    b.objectSeq = 8, b.objectCount = 2, b.state = kViewFree | kViewNoHud, b.failures = 3;
+    b.objectSeq = 8, b.objectCount = 3, b.state = kViewFree | kViewNoHud, b.failures = 3;
     b.alive = 11, b.beat = 12, b.wantW = 1280, b.wantH = 720, b.command = 13, b.flags = kViewFree, b.lookX = -14, b.lookY = 15, b.keys = 33, b.speed = 150;
-    b.objects[0] = {4, 2, 6, 10.5f, 1.f, -20.f, 0.5f, 90, "Emily"};
-    b.objects[1] = {128, 1, 0, 12.f, 1.f, -22.f, 3.f, 60, "York"};
+    b.moved = 1, b.editAck = 21, b.editSeq = 22, b.editOp = kEditPlace, b.editHandle = 0x30004, b.editResult = kEditedDriven;
+    b.editAt[0] = 1.f, b.editAt[1] = 2.f, b.editAt[2] = 3.f, b.editAt[3] = 0.25f;
+    b.objects[0] = {0x30004, 2, 6, kObjMovable | kObjBox | kObjCapsule, 10.5f, 1.f, -20.f, 0.5f, {10.5f, 9.f, -20.f, 4.f, 9.f, 4.f}, {10.5f, 8.4f, -20.f, 4.f, 4.f}, {}, 0, 0x7F06, "Emily"};
+    b.objects[1] = {0x10001, 1, 0, kObjMovable | kObjCapsule | kObjSolid, 12.f, 1.f, -22.f, 3.f, {}, {12.f, 8.4f, -22.f, 4.f, 4.f}, {12.f, 10.4f, -22.f, 3.2f, 2.f, 3.2f}, 0, 0, "York"};
+    b.objects[2] = {0x20147, 0x53, 0, kObjMoved | kObjMovable | kObjBox, 30.f, 1.f, -40.f, 1.5f, {30.f, 6.f, -40.f, 12.f, 6.f, 26.f}, {}, {}, 0, 7, ""};
     return bytes;
 }
 
 int main(int argc, char** argv) {
     Sizes();
     Steering();
-    CHECK(offsetof(ViewBlock, alive) == 264 && offsetof(ViewBlock, objects) == 512);
+    CHECK(offsetof(ViewBlock, alive) == 264 && offsetof(ViewBlock, editSeq) == 304 && offsetof(ViewBlock, editResult) == 332 && offsetof(ViewBlock, objects) == 512);
+    CHECK(offsetof(ViewObject, box) == 32 && offsetof(ViewObject, capsule) == 56 && offsetof(ViewObject, solid) == 76 && offsetof(ViewObject, category) == 100 && offsetof(ViewObject, name) == 104);
     const auto now = Sample();
     if (argc > 2 && !strcmp(argv[2], "write")) {
         FILE* f = fopen(argv[1], "wb");

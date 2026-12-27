@@ -18,9 +18,13 @@ The game side is the small HTTP interface of `src/modules/editor_server.cpp` on 
 program looks for it by itself. A quest from the studio runs in the mod's quest slot 9.
 
 The page "Game" shows the running game's picture (`src/game_view.rs`, `src/view.rs`): hold the right mouse button and fly with
-WASD, E and Q; a click chooses a character or a place on the floor for the chosen step. The picture comes through shared memory
-on this computer (`../src/viewblock.h`); `tests/block.bin` is written by `build/test_viewblock studio/tests/block.bin write`.
-Without the game, on a Mac or on Linux: `--view tests/block.bin`.
+WASD, E and Q; a click chooses a thing of the world (a character, a car, a house, a door, an item) or a place on the floor. The
+chosen thing is framed with the shapes the game keeps for it (a character's collision capsule, anything else's visibility box),
+can be dragged with the left button over the level it stands on, and has its place and heading as numbers below the picture,
+with "Put it back". The places of the chosen quest step are drawn and dragged the same way. What the game does with a move and
+what it does not (a building's collision stays, nothing is saved) is in `../docs/technical/06-multiplayer-and-quest-editor.md`.
+The picture and the list come through shared memory on this computer (`../src/viewblock.h`); `tests/block.bin` is written by
+`build/test_viewblock studio/tests/block.bin write`. Without the game, on a Mac or on Linux: `--view tests/block.bin`.
 
 Steps a quest can hold (`kind`): `talk`, `line`, `reach`, `wait`, and the goals `fish` (`goal_item` 0 any fish, 1 any catch,
 117 to 119 that fish), `darts` (points in one game), `have_item`, `have_money`, `drive` and `defeat`. `goal_count` is how many,
