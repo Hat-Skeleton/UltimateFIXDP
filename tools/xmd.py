@@ -1296,10 +1296,13 @@ def smooth_once(m, ks, flat=False):
     return off, len(held)
 
 
-def cmd_smooth(path, out, levels=1, lod=None, only=None, flat=False, halves=False):
-    m = load(path)
+def smooth_data(data, levels=1, lod=None, only=None, flat=False, halves=False, say=None):
+    """The bytes of a model refined as `smooth` does: (new bytes, meshes, triangles before, triangles after, largest offset,
+    points held back). Raises XmdError when the model cannot be refined or the result would be refused by the mod."""
+    say = say or (lambda text: None)
+    m = Model.parse(data)
     if not halves and to_float_positions(m):
-        print("  positions rewritten as 32-bit numbers (first stream 20 -> 24 bytes a vertex)")
+        say("  positions rewritten as 32-bit numbers (first stream 20 -> 24 bytes a vertex)")
     lod = 0 if lod is None else lod
     texts = [t.upper() for t in only.split(",") if t] if only else None
     ks = [k for k, x in enumerate(m.meshes) if x.lod == lod and x.verts0 and x.triangles()
@@ -1316,18 +1319,25 @@ def cmd_smooth(path, out, levels=1, lod=None, only=None, flat=False, halves=Fals
         off, held = max(off, o), held + h
     for k in ks:
         x = m.meshes[k]
-        print("  %-20s vertices %5d -> %5d, triangles %5d -> %5d, indices %d" %
-              (obj_name(k, x), before[k][0], len(x.verts0), before[k][1], len(x.triangles()), len(x.strip)))
+        say("  %-20s vertices %5d -> %5d, triangles %5d -> %5d, indices %d" %
+            (obj_name(k, x), before[k][0], len(x.verts0), before[k][1], len(x.triangles()), len(x.strip)))
     m.set_model_bounds(exact)
     data = m.build()
     Model.parse(data)          # what was written must read back
     bad = problem(data)
     if bad:
         raise XmdError("the result would be refused by the mod (%s); nothing written" % bad)
+    return (data, len(ks), sum(b[1] for b in before.values()), sum(len(m.meshes[k].triangles()) for k in ks), off, held)
+
+
+def cmd_smooth(path, out, levels=1, lod=None, only=None, flat=False, halves=False):
+    with open(path, "rb") as f:
+        src = f.read()
+    data, meshes, before, after, off, held = smooth_data(src, levels, lod, only, flat, halves, print)
     with open(out, "wb") as f:
         f.write(data)
     print("%s: %d meshes refined, %d -> %d triangles, a new point at most %.4f off its straight edge, %d held back, %d bytes" %
-          (out, len(ks), sum(b[1] for b in before.values()), sum(len(m.meshes[k].triangles()) for k in ks), off, held, len(data)))
+          (out, meshes, before, after, off, held, len(data)))
 
 
 # ---- glTF ----

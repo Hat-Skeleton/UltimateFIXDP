@@ -257,6 +257,11 @@ test-xmd: $(OUT)/test_xmdcheck
 	python3 tests/test_xmd.py $(OUT)/synthetic.XMD
 	$(OUT)/test_xmdcheck $(OUT)/synthetic.XMD $(OUT)/synthetic_rigid.XMD
 
+# The remaster tool's own rules (tools/remaster.py); needs neither the game nor a video card.
+test: test-remaster
+test-remaster:
+	python3 tests/test_remaster.py
+
 # The corrections of the game's scripts. SCRIPTS=<folder UPDATA/EVENT of the unpacked game> also checks the table against the
 # game's own files (they are not in the repository).
 $(OUT)/test_scriptfix: tests/test_scriptfix.cpp src/scriptfix.h src/routinefix.h src/clothstep.h

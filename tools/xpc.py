@@ -137,7 +137,13 @@ def dds_info(d):
 
 def textures(path):
     """Yields (slot, name, dds bytes) for every texture of an XPC2 file."""
-    d = open(path, "rb").read()
+    with open(path, "rb") as f:
+        d = f.read()
+    return textures_of(d, path)
+
+
+def textures_of(d, path="the data"):
+    """The same for the bytes of an XPC2 file (a record read straight from the game's archives)."""
     if d[:4] != b"XPC2":
         raise ValueError("%s: not XPC2 (%r)" % (path, d[:4]))
     count, b = struct.unpack_from("<HH", d, 8)

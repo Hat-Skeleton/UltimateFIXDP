@@ -55,6 +55,28 @@ python3 tools/texpack.py build --packs packs --model model.onnx --out "HD-Field"
 
 It needs Pillow 11.2 or newer, numpy and onnxruntime, and a super-resolution model saved as ONNX (four times, input 1x3xHxW in 0..1); none comes with the mod. It was tried with Real-ESRGAN's two published models. Nothing of this has been seen in the game yet: the pictures were judged on the sheets only. A pack made this way consists of the game's pictures, so whether and how to share one is for whoever builds it to decide.
 
+## The remaster: all textures and the characters' models (`remaster.py`, `remaster.bat`)
+
+[remaster.py](remaster.py) does on a Windows PC with an NVIDIA card what `texpack.py` does for one group at a time, for the whole game and without unpacking it: it reads the textures straight from the archives of your own copy (`DP.exe`, `UPDATA\_FLINK\DPSerial.001..003`), enlarges each different texture once with a neural network on the card, and writes the results as mods into `UltimateFix\mods`. It also refines the characters' models with `xmd.py smooth` (no network makes models: this is a subdivision surface). [remaster.bat](remaster.bat) starts it with a Python environment of its own beside the script; with no arguments it shows a menu.
+
+```
+remaster.bat                 the menu
+remaster.bat scan            counts only: what there is and what a build would take
+remaster.bat trial           the hero's first suit and a few world textures, a before-and-after picture
+remaster.bat textures        "Remaster characters" and "Remaster world"
+remaster.bat models          "Remaster models"
+```
+
+- **The network** is 4x-PBRify_UpscalerV4 by Kim2091 (DAT2, licence CC0), loaded through spandrel on PyTorch. The tool downloads the `.safetensors` file from the author's release on GitHub and keeps it only when its size and SHA-256 are the ones written in the script; a `.pth` file is refused, since that form can hold code. PyTorch comes from pytorch.org (the CUDA 12.8 build, about 3 GB), the other libraries from PyPI.
+- **What is enlarged.** Of the game's 15,775 different textures (3,819 packs) 13,065 are: the characters, weapons and items four times, the world and its objects two times (`--profile balanced`, about 9.7 GB on the disk) or four times (`--profile max`, about 22.6 GB); no side grows over 4096. Left as the game has them: normal maps, the interface (with every texture it shares with the world), textures with a side that is not a power of two, cube maps, the few uncompressed ones, anything under 32 pixels, the effects unless asked for.
+- **Memory.** The game is a 32-bit program that keeps a copy of every texture in its own address space, and a texture four times larger takes sixteen times the memory. That is the reason for the two profiles and for two texture mods: "Remaster world" can be switched off alone.
+- **Models.** The hero's 68 models at two levels (16 times the triangles), the other characters' and the weapons' at one (4 times): 387 files, 2.5 million triangles made 20.1 million, 504 MB. Items and objects can be added with `--sets`; the mod takes at most 2048 game files from all mods together.
+- **A stopped run** is carried on by starting the same command again.
+
+What has run and what has not. Outside the game, on a processor instead of a card: the whole chain on small textures (the files carry the names the mod looks for, read back at the right sizes with all their levels; the same textures through `texpack.py` give the same bytes or differ by a rounding step), stopping and carrying on, the trial's picture, all 387 models (valid by the mod's rules; the hero's eleven are byte for byte the ones a mod already ran in the game with). The pieces a texture is cut into leave no seam: the step across a seam equals the step at the same place of an uncut picture. **Not run at all:** the network on a video card (the script measures its own speed there and picks its settings by trying), `remaster.bat` on Windows, and any of the three mods in the game. How long a card takes is unknown until the script says so itself: 4,823 megapixels go through the network.
+
+[tests/test_remaster.py](../tests/test_remaster.py) (`make test-remaster`) checks the rules that need neither the game nor a card.
+
 ## Frame captures and measurements (`capture/`)
 
 The console's picture was studied from RenderDoc captures of the Xbox 360 version running in an emulator. The `dump_*_rd.py` scripts run inside RenderDoc (Window, Python Shell, Run Script) and write a folder next to the capture; the others run anywhere on what was written.

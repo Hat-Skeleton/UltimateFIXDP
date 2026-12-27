@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Checks of tools/remaster.py that need neither the game nor a video card: how a picture is cut for the network and put
+together again, what a file of the game is taken for, which textures are enlarged and how much, the mod's list, and the
+check of the downloaded network file. The parts with pictures need numpy and are skipped without it.
+
+    python3 tests/test_remaster.py
+"""
+import argparse, hashlib, os, shutil, sys, tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import remaster  # noqa: E402
+
+failed = 0
+
+
+def check(ok, what):
+    global failed
+    if not ok:
+        failed += 1
+        print("FAILED: %s" % what)
+
+
+class Rec:
+    def __init__(self, idx, name):
+        self.idx, self.name = idx, name
+
+
+class FakeGame:
+    def __init__(self, names):
+        self.recs = [Rec(i, n) for i, n in enumerate(names)]
+
+
+def texture(name, w, h, fmt="DXT1", cls="world", recs=(0,), pack="UPDATA/BG/00/00/FIELD.XPC"):
+    return {"name": name, "w": w, "h": h, "fmt": fmt, "mips": 1, "bytes": w * h // 2, "rec": recs[0], "slot": 0, "pack": pack,
+            "cls": cls, "recs": list(recs)}
+
+
+def options(**kw):
+    a = argparse.Namespace(profile="balanced", groups=None, match=None, max_side=4096, min_side=32)
+    for k, v in kw.items():
+        setattr(a, k, v)
+    return a
+
+
+# ---- what a file is ----
+for name, want in (("UPDATA/CHARA/01_PL/CPL011/CPL0111.XPC", "player"), ("UPDATA/CHARA/03_NF/CNF043/CNF0431.XPC", "characters"),
+                   ("UPDATA/CHARA/07_AN/X/X.XMD", "characters"), ("UPDATA/CHARA_FIELD/X/X.XPC", "characters"),
+                   ("UPDATA/CHARA/08_IT/X/X.XPC", "items"), ("UPDATA/CHARA/09_WP/CWP003/CWP0031.XPC", "weapons"),
+                   ("UPDATA/CHARA/FIXED/X.XPC", "other"), ("UPDATA/BG/00/00/FIELD.XPC", "world"), ("UPDATA/BG/SMAP/X.XPC", "interface"),
+                   ("UPDATA/OBJECT/X/X.XPC", "objects"), ("UPDATA/EFFECT/TEX/X.XPC", "effects"), ("UPDATA/MENU/X/X.XPC", "interface"),
+                   ("UPDATA_EU/_FR/MENU/X.XPC", "interface"), ("UPDATA/LIGHT/SPOT.XPC", "other"), ("UPDATA/ZZZ/X/X.XPC", "other"),
+                   ("updata\\object\\x\\x.xpc", "objects"), ("UPDATA/X.XPC", "interface")):
+    check(remaster.place_class(name) == want, "place_class(%s) is %s, not %s" % (name, remaster.place_class(name), want))
+check(set(remaster.TEXTURE_MODS) == set(remaster.PROFILES["balanced"]) == set(remaster.PROFILES["max"]), "every enlarged kind has a mod and a scale")
+check(all(g in remaster.PROFILES["balanced"] for g in remaster.DEFAULT_GROUPS), "the default kinds have scales")
+check(all(c in remaster.CLASS_ORDER for c in remaster.TEXTURE_MODS), "every kind has a place in the order")
+check(remaster.CLASS_ORDER[0] == "interface" and remaster.CLASS_ORDER[-1] == "other", "the interface wins a shared texture, debug pictures lose it")
+
+# ---- how a picture is cut ----
+for tile in (64, 128, 256):
+    for n in list(range(1, 70)) + [96, 100, 127, 128, 129, 224, 225, 255, 256, 257, 500, 512, 1024, 2048, 4096]:
+        th, tw, ny, nx, sh, sw = remaster.tile_grid(n, 3 * n + 1, tile)
+        check(th % 16 == 0 and tw % 16 == 0 and th <= max(tile, 16) and tw <= tile, "tile sizes for %d at %d" % (n, tile))
+        check(sh == th - 2 * remaster.OVERLAP and sw == tw - 2 * remaster.OVERLAP and sh > 0 and sw > 0, "steps for %d at %d" % (n, tile))
+        check(ny * sh >= n and nx * sw >= 3 * n + 1, "the tiles cover %d at %d" % (n, tile))
+        check((ny - 1) * sh < n and (nx - 1) * sw < 3 * n + 1, "no tile wholly outside %d at %d" % (n, tile))
+        check(ny == 1 or th == tile, "a picture cut in rows uses whole tiles (%d at %d)" % (n, tile))
+        check(remaster.work_pixels(n, 3 * n + 1, tile) == th * tw * ny * nx, "the work counted for %d at %d" % (n, tile))
+check(remaster.tile_grid(64, 64, 256)[:4] == (96, 96, 1, 1), "a small picture is one small tile, not a whole one")
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
+    print("numpy is not here: the checks with pictures are skipped")
+
+if np is not None:
+    seen = []
+
+    def nearest(x):
+        seen.append(x.shape)
+        return np.repeat(np.repeat(x, 4, axis=1), 4, axis=2)
+
+    rng = np.random.default_rng(3)
+    for h, w, tile, batch in ((1, 1, 64, 1), (5, 70, 64, 3), (64, 64, 256, 4), (97, 31, 64, 2), (130, 257, 128, 5), (300, 40, 128, 1), (33, 500, 256, 2)):
+        pic = rng.integers(0, 256, (h, w, 3), dtype=np.uint8)
+        for wrap in (True, False):
+            del seen[:]
+            out = remaster.stitch(pic, wrap, tile, batch, nearest, np)
+            check(out.shape == (h * 4, w * 4, 3) and out.dtype == np.uint8, "the size of the result for %dx%d" % (w, h))
+            check(np.array_equal(out, np.repeat(np.repeat(pic, 4, axis=0), 4, axis=1)), "every pixel lands in its place (%dx%d, tile %d, wrap %s)" % (w, h, tile, wrap))
+            check(all(s[0] <= batch for s in seen), "no more tiles at a time than asked (%dx%d)" % (w, h))
+            check(len(set(s[1:] for s in seen)) == 1, "all tiles of one picture have one size (%dx%d)" % (w, h))
+    # what the network is shown beside the picture: the picture wrapped round, or its edge repeated
+    pic = rng.integers(0, 256, (40, 48, 3), dtype=np.uint8)
+    got = []
+    remaster.stitch(pic, True, 256, 1, lambda x: got.append(x.copy()) or nearest(x), np)
+    ov = remaster.OVERLAP
+    check(np.array_equal(got[0][0, :ov, ov:ov + 48], pic[-ov:]) and np.array_equal(got[0][0, ov:ov + 40, :ov], pic[:, -ov:]),
+          "a wrapped picture shows the network its other side")
+    del got[:]
+    remaster.stitch(pic, False, 256, 1, lambda x: got.append(x.copy()) or nearest(x), np)
+    check(bool((got[0][0, :ov, ov:ov + 48] == pic[0]).all()) and bool((got[0][0, ov:ov + 40, :ov] == pic[:, :1]).all()),
+          "a picture that does not wrap shows the network its own edge")
+
+# ---- which textures are enlarged ----
+game = FakeGame(["UPDATA/BG/00/00/FIELD.XPC", "UPDATA/CHARA/01_PL/CPL011/CPL0111.XPC", "UPDATA/MENU/A.XPC", "UPDATA/OBJECT/B/B.XPC"])
+tex = {
+    "01": texture("WALL.DDS", 512, 512),
+    "02": texture("FACE.DDS", 2048, 1024, "DXT5", "player", (1,), game.recs[1].name),
+    "03": texture("SKIN.DDS", 1024, 1024, "DXT5", "player", (1,), game.recs[1].name),
+    "04": texture("ICON.DDS", 512, 512, "DXT5", "interface", (2, 0), game.recs[2].name),
+    "05": texture("WALL_N.DDS", 512, 512),
+    "06": texture("SKY.DDS", 512, 512, "DXT1-cube"),
+    "07": texture("RAMP.DDS", 256, 256, "RGB32A"),
+    "08": texture("ATLAS.DDS", 640, 480),
+    "09": texture("DOT.DDS", 16, 16),
+    "10": texture("HUGE.DDS", 4096, 4096),
+    "11": texture("SMOKE.DDS", 256, 256, "DXT5", "effects"),
+    "12": texture("TEST.DDS", 256, 256, "DXT1", "other"),
+    "13": texture("CRATE.DDS", 2048, 2048, "DXT1", "objects", (3, 0), game.recs[3].name),
+    "14": texture("STRIP.DDS", 640, 512),
+}
+jobs, left = remaster.plan(game, tex, options())
+got = dict((t["name"], s) for _, t, s in jobs)
+check(got == {"WALL.DDS": 2, "FACE.DDS": 2, "SKIN.DDS": 4, "CRATE.DDS": 2}, "the balanced plan: %r" % got)
+check(sum(left.values()) == len(tex) - len(jobs), "every texture left out has its reason")
+for why in ("interface", "normal map", "cube map", "not DXT-compressed", "smaller than 32",
+            "as large as --max-side already", "kind not asked for (effects)", "debug, light and fixed pictures"):
+    check(left[why] == 1, "one texture left as: %s (%r)" % (why, dict(left)))
+check(left["a side is not a power of two (interface atlases)"] == 2, "one odd side is enough to leave a texture (%r)" % dict(left))
+jobs, _ = remaster.plan(game, tex, options(profile="max"))
+got = dict((t["name"], s) for _, t, s in jobs)
+check(got == {"WALL.DDS": 4, "FACE.DDS": 2, "SKIN.DDS": 4, "CRATE.DDS": 2}, "the max plan: %r" % got)
+check(all(max(t["w"], t["h"]) * s <= 4096 for _, t, s in jobs), "nothing grows over the largest side")
+jobs, _ = remaster.plan(game, tex, options(profile="max", max_side=2048))
+check(dict((t["name"], s) for _, t, s in jobs) == {"WALL.DDS": 4, "SKIN.DDS": 2}, "a smaller largest side")
+jobs, _ = remaster.plan(game, tex, options(groups="effects,world"))
+check(sorted(t["name"] for _, t, _ in jobs) == ["SMOKE.DDS", "WALL.DDS"], "only the kinds asked for")
+jobs, _ = remaster.plan(game, tex, options(match="object/b"))
+check([t["name"] for _, t, _ in jobs] == ["CRATE.DDS"], "a texture is found by the path of its first pack")
+jobs, _ = remaster.plan(game, tex, options(match="bg/00/00"))
+check(sorted(t["name"] for _, t, _ in jobs) == ["CRATE.DDS", "WALL.DDS"], "a texture is found by the path of any pack that has it")
+jobs, _ = remaster.plan(game, tex, options(match="skin,wall"))
+check(sorted(t["name"] for _, t, _ in jobs) == ["SKIN.DDS", "WALL.DDS"], "a texture is found by its name")
+try:
+    remaster.plan(game, tex, options(groups="walls"))
+    check(False, "an unknown kind is refused")
+except SystemExit:
+    pass
+px, size = remaster.estimate([("01", tex["01"], 2), ("03", tex["03"], 4)], 256)
+check(px == remaster.work_pixels(512, 512, 256) + remaster.work_pixels(1024, 1024, 256), "the work of a plan")
+check(abs(size - (1024 * 1024 * 0.5 + 4096 * 4096 * 1.0) * 1.34) < 1.0, "the size of a plan on the disk")
+
+# ---- the mod's folder and list ----
+tmp = tempfile.mkdtemp(prefix="remaster_test_")
+try:
+    m = remaster.ModList(tmp, "Remaster_world", False)
+    m.add(0x1A2B3C4D, tex["01"], 2, "DXT1", "network")
+    m.keep(0x00000007, tex["13"])
+    m.keep(0x1A2B3C4D, tex["01"])
+    m.save()
+    text = open(os.path.join(tmp, "Remaster_world", "readme.txt"), "rb").read()
+    ini = open(os.path.join(tmp, "Remaster_world", "mod.ini"), "rb").read()
+    check(b"\r" not in text and b"\r" not in ini, "the mod's texts have plain line ends")
+    check(b"1a2b3c4d\tWALL.DDS\tUPDATA/BG/00/00/FIELD.XPC\t512x512\t1024x1024\tDXT1\tnetwork\n" in text, "a written texture's line")
+    check(b"00000007\tCRATE.DDS" in text and b"earlier run" in text, "a texture found on the disk gets a line")
+    check(text.count(b"1a2b3c4d") == 1, "a known line is not replaced by a poorer one")
+    check(ini.startswith(b"Name=Remaster world\n") and b"(2 textures)" in ini, "mod.ini names the mod and counts its textures")
+    check(os.path.isdir(os.path.join(tmp, "Remaster_world", "textures")), "the textures folder is made")
+    check(m.size_of(0x1A2B3C4D) == "1024x1024" and m.size_of(0x00000007) is None and m.size_of(0x99) is None,
+          "the list tells the size a texture was written at, when it knows")
+    again = remaster.ModList(tmp, "Remaster_world", False)
+    check(sorted(again.lines) == ["00000007", "1a2b3c4d"], "the list is read back by a later run")
+    check(remaster.ModList(tmp, "Remaster_world", True).lines == {}, "--again starts the list anew")
+
+    # ---- the downloaded network file ----
+    good = os.path.join(tmp, "good.bin")
+    data = bytes(range(256)) * 300
+    open(good, "wb").write(data)
+    keep = remaster.WEIGHTS_SIZE, remaster.WEIGHTS_SHA256
+    quiet, sys.stdout = sys.stdout, open(os.devnull, "w")
+    try:
+        remaster.WEIGHTS_SIZE, remaster.WEIGHTS_SHA256 = len(data), hashlib.sha256(data).hexdigest()
+        url = "file://" + good.replace(os.sep, "/") if good.startswith("/") else "file:///" + good.replace(os.sep, "/")
+        target = os.path.join(tmp, "net.safetensors")
+        remaster.download(url, target)
+        check(open(target, "rb").read() == data and not os.path.exists(target + ".part"), "the expected file is kept")
+        for what, other in (("changed", data[:-1] + b"\x00"), ("shorter", data[:-5]), ("longer", data + b"more")):
+            bad = os.path.join(tmp, "bad.bin")
+            open(bad, "wb").write(other)
+            target = os.path.join(tmp, "net_%s.safetensors" % what)
+            try:
+                remaster.download(url.replace("good.bin", "bad.bin"), target)
+                check(False, "a %s file is refused" % what)
+            except SystemExit:
+                pass
+            check(not os.path.exists(target) and not os.path.exists(target + ".part"), "nothing of a %s file is kept" % what)
+    finally:
+        sys.stdout.close()
+        sys.stdout = quiet
+        remaster.WEIGHTS_SIZE, remaster.WEIGHTS_SHA256 = keep
+    check(len(remaster.WEIGHTS_SHA256) == 64 and remaster.WEIGHTS_URL.startswith("https://") and remaster.WEIGHTS_URL.endswith(".safetensors"),
+          "the network is named by an https address of a .safetensors file and a SHA-256")
+    a = options(model=os.path.join(tmp, "net.pth"), yes=False, cpu=True, torch_build="cu128", work=tmp)
+    open(a.model, "wb").write(b"x")
+    have = remaster.have
+    remaster.have = lambda module: True
+    try:
+        remaster.cmd_setup(a)
+        check(False, "a network file that can hold code is refused")
+    except SystemExit:
+        pass
+    finally:
+        remaster.have = have
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+
+check(remaster.clock(59) == "0 min 59 s" and remaster.clock(3600 * 2 + 60 * 5 + 7) == "2 h 05 min", "times are written in words")
+check(remaster.MAX_MODEL_FILES < 2048, "the models leave room in the mod's 2048 game files")
+print("test_remaster: %d checks failed" % failed)
+sys.exit(1 if failed else 0)
