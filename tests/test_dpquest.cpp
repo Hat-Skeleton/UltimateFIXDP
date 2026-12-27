@@ -1,7 +1,9 @@
 // The reader of .dpquest files (src/dpquest.h): a file of DPQuest Studio, broken and hostile files. Part of `make test`.
 #include "dpquest.h"
+#include "scenebuild.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <string>
@@ -48,6 +50,73 @@ int main() {
     CHECK(Parse("{\"format\":\"dpquest\",\"version\":1,\"steps\":[{\"kind\":\"talk\",\"resident\":5,\"own\":1,\"character_at\":null},"
                 "{\"kind\":\"line\",\"own\":0},{\"kind\":\"reach\",\"own\":1}]}", own));
     CHECK(own.steps[0].placed == 2 && own.steps[0].resident == 5 && own.steps[1].placed == 0 && own.steps[2].placed == 0);
+
+    // a scene: its shots, and the script made of them walked as the game walks it (header: block length, length, command, values, opens)
+    static Mission sc;
+    CHECK(Parse("{\"format\":\"dpquest\",\"version\":1,\"steps\":[{\"kind\":\"wait\",\"hour\":3},{\"kind\":\"scene\",\"resident\":6,\"shots\":["
+                "{\"camera\":{\"x\":1,\"y\":2,\"z\":3},\"target\":{\"x\":4,\"y\":5,\"z\":-6.5},\"fov\":700,\"hold\":20,\"who\":1,\"motion_set\":0,\"motion\":5,\"line\":\"One\"},"
+                "{\"camera\":{\"x\":7,\"y\":8,\"z\":9},\"target\":{\"x\":1,\"y\":1,\"z\":1},\"fov\":436,\"move\":15,\"hold\":10,\"who\":2,\"motion\":3,\"new\":[1]}]}]}", sc));
+    CHECK(sc.stepCount == 2 && sc.steps[1].kind == kMkScene && sc.shots[0].step == 2 && sc.shots[1].step == 2 && sc.shots[2].step == 0);
+    CHECK(sc.shots[0].tz == -6500 && sc.shots[0].fov == 700 && Same(sc.shots[0].line, L"One") && sc.shots[1].move == 15 && sc.shots[1].who == 2);
+    {
+        int motion[kSceneShots] = {0x2417, 0x2559};
+        static unsigned char code[0x2000];
+        const unsigned size = SceneBuild(sc.shots, 2, motion, true, 0x2557, code, sizeof code);
+        CHECK(size > 200 && size < 2000);
+        CHECK(!SceneBuild(sc.shots, 1, motion, true, 0x2557, code, sizeof code));   // no shots
+        CHECK(!SceneBuild(sc.shots, 2, motion, true, 0x2557, code, size - 1));      // no room
+        CHECK(SceneBuild(sc.shots, 2, motion, true, 0x2557, code, size) == size);
+        int modes[2] = {0, 0}, messages = 0, blocks = 0, motions = 0, joins = 0, eases = 0;
+        unsigned at = 0, blockEnd = 0;
+        bool ended = false;
+        while (at + 8 <= size && !ended) {
+            const unsigned block = code[at] | code[at + 1] << 8, length = code[at + 2] | code[at + 3] << 8, op = code[at + 4];
+            const unsigned char* v = code + at + 8;
+            at += 8 + length;
+            CHECK((block != 0) == (code[at - length - 2] == 1));
+            if (block) { CHECK(!blockEnd); blockEnd = at + block; ++blocks; }
+            if (op == 0x85) ++modes[v[0] ? 1 : 0];
+            if (op == 0x80) { ++messages; CHECK(v[0] == 0x40 && v[1] == 0x44); }
+            if (op == 0x22) { ++motions; CHECK(blockEnd != 0); }
+            if (op == 0x87) { ++joins; CHECK(!modes[1]); }
+            if (op == 0x28 && (v[0] | v[1] << 8) == 90) ++eases;
+            if (op == 0x11) { CHECK(!blockEnd); }  // a block that waits for blocks waits for itself
+            if (op == 0x01) {
+                if (blockEnd) { CHECK(blockEnd == at); blockEnd = 0; }
+                else ended = true;
+            }
+        }
+        CHECK(ended && at == size && modes[0] == 1 && modes[1] == 1 && messages == 1 && motions == 4 && joins == 1 && eases == 1 && blocks == 7);
+        // without the character none of the script names him
+        const unsigned alone = SceneBuild(sc.shots, 2, motion, false, 0x2557, code, sizeof code);
+        bool named = false;
+        for (unsigned i = 0; i + 1 < alone; ++i) named |= code[i] == 0xF7 && code[i + 1] == 0x7C;
+        CHECK(alone && !named);
+        if (const char* to = std::getenv("SCENE_OUT")) {
+            const unsigned n = SceneBuild(sc.shots, 2, motion, true, 0x2557, code, sizeof code);
+            if (FILE* f = std::fopen(to, "wb")) std::fwrite(code, 1, n, f), std::fclose(f);
+        }
+    }
+    {   // counted from York: he stands at 100, 5, 200 and looks along +x (a heading of 90 degrees), the camera 10 ahead of him and 3 to the side
+        SceneShot s = {};
+        const float york[3] = {100.f, 5.f, 200.f};
+        s.x = 3000, s.y = 15000, s.z = 10000, s.tz = 1000;
+        SceneShot same = s;
+        SceneFromYork(same, york, 1.f, 0.f);
+        CHECK(same.x == 3000 && same.z == 10000);
+        s.rel = 1;
+        SceneFromYork(s, york, 1.f, 0.f);
+        CHECK(s.x == 110000 && s.y == 20000 && s.z == 197000 && s.tx == 101000 && s.ty == 5000 && s.tz == 200000 && !s.rel);
+    }
+    {   // too many shots: a step keeps eight, a quest forty-eight
+        std::string many = "{\"format\":\"dpquest\",\"version\":1,\"steps\":[";
+        for (int s = 0; s < 20; ++s) {
+            many += s ? ",{\"kind\":\"scene\",\"shots\":[" : "{\"kind\":\"scene\",\"shots\":[";
+            for (int i = 0; i < 12; ++i) many += i ? ",{\"hold\":5}" : "{\"hold\":5}";
+            many += "]}";
+        }
+        CHECK(Parse(many + "]}", sc) && sc.shots[7].step == 1 && sc.shots[8].step == 2 && sc.shots[47].step == 6);
+    }
 
     // not a quest, another version, broken
     CHECK(!Parse("", m));

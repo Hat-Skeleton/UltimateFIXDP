@@ -651,6 +651,19 @@ const LabText kLabTexts[] = {
     {0x4424, 16, u8"Ні", "No"},
     {0x4425, 10, u8"...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
     {0x4426, 10, u8"...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
+    // what a quest tells (missions.cpp, QuestText): a heading and two lines
+    {0x4427, 11, " ", " "},
+    {0x4428, 11, " ", " "},
+    {0x4429, 11, " ", " "},
+    // the lines of a scene's shots (scenebuild.h, kSceneMsgFirst)
+    {0x4440, 10, "...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
+    {0x4441, 10, "...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
+    {0x4442, 10, "...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
+    {0x4443, 10, "...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
+    {0x4444, 10, "...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
+    {0x4445, 10, "...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
+    {0x4446, 10, "...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
+    {0x4447, 10, "...{NEXT_SEGMENT}", "...{NEXT_SEGMENT}"},
     // the multiplayer's entry in the main menu and its page (net_title.cpp writes them)
     {0x4430, kMenuStyle, " ", " "},
     {0x4431, kMenuStyle, " ", " "},

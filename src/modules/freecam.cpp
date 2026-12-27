@@ -91,6 +91,16 @@ bool CenterOfWindow(POINT* centre) {
 float g_fovGame = 0.f, g_fovWritten = 0.f;
 bool g_fovSwapped = false;
 
+}  // namespace
+bool CameraView(float eye[3], float target[3], float* fov) {
+    const float* from = (const float*)(uintptr_t)(kRenderCameraVa + 0x04);
+    const float* to = (const float*)(uintptr_t)(kRenderCameraVa + 0x14);
+    for (int i = 0; i < 3; ++i) eye[i] = from[i], target[i] = to[i];
+    *fov = g_fovSwapped ? g_fovGame : *(volatile float*)(uintptr_t)(kRenderCameraVa + 0x54);
+    return *fov > 0.05f && *fov < 3.f && (eye[0] != target[0] || eye[2] != target[2] || eye[1] != target[1]);
+}
+namespace {
+
 bool InCutscene() {
     if (*(volatile int*)(uintptr_t)kEventModeVa < 0) return true;  // a scene demo
     u32 ev = *(volatile u32*)(uintptr_t)0x00BD9E58;               // CEvent: a script cutscene (the game's own test, 0042D010)

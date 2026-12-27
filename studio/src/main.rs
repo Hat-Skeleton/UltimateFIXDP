@@ -8,7 +8,7 @@ mod model;
 
 use eframe::egui::{self, pos2, vec2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use game::{Answer, GameState, Lists, Request};
-use model::{Kind, Place, Quest, Step, MAX_STEPS};
+use model::{Kind, Place, Quest, Shot, Step, MAX_STEPS};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -563,6 +563,7 @@ impl Studio {
                     (2, Kind::HaveMoney, "Мати гроші", "Have money"),
                     (2, Kind::Drive, "Сісти за кермо", "Drive a car"),
                     (2, Kind::Defeat, "Здолати ворогів", "Defeat enemies"),
+                    (0, Kind::Scene, "Заставка", "A scene"),
                 ];
                 for (group, uk, en) in [(0, "Дії", "Actions"), (1, "Умови", "Conditions"), (2, "Завдання", "Goals")] {
                     let shown: Vec<_> = blocks.iter().filter(|b| b.0 == group && (needle.is_empty() || b.2.to_lowercase().contains(&needle) || b.3.to_lowercase().contains(&needle))).collect();
@@ -596,6 +597,7 @@ impl Studio {
                         Kind::HaveMoney => self.t("гроші", "money"),
                         Kind::Drive => self.t("машина", "car"),
                         Kind::Defeat => self.t("вороги", "enemies"),
+                        Kind::Scene => self.t("заставка", "scene"),
                     };
                     let name = if s.title.trim().is_empty() { format!("{}. {what}", i + 1) } else { format!("{}. {}", i + 1, s.title.trim()) };
                     if Self::list_row(ui, &name, self.selected == Some(i), false).clicked() {
@@ -771,6 +773,7 @@ impl Studio {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 self.map(ui);
                 let here = self.game.as_ref().filter(|g| g.in_game).map(|g| Place { x: g.x, y: g.y, z: g.z, yaw: g.yaw });
+                let view = self.game.as_ref().filter(|g| g.in_game).and_then(|g| g.view);
                 let english = self.english;
                 let t = |uk: &'static str, en: &'static str| if english { en } else { uk };
 
@@ -813,7 +816,9 @@ impl Studio {
                     (Kind::HaveMoney, t("Мати гроші", "Have money")),
                     (Kind::Drive, t("Сісти за кермо", "Drive a car")),
                     (Kind::Defeat, t("Здолати ворогів", "Defeat enemies")),
+                    (Kind::Scene, t("Заставка", "A scene")),
                 ];
+                let was_kind = step.kind;
                 Self::prop(ui, t("Тип", "Kind"), |ui| {
                     let now = kinds.iter().find(|k| k.0 == step.kind).map(|k| k.1).unwrap_or("");
                     egui::ComboBox::from_id_salt("kind").selected_text(now).width(ui.available_width()).show_ui(ui, |ui| {
@@ -822,7 +827,13 @@ impl Studio {
                         }
                     });
                 });
-                Self::text_prop(ui, t("Ціль для гравця", "Objective"), &mut step.title, 1);
+                if step.kind != was_kind && step.kind.has_character() && step.resident == 0 {
+                    step.resident = 6; // a scene can do without a character, a talk cannot
+                }
+                Self::text_prop(ui, if step.kind == Kind::Scene { t("Назва (для вас)", "Name (for you)") } else { t("Ціль для гравця", "Objective") }, &mut step.title, 1);
+                if step.kind == Kind::Scene {
+                    Self::scene_props(ui, step, residents.as_ref(), here, view, english);
+                }
 
                 if step.kind.has_character() {
                     Self::prop(ui, t("Персонаж", "Character"), |ui| {
@@ -949,7 +960,7 @@ impl Studio {
                         }
                     });
                 }
-                if !step.kind.has_character() {
+                if step.kind.timed() {
                     Self::prop(ui, t("Ліміт, секунд", "Limit, seconds"), |ui| {
                         let had = step.limit > 0;
                         Self::number(ui, &mut step.limit, 0..=3600);
@@ -1071,6 +1082,117 @@ impl Studio {
         });
     }
 
+    /// The shots of a scene. A view is caught in the game: its camera, or the photo mode's, as it stands now.
+    fn scene_props(ui: &mut egui::Ui, step: &mut Step, residents: Option<&Vec<(i32, String)>>, here: Option<Place>, view: Option<([f32; 3], [f32; 3], i32)>, english: bool) {
+        let t = |uk: &'static str, en: &'static str| if english { en } else { uk };
+        let button = |text: &str| egui::Button::new(text.to_string()).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE));
+        Self::prop(ui, t("Персонаж", "Character"), |ui| {
+            let none = t("немає, лише Йорк", "none, only York").to_string();
+            let now = if step.resident == 0 { none.clone() } else { Self::name_of(residents, step.resident) };
+            egui::ComboBox::from_id_salt("scene_resident").selected_text(now).width(ui.available_width()).show_ui(ui, |ui| {
+                ui.selectable_value(&mut step.resident, 0, none);
+                match residents {
+                    Some(list) => list.iter().for_each(|(id, name)| {
+                        ui.selectable_value(&mut step.resident, *id, format!("{id} · {name}"));
+                    }),
+                    None => (1..=49).for_each(|id| {
+                        ui.selectable_value(&mut step.resident, id, id.to_string());
+                    }),
+                }
+            });
+        });
+        if step.resident != 0 {
+            Self::prop(ui, t("Місце", "Place"), |ui| {
+                let mut set = step.character_at.is_some();
+                if ui.checkbox(&mut set, t("задане (інакше перед Йорком)", "set (else in front of York)")).changed() {
+                    step.character_at = set.then(|| here.unwrap_or_default());
+                }
+            });
+            if let Some(place) = &mut step.character_at {
+                Self::prop(ui, t("Позиція X / Y / Z", "Position X / Y / Z"), |ui| Self::place_fields(ui, place));
+                Self::prop(ui, "", |ui| {
+                    if ui.add_enabled(here.is_some(), button(t("Тут, де Йорк", "Here, at York")).min_size(vec2(ui.available_width(), 24.0))).clicked() {
+                        *place = here.unwrap();
+                    }
+                });
+            }
+        }
+        let catch = |shot: &mut Shot| {
+            if let Some((eye, target, fov)) = view {
+                shot.camera = Place { x: eye[0], y: eye[1], z: eye[2], yaw: 0.0 };
+                shot.target = Place { x: target[0], y: target[1], z: target[2], yaw: 0.0 };
+                shot.fov = fov;
+                if let (1, Some(york)) = (shot.relative, here) {
+                    shot.from_york(york, true);
+                }
+            }
+        };
+        let (mut gone, mut up) = (None, None);
+        for (k, shot) in step.shots.iter_mut().enumerate() {
+            ui.push_id(("shot", k), |ui| {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{} {}", t("Кадр", "Shot"), k + 1)).color(ACCENT_TEXT).strong());
+                    if ui.add_enabled(view.is_some(), button(t("Перезняти", "Catch again"))).clicked() {
+                        catch(shot);
+                    }
+                    if ui.add_enabled(k > 0, button("↑")).clicked() {
+                        up = Some(k);
+                    }
+                    if ui.add(button("✕")).clicked() {
+                        gone = Some(k);
+                    }
+                });
+                let seconds = |ui: &mut egui::Ui, tenths: &mut i32| {
+                    let mut v = *tenths as f32 / 10.0;
+                    if ui.add_sized([70.0, 24.0], egui::DragValue::new(&mut v).speed(0.1).range(0.0..=60.0).suffix(if english { " s" } else { " с" })).changed() {
+                        *tenths = (v * 10.0).round() as i32;
+                    }
+                };
+                Self::prop(ui, t("Камера", "Camera"), |ui| {
+                    let mut on = shot.relative != 0;
+                    if ui.add_enabled(here.is_some(), egui::Checkbox::new(&mut on, t("відносно Йорка", "from York"))).changed() {
+                        shot.from_york(here.unwrap(), on);
+                    }
+                });
+                if k > 0 {
+                    Self::prop(ui, t("Камера їде сюди", "Camera comes in"), |ui| seconds(ui, &mut shot.glide));
+                }
+                Self::prop(ui, t("Тримати", "Hold"), |ui| seconds(ui, &mut shot.hold));
+                Self::text_prop(ui, t("Репліка", "Line"), &mut shot.line, 2);
+                let who = [t("ніхто", "nobody"), t("Йорк", "York"), t("персонаж", "the character")];
+                Self::prop(ui, t("Хто рухається", "Who moves"), |ui| {
+                    egui::ComboBox::from_id_salt("who").selected_text(who[shot.who.clamp(0, 2) as usize]).width(ui.available_width()).show_ui(ui, |ui| {
+                        for (i, name) in who.iter().enumerate() {
+                            ui.selectable_value(&mut shot.who, i as i32, *name);
+                        }
+                    });
+                });
+                if shot.who != 0 {
+                    Self::prop(ui, t("Анімація", "Motion"), |ui| {
+                        ui.label(RichText::new(t("набір", "set")).color(FAINT));
+                        Self::number(ui, &mut shot.motion_set, 0..=3);
+                        ui.label(RichText::new("№").color(FAINT));
+                        Self::number(ui, &mut shot.motion, 0..=322);
+                    });
+                }
+            });
+        }
+        if let Some(k) = up {
+            step.shots.swap(k, k - 1);
+        }
+        if let Some(k) = gone {
+            step.shots.remove(k);
+        }
+        ui.add_space(6.0);
+        if ui.add_enabled(view.is_some() && step.shots.len() < model::MAX_SHOTS, button(t("Додати кадр", "Add a shot")).min_size(vec2(ui.available_width(), 28.0))).clicked() {
+            let mut shot = Shot { hold: 30, motion_set: 1, ..Shot::default() };
+            catch(&mut shot);
+            step.shots.push(shot);
+        }
+        ui.label(RichText::new(t("Поставте камеру у фоторежимі гри (F5) і натисніть «Додати кадр»: кадр бере те, що видно зараз. Затемнення мод додає сам.", "Put the camera in the game's photo mode (F5) and press \"Add a shot\": it takes what is seen now. The mod adds the fades.")).color(FAINT).size(12.0));
+    }
+
     // ---- the log -----------------------------------------------------------------------------------------------
 
     fn log_panel(&mut self, ctx: &egui::Context) {
@@ -1120,6 +1242,9 @@ impl Studio {
                                 if !text.trim().is_empty() {
                                     ui.label(RichText::new(format!("{}. {}", i + 1, text.trim())).color(MUTED));
                                 }
+                            }
+                            for h in s.shots.iter().filter(|h| !h.line.trim().is_empty()) {
+                                ui.label(RichText::new(format!("{}. {}", i + 1, h.line.trim())).color(MUTED));
                             }
                         }
                     }
@@ -1207,6 +1332,7 @@ impl Studio {
                     Kind::HaveMoney => self.t("Мати гроші", "Have money"),
                     Kind::Drive => self.t("Сісти за кермо", "Drive a car"),
                     Kind::Defeat => self.t("Здолати ворогів", "Defeat enemies"),
+                    Kind::Scene => self.t("Заставка", "A scene"),
                 };
                 painter.text(head.left_center() + vec2(10.0 * zoom, 0.0), egui::Align2::LEFT_CENTER, format!("{}. {kind}", i + 1), font(13.0), Color32::WHITE);
                 if now {
@@ -1217,6 +1343,10 @@ impl Studio {
                     Kind::Line => s.line.clone(),
                     Kind::Reach => format!("{:.0} · {:.0} · {:.0}   ·   {} {}", s.target.x, s.target.y, s.target.z, s.radius, self.t("м", "m")),
                     Kind::Wait => format!("{:02}:00", s.hour),
+                    Kind::Scene => match s.shots.iter().find(|h| !h.line.trim().is_empty()) {
+                        Some(h) => format!("{} {}   ·   {}", self.t("кадрів", "shots"), s.shots.len(), h.line.trim()),
+                        None => format!("{} {}", self.t("кадрів", "shots"), s.shots.len()),
+                    },
                     Kind::Drive => s.title.clone(),
                     Kind::HaveItem => format!("№ {} × {}", s.goal_item, s.goal_count),
                     Kind::HaveMoney => format!("$ {}", s.goal_count),

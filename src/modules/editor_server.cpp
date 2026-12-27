@@ -184,8 +184,11 @@ int JsonText(char* out, const char* text) {  // the text with quotes and backsla
 }
 
 void State(SOCKET s) {
-    char j[1200], st[160];
-    float p[4] = {0, 0, 0, 0};
+    char j[1400], st[160], view[200] = "";
+    float p[4] = {0, 0, 0, 0}, eye[3], to[3], fov;
+    if (CameraView(eye, to, &fov))  // for the shots of a scene: what the game's picture (or the photo mode's camera) shows now
+        wsprintfA(view, "\"cam\":[%d,%d,%d,%d,%d,%d,%d],\"photo\":%d,", (int)(eye[0] * 1000.f), (int)(eye[1] * 1000.f), (int)(eye[2] * 1000.f), (int)(to[0] * 1000.f),
+                  (int)(to[1] * 1000.f), (int)(to[2] * 1000.f), (int)(fov * 1000.f + 0.5f), g_cfg.photoActive ? 1 : 0);
     const bool have = PlayerPlace(p);
     const u8* game = *(const u8* volatile*)(uintptr_t)kGameManagerPtrVa;
     const int zone = game && !IsBadReadPtr(game + 0x834FE0, 4) ? *(volatile int*)(game + 0x834FE0) : -1;
@@ -197,9 +200,9 @@ void State(SOCKET s) {
     for (char* c = st; *c; ++c)
         if (*c == '"' || *c == '\\') *c = '\'';
     const int n = wsprintfA(j,
-                            "{\"version\":\"%s\",\"inGame\":%d,\"free\":%d,\"x\":%d,\"y\":%d,\"z\":%d,\"yaw\":%d,\"zone\":%d,\"hour\":%d,\"minute\":%d,"
+                            "{%s\"version\":\"%s\",\"inGame\":%d,\"free\":%d,\"x\":%d,\"y\":%d,\"z\":%d,\"yaw\":%d,\"zone\":%d,\"hour\":%d,\"minute\":%d,"
                             "\"slot\":%d,\"running\":%d,\"step\":%d,\"steps\":%d,\"lang\":%d,\"state\":\"%s\"}",
-                            kVersion, have ? 1 : 0, free ? 1 : 0, (int)(p[0] * 1000.f), (int)(p[1] * 1000.f), (int)(p[2] * 1000.f), (int)(p[3] * 1000.f), zone,
+                            view, kVersion, have ? 1 : 0, free ? 1 : 0, (int)(p[0] * 1000.f), (int)(p[1] * 1000.f), (int)(p[2] * 1000.f), (int)(p[3] * 1000.f), zone,
                             clock ? *(volatile int*)(timer + 0xC) : -1, clock ? *(volatile int*)(timer + 0x10) : -1, g_mission.slot, MissionActive() ? 1 : 0,
                             MissionStepNow(), g_mission.stepCount, g_cfg.language == 1 ? 1 : 0, st);
     Reply(s, "200 OK", "application/json; charset=utf-8", j, n);

@@ -19,6 +19,7 @@ pub enum Kind {
     HaveMoney,
     Drive,
     Defeat,
+    Scene,
 }
 
 impl Kind {
@@ -34,6 +35,7 @@ impl Kind {
             Kind::HaveMoney => 7,
             Kind::Drive => 8,
             Kind::Defeat => 9,
+            Kind::Scene => 10,
         }
     }
     pub fn from_number(n: i32) -> Kind {
@@ -47,11 +49,16 @@ impl Kind {
             7 => Kind::HaveMoney,
             8 => Kind::Drive,
             9 => Kind::Defeat,
+            10 => Kind::Scene,
             _ => Kind::Talk,
         }
     }
     pub fn has_character(self) -> bool {
         matches!(self, Kind::Talk | Kind::Line)
+    }
+    /// The kinds a limit of time makes sense for.
+    pub fn timed(self) -> bool {
+        !self.has_character() && self != Kind::Scene
     }
     /// A goal with a number: catches, points, things, dollars, enemies.
     pub fn counts(self) -> bool {
@@ -67,6 +74,39 @@ pub struct Place {
     pub z: f32,
     #[serde(default)]
     pub yaw: f32,
+}
+
+pub const MAX_SHOTS: usize = 8; // in one scene
+pub const MAX_ALL_SHOTS: usize = 48; // in a quest
+
+/// One shot of a scene: the camera, how long, who moves, what is said. The mod makes the game's own script of it.
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub struct Shot {
+    #[serde(default)]
+    pub camera: Place,
+    #[serde(default)]
+    pub target: Place,
+    /// The angle of view, thousandths of a radian.
+    #[serde(default)]
+    pub fov: i32,
+    /// 1: the camera and the target are counted from York as the scene begins: x to the side, y up, z ahead of him.
+    #[serde(default)]
+    pub relative: i32,
+    /// Tenths of a second the camera takes to come here from the shot before; 0 = a cut.
+    #[serde(default, rename = "move")]
+    pub glide: i32,
+    /// Tenths of a second the shot lasts at least.
+    #[serde(default)]
+    pub hold: i32,
+    /// Whose motion: 0 nobody, 1 York, 2 the character.
+    #[serde(default)]
+    pub who: i32,
+    #[serde(default)]
+    pub motion_set: i32,
+    #[serde(default)]
+    pub motion: i32,
+    #[serde(default)]
+    pub line: String,
 }
 
 fn six() -> i32 {
@@ -132,6 +172,9 @@ pub struct Step {
     /// Seconds the step gives, 0 = no limit. When they are over the quest goes to `next_no`, or fails when that is -1.
     #[serde(default)]
     pub limit: i32,
+    /// The shots of a scene (`resident` 0 = only York is in it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shots: Vec<Shot>,
     // when the step begins
     #[serde(default)]
     pub teleport: Option<Place>,
@@ -162,16 +205,32 @@ pub struct Step {
     pub node: [f32; 2],
 }
 
+impl Shot {
+    /// Counts both points from York (`to`), or from York back in the world.
+    pub fn from_york(&mut self, york: Place, to: bool) {
+        let (sn, cs) = york.yaw.sin_cos();
+        for p in [&mut self.camera, &mut self.target] {
+            if to {
+                let (x, z) = (p.x - york.x, p.z - york.z);
+                *p = Place { x: x * cs - z * sn, y: p.y - york.y, z: x * sn + z * cs, yaw: 0.0 };
+            } else {
+                *p = Place { x: york.x + p.x * cs + p.z * sn, y: p.y + york.y, z: york.z - p.x * sn + p.z * cs, yaw: 0.0 };
+            }
+        }
+        self.relative = to as i32;
+    }
+}
+
 impl Step {
     /// Whether the step has a second way out: the second answer, or the time running out.
     pub fn branches(&self) -> bool {
-        self.kind == Kind::Talk || (!self.kind.has_character() && self.limit > 0)
+        self.kind == Kind::Talk || (self.kind.timed() && self.limit > 0)
     }
     pub fn new(kind: Kind) -> Step {
         Step {
             kind,
             title: String::new(),
-            resident: 6,
+            resident: if kind == Kind::Scene { 0 } else { 6 },
             character_at: None,
             own: 0,
             motion_set: 1,
@@ -194,6 +253,7 @@ impl Step {
             },
             take: 0,
             limit: 0,
+            shots: Vec::new(),
             teleport: None,
             set_hour: -1,
             weather: 0,
@@ -329,6 +389,20 @@ impl Quest {
                         add(at, false, "Зброю квест не забирає, вона лишиться в гравця.", "A quest takes no weapons away, the player keeps it.");
                     }
                 }
+                Kind::Scene => {
+                    if s.shots.is_empty() {
+                        add(at, true, "У заставці немає жодного кадру.", "The scene has no shots.");
+                    }
+                    if s.shots.len() > MAX_SHOTS {
+                        add(at, true, "У заставці більше 8 кадрів: зайві гра не покаже.", "More than 8 shots in a scene: the game does not show the rest.");
+                    }
+                    if s.resident == 0 && s.shots.iter().any(|h| h.who == 2) {
+                        add(at, false, "У кадрі рухається персонаж, а його не вибрано.", "A shot moves the character, and none is chosen.");
+                    }
+                    if s.shots.iter().any(|h| h.line.chars().count() > 159) {
+                        add(at, true, "Репліка в кадрі довша за 159 знаків.", "A shot's line is longer than 159 characters.");
+                    }
+                }
                 Kind::Fish | Kind::Darts | Kind::HaveMoney | Kind::Drive | Kind::Defeat => {}
             }
             for (text, cap) in [(&s.title, 95), (&s.line, 199), (&s.question, 199), (&s.yes, 39), (&s.no, 39), (&s.after_yes, 199), (&s.after_no, 199)] {
@@ -380,7 +454,7 @@ impl Quest {
             t.push_str(&format!("\r\n[Step{}]\r\n", i + 1));
             put(&mut t, "Kind", s.kind.number().to_string());
             put(&mut t, "Title", one_line(&s.title));
-            if s.kind.has_character() {
+            if s.kind.has_character() || s.kind == Kind::Scene {
                 put(&mut t, "Resident", s.resident.to_string());
                 put(&mut t, "Placed", (if s.own != 0 { 2 } else { s.character_at.is_some() as i32 }).to_string());
                 if let Some(p) = s.character_at.filter(|_| s.own == 0) {
@@ -416,7 +490,7 @@ impl Quest {
             if s.kind == Kind::HaveItem || s.kind == Kind::HaveMoney {
                 put(&mut t, "Take", s.take.to_string());
             }
-            if !s.kind.has_character() {
+            if s.kind.timed() {
                 put(&mut t, "Limit", s.limit.to_string());
             }
             put(&mut t, "Teleport", (s.teleport.is_some() as i32).to_string());
@@ -440,6 +514,18 @@ impl Quest {
             put(&mut t, "NextYes", s.next_yes.to_string());
             put(&mut t, "NextNo", s.next_no.to_string());
         }
+        let scenes = self.steps.iter().take(MAX_STEPS).enumerate().filter(|(_, s)| s.kind == Kind::Scene);
+        for (n, (step, h)) in scenes.flat_map(|(i, s)| s.shots.iter().take(MAX_SHOTS).map(move |h| (i + 1, h))).take(MAX_ALL_SHOTS).enumerate() {
+            t.push_str(&format!("\r\n[Shot{}]\r\n", n + 1));
+            put(&mut t, "Step", step.to_string());
+            for (key, v) in [("X", h.camera.x), ("Y", h.camera.y), ("Z", h.camera.z), ("TX", h.target.x), ("TY", h.target.y), ("TZ", h.target.z)] {
+                put(&mut t, key, thousandths(v).to_string());
+            }
+            for (key, v) in [("Fov", h.fov), ("Relative", h.relative), ("Move", h.glide), ("Hold", h.hold), ("Who", h.who), ("MotionSet", h.motion_set), ("Motion", h.motion)] {
+                put(&mut t, key, v.to_string());
+            }
+            put(&mut t, "Line", one_line(&h.line));
+        }
         t
     }
 
@@ -449,6 +535,7 @@ impl Quest {
         let mut count = 0usize;
         let mut section = String::new();
         let mut raw: Vec<std::collections::HashMap<String, String>> = Vec::new();
+        let mut shots: std::collections::BTreeMap<usize, std::collections::HashMap<String, String>> = Default::default();
         for line in text.trim_start_matches('\u{feff}').lines() {
             let line = line.trim();
             if line.starts_with('[') && line.ends_with(']') {
@@ -468,6 +555,10 @@ impl Quest {
                     "endtext" => quest.end_text = value,
                     "steps" => count = value.parse().unwrap_or(0),
                     _ => {}
+                }
+            } else if let Some(n) = section.strip_prefix("shot").and_then(|n| n.parse::<usize>().ok()) {
+                if (1..=MAX_ALL_SHOTS).contains(&n) {
+                    shots.entry(n).or_default().insert(key, value);
                 }
             } else if let Some(n) = section.strip_prefix("step").and_then(|n| n.parse::<usize>().ok()) {
                 if (1..=MAX_STEPS).contains(&n) {
@@ -491,10 +582,10 @@ impl Quest {
             let kind = Kind::from_number(int("kind", 0));
             let mut s = Step::new(kind);
             s.title = text("title");
-            s.resident = int("resident", 6);
+            s.resident = int("resident", if kind == Kind::Scene { 0 } else { 6 });
             if kind.has_character() && int("placed", 0) == 2 {
                 s.own = 1;
-            } else if kind.has_character() && int("placed", 0) != 0 {
+            } else if (kind.has_character() || kind == Kind::Scene) && int("placed", 0) != 0 {
                 s.character_at = Some(place("x", "y", "z", "yaw"));
             }
             if kind == Kind::Reach {
@@ -530,6 +621,25 @@ impl Quest {
             s.next_no = int("nextno", 0);
             s.node = [60.0 + (i % 4) as f32 * 250.0, 80.0 + (i / 4) as f32 * 190.0];
             quest.steps.push(s);
+        }
+        for map in shots.values() {
+            let int = |key: &str| map.get(key).and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+            let place = |x: &str, y: &str, z: &str| Place { x: int(x) as f32 / 1000.0, y: int(y) as f32 / 1000.0, z: int(z) as f32 / 1000.0, yaw: 0.0 };
+            let step = (int("step") as usize).wrapping_sub(1);
+            if let Some(s) = quest.steps.get_mut(step).filter(|s| s.shots.len() < MAX_SHOTS) {
+                s.shots.push(Shot {
+                    camera: place("x", "y", "z"),
+                    target: place("tx", "ty", "tz"),
+                    fov: int("fov"),
+                    relative: int("relative"),
+                    glide: int("move"),
+                    hold: int("hold"),
+                    who: int("who"),
+                    motion_set: int("motionset"),
+                    motion: int("motion"),
+                    line: map.get("line").cloned().unwrap_or_default(),
+                });
+            }
         }
         quest
     }
@@ -642,6 +752,35 @@ mod tests {
             assert_eq!((a.kind, a.goal_item, a.goal_count, a.take, a.limit, a.next_no), (b.kind, b.goal_item, b.goal_count, b.take, b.limit, b.next_no));
         }
         assert!(q.steps[2].branches() && q.target_of(2, false).is_none());
+    }
+
+    #[test]
+    fn scene_round_trip() {
+        let mut q = sample();
+        let mut s = Step::new(Kind::Scene);
+        assert!(s.kind.number() == 10 && Kind::from_number(10) == Kind::Scene && s.resident == 0);
+        s.resident = 6;
+        s.limit = 5; // left over from another kind: no second way out here
+        for i in 0..3 {
+            s.shots.push(Shot { camera: Place { x: i as f32, y: 2.0, z: -3.5, yaw: 0.0 }, target: Place { x: 1.0, ..Place::default() }, fov: 698, relative: i % 2, glide: 15 * i, hold: 30, who: 1, motion_set: 0, motion: 5, line: format!("Рядок {i}") });
+        }
+        q.steps.push(s);
+        assert!(!q.steps[2].branches());
+        assert!(q.to_json().contains("\"kind\": \"scene\"") && q.to_json().contains("\"move\": 15") && !q.to_json().contains("glide"));
+        assert_eq!(Quest::from_json(&q.to_json()).unwrap(), q);
+        let back = Quest::from_ini(&q.to_ini());
+        assert_eq!(back.steps[2].shots, q.steps[2].shots);
+        assert_eq!(back.steps[2].resident, 6);
+    }
+
+    #[test]
+    fn shot_from_york() {
+        let york = Place { x: 100.0, y: 5.0, z: 200.0, yaw: std::f32::consts::FRAC_PI_2 };
+        let mut s = Shot { camera: Place { x: 110.0, y: 20.0, z: 197.0, yaw: 0.0 }, ..Shot::default() };
+        s.from_york(york, true); // the numbers of tests/test_dpquest.cpp
+        assert!((s.camera.x - 3.0).abs() < 0.01 && (s.camera.y - 15.0).abs() < 0.01 && (s.camera.z - 10.0).abs() < 0.01 && s.relative == 1);
+        s.from_york(york, false);
+        assert!((s.camera.x - 110.0).abs() < 0.01 && (s.camera.z - 197.0).abs() < 0.01 && s.relative == 0);
     }
 
     #[test]

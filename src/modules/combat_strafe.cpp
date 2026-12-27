@@ -196,6 +196,7 @@ constexpr u32 kEvLoadFn = 0x70DD40, kRunEventFn = 0x43C140, kMovieFlagVa = 0x8A7
 typedef u32(__attribute__((thiscall)) * EvLoadFn)(void* core, void* buffer, u32 tag);
 typedef int(__attribute__((thiscall)) * RunEventFn)(void* event, u32 group, u32 script, u32 id, int a, u32 b, int flags);
 u8* g_labBuf = nullptr;
+constexpr u32 kLabSceneRoom = 0x2000;
 int g_labGiveItem = 100, g_labGiveCount = 1;  // what the first answer gives (Cherry Pie for the lab's own talk)
 bool g_labGiftSeen = false;                   // the running event reached its "give" branch
 bool g_talkPartnerSet = false;   // CGame+8C57Ch holds the doll for a talk; g_talkPartnerOld is the game's own value
@@ -222,9 +223,18 @@ bool LabRegister() {
         Log("lab: the event system is not ready yet (core %08X)", (u32)(uintptr_t)core);
         return false;
     }
-    u8* buf = (u8*)VirtualAlloc(nullptr, kLabDsbSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);  // never freed: threads point into it
+    // Behind the script lies the room the scene of a quest is written into (LabSceneSet): event kMsEvScene is pointed there. The
+    // game reads an event's code as an offset from the buffer, whatever is there when the event begins.
+    u8* buf = (u8*)VirtualAlloc(nullptr, kLabDsbSize + kLabSceneRoom, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);  // never freed: threads point into it
     if (!buf) return false;
     for (u32 i = 0; i < kLabDsbSize; ++i) buf[i] = kLabDsb[i];
+    for (u32 i = 0; i < kLabDsbEventCount; ++i) {
+        u8* ev = buf + kLabDsbEventsOff + i * 0x20;
+        if (*(const u16*)(ev + 2) != kMsEvScene) continue;
+        const u8* end = kLabDsb + *(const u32*)(ev + 0xC);  // one command: the end
+        for (int k = 0; k < 8; ++k) buf[kLabDsbSize + k] = end[k];
+        *(u32*)(ev + 0xC) = kLabDsbSize;
+    }
     const u32 slot = ((EvLoadFn)(uintptr_t)kEvLoadFn)(core, buf, 4) & 0xFFFFu;
     if (slot == 0xFFFFu) {
         Log("lab: the game has no free script slot");
@@ -279,7 +289,7 @@ void LabTick(void* player) {
         }
         if (LabProcess() < 0) {
             Log("lab: the event is over after %u player updates", g_labFrames);
-            if (!MissionActive()) ShowNotice(L"Лабораторія місій: подія завершилась", L"Mission lab: the event is over", L"Власний скрипт мода відпрацював у грі.",
+            if (!MissionActive() && g_cfg.missionLab) ShowNotice(L"Лабораторія місій: подія завершилась", L"Mission lab: the event is over", L"Власний скрипт мода відпрацював у грі.",
                        L"The mod's own script ran in the game.", 4);
             g_labPid = -1;
         } else if (g_labFrames == 3600) {
@@ -857,13 +867,39 @@ void DollMotionTick(u8* doll) {
 
 // Mission lab, step 3: the character that was put gives something. With [Debug] MissionLab=1, York within a few steps of the
 // doll and the E key: the lab's event 7 runs (a line, a yes / no choice, on yes the game's own give-item command and a line).
+// The prompt is the game's own, "{button} Talk" (message 3C5Bh, in whatever language the game's texts are), drawn where the game
+// draws the prompts of its actions and with its own drawer (4FA790: slot 0, 480 by 636 of 1280 x 720), from the same place in the
+// frame, York's update (4FAFE0). The button is the one the player has for actions (4547B0, logical 2000h), on the keyboard or a pad.
+bool TalkPrompt() {
+    u8* msg = *(u8* volatile*)(uintptr_t)0xBDA000;
+    const u8* texts = msg ? *(const u8* volatile*)(msg + 0x44) : nullptr;
+    constexpr u32 kTalk = 0x3C5B;
+    if (!texts || kTalk >= *(const u32*)(texts + 8) || !*(const u32*)(texts + 12 + 4 * kTalk)) return false;
+    const u8* game = *(const u8* volatile*)(uintptr_t)kGameManagerPtrVa;
+    const float y = game && *(const volatile u32*)(game + 0x8C57C) ? 592.f : 636.f;  // above the game's own when it has one
+    ((int(__attribute__((thiscall)) *)(void*, float, float, int, const float*, u32, int, int, int, float, int))(uintptr_t)0x45C9F0)(
+        msg, 480.f, y, 2, (const float*)(msg + 0x14), kTalk, 1, 0, 2, 1.f, -1);
+    return true;
+}
+bool ActionPressed() {
+    static const u8 kPress[8] = {0x56, 0x57, 0x8B, 0xF1, 0xE8, 0x77, 0xD3, 0x28};
+    static const bool there = BytesMatch(0x4547B0, kPress, 8);
+    void* game = *(void* volatile*)(uintptr_t)kGameManagerPtrVa;
+    return there && game && ((int(__attribute__((thiscall)) *)(void*, u32))(uintptr_t)0x4547B0)(game, 0x2000) != 0;
+}
 void DollTalkTick(u8* player, u8* doll, bool free) {
+    if (!g_dollTalkEvent) return;  // (he waits for a scene)
     if (!LabTextsIn() || (!g_cfg.missionLab && !MissionActive())) return;
     if (g_labPid != -1) return;  // an event of ours runs (LabTick says when it is over)
     const float dx = *(volatile float*)(doll + 0x58) - *(volatile float*)(player + 0x58), dz = *(volatile float*)(doll + 0x60) - *(volatile float*)(player + 0x60);
     const bool close = dx * dx + dz * dz < 12.f * 12.f;
     static bool wasClose = false, held = false;
-    if (close && !wasClose)
+    const u8* events = *(const u8* volatile*)(uintptr_t)kEventPtrVa;
+    const u8* msg = *(const u8* volatile*)(uintptr_t)0xBDA000;
+    const bool quiet = free && !ui::IsOpen() && events && !*(volatile u32*)(events + 0x34) && !*(volatile u32*)(uintptr_t)kEventBlockVa && msg &&
+                       *(volatile const int*)(msg + 0x120A8) < 0;  // nothing else speaks
+    const bool shown = close && quiet && TalkPrompt();
+    if (close && !wasClose && quiet && !shown)
         ShowNotice(L"Натисніть E, щоб заговорити", L"Press E to talk", MissionActive() ? L"" : L"Лабораторія місій: персонаж має для вас дещо.",
                    MissionActive() ? L"" : L"Mission lab: the character has something for you.", 4);
     wasClose = close;
@@ -871,7 +907,7 @@ void DollTalkTick(u8* player, u8* doll, bool free) {
     DWORD pid = 0;
     if (fg) GetWindowThreadProcessId(fg, &pid);
     const bool down = pid == GetCurrentProcessId() && !ui::IsOpen() && (GetAsyncKeyState('E') & 0x8000);
-    const bool hit = down && !held;
+    const bool hit = (down && !held) || (close && quiet && ActionPressed());
     held = down;
     if (!hit || !close || !free) return;
     const u8* ev = *(const u8* volatile*)(uintptr_t)kEventPtrVa;
@@ -2807,7 +2843,8 @@ void DollTick(void* playerPtr) {
         NetMoreRemove("a scene began");
         if (NetCoopOn()) NetCarReleaseAll("a scene began");
     }
-    if (g_doll && (scene || (wasPhoto && !photo && !g_cfg.missionLab && !MissionActive() && !g_cfg.coopPartner && !NetCoopOn()))) DollRemove(scene ? "a scene began" : "the photo mode ended");
+    const bool taken = scene && g_labPid == -1;  // (a scene of a quest keeps its character)
+    if (g_doll && (taken || (wasPhoto && !photo && !g_cfg.missionLab && !MissionActive() && !g_cfg.coopPartner && !NetCoopOn()))) DollRemove(taken ? "a scene began" : "the photo mode ended");
     wasPhoto = photo;
     {
         static bool wasNet = false;
@@ -3050,6 +3087,43 @@ int ufx::LabRunEvent(u32 event) {
     return r;
 }
 bool ufx::DollStands() { return g_doll != nullptr; }
+bool ufx::LabBusy() { return g_labPid != -1 || LabProcess() >= 0; }
+// The commands of a scene (scenebuild.h) for event kMsEvScene. Not while one of our events runs: its threads point into the buffer.
+bool ufx::LabSceneSet(const u8* code, u32 size) {
+    if (!size || size > kLabSceneRoom || LabBusy() || !LabReady()) return false;
+    for (u32 i = 0; i < size; ++i) g_labBuf[kLabDsbSize + i] = code[i];
+    return true;
+}
+// A scene calls its actors by number, and the game looks for the first live object with that number (+2Eh). The quest's character
+// is made without one: it gets it here. False when nobody stands there.
+bool ufx::SceneActorReady(int number) {
+    u8* doll = DollAlive();
+    if (doll) *(volatile u16*)(doll + 0x2E) = (u16)number;
+    return doll != nullptr;
+}
+// The game's number of a motion picked by set and place in it (the photo mode's numbering) when it can be played on York (who 1) or
+// on the quest's character (2); 0 = none. A script plays whatever it is told to: a motion of another skeleton would tear the body.
+int ufx::SceneMotion(int who, int set, int no) {
+    const u8* actor = who == 1 ? (const u8*)(uintptr_t)g_playerObject : who == 2 ? DollAlive() : nullptr;
+    void* game = *(void* volatile*)(uintptr_t)kGameManagerPtrVa;
+    void* res = ((ResMgrFn)(uintptr_t)kResourceMgrFn)();
+    const bool dog = who == 2 && g_dollIdleId == kDogMotionFirst;
+    if (!actor || !game || !res || no < 1 || (who == 2 && !g_dollIdleId)) return 0;
+    const int first = dog ? kDogMotionFirst : kBodySets[set & 3].first, last = dog ? kDogMotionLast : kBodySets[set & 3].last;
+    const int id = first + no - 1 > last ? last : first + no - 1;
+    const u8* m = (const u8*)((ResObjectFn)(uintptr_t)kMotionByIdFn)(res, (u32)id, 1);
+    if (!m) {
+        ((ResLoadFn)(uintptr_t)kResLoadFn)(game, (u32)id, 0xB, 1);
+        m = (const u8*)((ResObjectFn)(uintptr_t)kMotionByIdFn)(res, (u32)id, 1);
+    }
+    const u8* now = *(const u8* volatile*)(actor + 0x18C);
+    if ((uintptr_t)m < 0x10000 || (uintptr_t)now < 0x10000 || *(const u16*)(m + 8) != *(const u16*)(now + 8)) {
+        Log("scene: motion %04X is not for this body (or not to be had), left out", id);
+        return 0;
+    }
+    return id;
+}
+int ufx::SceneIdle() { return g_dollIdleId; }
 
 // Once a frame (the player's update hardly runs while an event holds the game): the branch of the first answer shows as an
 // event thread of script 900, event 22 or 13 (00BDC960h, 80 x C4h, +18h in use, +14h -> u16 script, u16 event), or as the

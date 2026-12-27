@@ -141,6 +141,14 @@ Since 1.0.1-test57 a quest step can use **the resident himself** (`Placed = 2`, 
 - so the game itself shows the icon over the head and on the map, starts the talk on the use key, turns the two to each other and closes the talk. The game writes a number next to the icon ("No.122");
 - the answer comes back in two flags of group 37, which the mod clears at once, so that nothing of the quest stays in the save.
 
+Since test58 (1.0.1) a quest can hold **a scene** (`src/scenebuild.h`). The mod keeps an empty room of 0x2000 bytes behind its own script 900; when the scene step begins it writes the commands there and runs the event that points to it. The order follows the game's own scenes:
+
+1. JoinEvent for the character, SetEventMode 1, fade out, WaitFor 101;
+2. per shot: a camera ForkBlocks (27) with the eye, the target and the field of view; a Fork (1C) with PlayMotion (22) if somebody moves; ShowMessage (80) if there is a line; Wait; WaitFor 0;
+3. fade out, York and the character back to their standing motions, fade in, SetEventMode 0, End.
+
+The room is rewritten only while none of the mod's events runs.
+
 Quests remain data. A script from a quest's author is not loaded: the mod supplies the script and fills in texts and choices.
 
 **Status.** Made by reading and covered by tests outside the game; not yet run in the game.

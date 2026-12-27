@@ -829,6 +829,12 @@ void LabSetGiveItem(int id, int count);
 int GiveItemNow(int id, int count);   // cheats.cpp: the game's give-item call, on the game thread; its answer (-3 = went to the storage)
 bool LabReady();                      // the mod's script is known to the game (registers it when it is not)
 int LabRunEvent(u32 event);
+bool LabBusy();                       // one of the mod's events runs
+bool LabSceneSet(const u8* code, u32 size);  // the commands event kMsEvScene runs next (scenebuild.h)
+bool SceneActorReady(int number);     // the quest's character stands and answers to that number in a script
+int SceneMotion(int who, int set, int no);   // the game's number of a motion that fits York (1) or the character (2), else 0
+int SceneIdle();                      // what the character does when nothing is played on him
+bool CameraView(float eye[3], float target[3], float* fov);  // freecam.cpp: what the picture is taken from now
 void WorldStreamFrame();              // world_stream.cpp, once a frame: the queue of world objects to build, watched
 void LabWatchFrame();                 // once a frame: which answer the running talk took
 // A quest of the editor: UltimateFix\missions\missionN.ini, a list of steps done one after another (missions.cpp)

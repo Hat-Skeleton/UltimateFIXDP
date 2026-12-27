@@ -3,7 +3,8 @@
 //
 //   [Mission]  Name, Author, Banner (the start banner; empty = none), EndText (shown when the quest is done), Steps (1..16)
 //   [StepN]    Kind      0 a talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour,
-//                        4 catch fish, 5 score at darts, 6 have a thing, 7 have money, 8 drive a car, 9 put enemies down
+//                        4 catch fish, 5 score at darts, 6 have a thing, 7 have money, 8 drive a car, 9 put enemies down,
+//                        10 a scene: its shots are the sections [ShotN]
 //              Title     the objective shown when the step begins
 //              talk / line: Resident (1..49), Placed (0 = in front of York, 1 = at X Y Z, 2 = the resident himself, wherever his
 //                           day has taken him: the game shows its icon over him and begins the talk itself), X Y Z Yaw (thousandths), MotionSet, Motion,
@@ -17,6 +18,10 @@
 //                           2 cloudy, 3 rain), Car (0 none, 1..16 of the spawner's list), CarPlace (0 behind York, 1 well ahead of him,
 //                           2 at CarX CarY CarZ CarYaw)
 //              when it is done: GiveItem, GiveCount, Money (a talk: for the first answer only)
+//              a scene:     Resident (0 = nobody), Placed, X Y Z Yaw as for a talk
+//   [ShotN]    (1..48) Step (whose scene it is in), X Y Z (the camera) TX TY TZ (what it looks at) in thousandths, Fov (thousandths of a
+//              radian), Relative (1 = both points are counted from York as the scene begins: X to the side, Y up, Z ahead), Move (tenths of a second the camera takes to come here from the shot before, 0 = a cut), Hold (tenths of a second),
+//              Who (whose motion: 0 nobody, 1 York, 2 the character), MotionSet, Motion, Line
 //              then:        NextYes, NextNo (0 = the following step, -1 = the quest ends, N = step N; "No" only for a talk and a limit)
 //
 // A file of the first version ([Actor] and [Talk]) is read as a quest of one talk. One character stands at a time: the one of
@@ -26,6 +31,7 @@
 // messages, rewritten in place for each step, and the doll for the character (combat_strafe.cpp).
 #include "../base.h"
 #include "../lab_dsb.h"
+#include "../scenebuild.h"
 #include "../sites.h"
 
 namespace ufx {
@@ -44,6 +50,7 @@ int g_count = 0;             // how far the goal of the running step is
 CatchWatch g_catch;
 DownWatch g_down;
 StepClock g_clock;
+int g_sceneTicks = 0;        // a scene step: updates it has waited for its beginning, -1 = it runs
 int g_bannerWait = 0;        // player updates to wait for the start banner before the first step begins
 wchar_t g_state[2][40] = {L"не запущено", L"not running"};
 
@@ -129,6 +136,7 @@ constexpr int kOfferIcon = 122;  // "side mission 122": its "taken" flag (B79h) 
 
 u8* TheGame();
 bool OwnTalk(const MissionStep& s) { return s.kind <= 1 && s.placed == 2; }
+bool PutsCharacter(const MissionStep& s) { return (s.kind <= 1 && s.placed != 2) || (s.kind == kMkScene && s.resident); }
 
 int __attribute__((thiscall)) OfferHook(void* events, EventRef* out, const u8* npc, int dog, int icon, int more) {
     if (g_active && g_phase == 1 && g_step < g_mission.stepCount && out && npc && !dog && !g_talkDone) {
@@ -153,6 +161,109 @@ int TakeTalkFlags() {
     return was & 1 ? 2 : was & 2 ? 1 : 0;
 }
 
+// ---- What a quest tells the player, in the game's own letters: a green heading (as its "Start" lines are) and one or two lines
+// under it, in the upper middle of the picture, drawn with the game's drawer from York's update as its own prompts are.
+constexpr u32 kTellFirst = 0x4427;
+struct Tell { wchar_t head[64], text[200]; int seconds; };
+Tell g_tells[3];
+int g_tellCount = 0;
+DWORD g_tellAt = 0;  // when the first of them began to show, 0 = not yet
+int g_tellLines = 0;
+u32 g_tellCopy = 0;
+
+void QuestText(const wchar_t* headUk, const wchar_t* headEn, const wchar_t* textUk, const wchar_t* textEn, int seconds) {
+    const bool en = g_cfg.language == 1;
+    if (!LabTextsIn()) return ShowNotice(headUk, headEn, textUk, textEn, seconds);
+    if (g_tellCount == 3) g_tellCount = 2;
+    Tell& t = g_tells[g_tellCount++];
+    lstrcpynW(t.head, en ? headEn : headUk, 60);
+    lstrcpynW(t.text, en ? textEn : textUk, 200);
+    t.seconds = seconds;
+}
+bool TellSet() {  // the first of them into the records
+    Tell& t = g_tells[0];
+    wchar_t line[2][200];
+    lstrcpynW(line[0], t.text, 200);
+    line[1][0] = 0;
+    constexpr int kWide = 56;  // letters a line holds in the middle of the picture
+    if (lstrlenW(t.text) > kWide) {
+        int cut = lstrlenW(t.text) / 2;  // about the middle, at a space
+        for (int d = 0; d <= cut; ++d) {
+            if (t.text[cut + d] == L' ') { cut += d; break; }
+            if (t.text[cut - d] == L' ') { cut -= d; break; }
+        }
+        if (cut > 0 && t.text[cut] == L' ') {
+            line[0][cut] = 0;
+            lstrcpynW(line[1], t.text + cut + 1, 200);
+        }
+    }
+    g_tellLines = line[1][0] ? 2 : line[0][0] ? 1 : 0;
+    g_tellCopy = LabTextsCopy();
+    return SetMessage(kTellFirst, t.head, "{SET_COLOR color=135, 240, 120}", "{RESET_COLOR}") && (g_tellLines < 1 || SetMessage(kTellFirst + 1, line[0], "", "")) &&
+           (g_tellLines < 2 || SetMessage(kTellFirst + 2, line[1], "", ""));
+}
+void TellDraw() {
+    if (!g_tellCount) return;
+    u8* msg = *(u8* volatile*)(uintptr_t)0xBDA000;
+    if (!msg || !LabTextsIn() || ui::IsOpen() || g_cfg.photoActive || *(volatile u32*)(uintptr_t)kGameplayModeVa != 3 || (*(volatile u32*)(uintptr_t)kEventModeVa & 0x80000000u)) return;
+    const DWORD now = GetTickCount();
+    if (!g_tellAt || g_tellCopy != LabTextsCopy()) {  // (the game reads its texts anew now and then)
+        if (!TellSet()) {
+            const Tell t = g_tells[0];
+            Log("mission: a line could not be written in the game's letters, shown in a panel");
+            ShowNotice(t.head, t.head, t.text, t.text, t.seconds);
+            g_tellAt = 1;
+        } else if (!g_tellAt) {
+            g_tellAt = now ? now : 1u;
+        }
+    }
+    if (now - g_tellAt > (DWORD)g_tells[0].seconds * 1000) {
+        for (int i = 1; i < g_tellCount; ++i) g_tells[i - 1] = g_tells[i];
+        --g_tellCount;
+        g_tellAt = 0;
+        return;
+    }
+    for (int i = 0; i <= g_tellLines; ++i)
+        ((int(__attribute__((thiscall)) *)(void*, float, float, int, const float*, u32, int, int, int, float, int))(uintptr_t)0x45C9F0)(
+            msg, 640.f, 118.f + 34.f * (float)i, 2, (const float*)(msg + 0x14), kTellFirst + (u32)i, 1, 0, 1, i ? 0.9f : 1.f, -1);
+}
+
+// What comes when a step is over, one thing after another and each only once the game is free: the thing York got, on the game's own
+// screen for it, then the end of the quest with the game's jingle.
+int g_gotItem = 0, g_gotCount = 0;
+bool g_endWaits = false;
+
+bool GameFree(const void* player) {
+    const u8* events = *(const u8* volatile*)(uintptr_t)kEventPtrVa;
+    const u8* msg = *(const u8* volatile*)(uintptr_t)0xBDA000;
+    return player && events && *(volatile u32*)(uintptr_t)kGameplayModeVa == 3 && !(*(volatile u32*)(uintptr_t)kEventModeVa & 0x80000000u) && !*(const volatile u32*)(events + 0x34) &&
+           !*(volatile u32*)(uintptr_t)0x1470F24 && !LabBusy() && !g_cfg.photoActive && msg && *(volatile const int*)(msg + 0x120A8) < 0;
+}
+bool AfterStep(const void* player) {  // true while something of it is left
+    if (!g_gotItem && !g_endWaits) return false;
+    if (!GameFree(player)) return true;
+    if (g_gotItem) {
+        static const u8 kGot[8] = {0x56, 0x57, 0x6A, 0x01, 0x6A, 0x00, 0x6A, 0x00};
+        const u32 state = *(const volatile u32*)((const u8*)player + 0x654);
+        const bool ours = *(volatile u8*)(uintptr_t)kSiteStoryGot.va == 0xE9;  // (the co-op's hook)
+        if (state != 0x87 && state != 0x88 && state != 0x38 && state != 0x40 && (ours || BytesMatch(kSiteStoryGot.va, kGot, 8))) {
+            ((void*(__attribute__((thiscall)) *)(void*, int, int, u8))(uintptr_t)kSiteStoryGot.va)((void*)(uintptr_t)0x1470F28, g_gotItem, g_gotCount, 0);
+        } else if (u8* game = *(u8* volatile*)(uintptr_t)kGameManagerPtrVa) {
+            *(volatile int*)(game + 8 + 4 * g_gotItem) = g_gotCount;  // the game's queue of "obtained" lines (454590)
+        }
+        g_gotItem = 0;
+        return true;
+    }
+    g_endWaits = false;
+    const Mission& m = g_mission;
+    const bool en = g_cfg.language == 1;
+    if (SetMessage(kMsMsgBanner, m.name[0] ? m.name : en ? L"Quest" : L"Квест", "{SET_COLOR color=135, 240, 120}", en ? "{NEXT_SEGMENT}                                 --Done{RESET_COLOR}" : u8"{NEXT_SEGMENT}                                 --Виконано{RESET_COLOR}") &&
+        SetMessage(kMsMsgLine, m.endText[0] ? m.endText : en ? L"The quest is done." : L"Квест завершено.", "", "{NEXT_SEGMENT}") && LabRunEvent(kMsEvDone) != -1)
+        return true;
+    QuestText(L"Квест завершено", L"Quest done", m.endText[0] ? m.endText : m.name, m.endText[0] ? m.endText : m.name, 8);
+    return false;
+}
+
 void Stop(const wchar_t* uk, const wchar_t* en) {
     g_active = false;
     g_talkDone = 0;
@@ -165,7 +276,7 @@ void Finish() {
     Mission& m = g_mission;
     Stop(L"квест завершено", L"quest done");
     SaveProgress(0, 1);
-    ShowNotice(L"Квест завершено", L"Quest done", m.endText[0] ? m.endText : m.name, m.endText[0] ? m.endText : m.name, 8);
+    g_endWaits = true;
     Log("mission: slot %d done", m.slot);
 }
 
@@ -173,7 +284,7 @@ void Finish() {
 void Fail() {
     Stop(L"не встигли", L"out of time");
     SaveProgress(0, 0);
-    ShowNotice(L"Час вийшов", L"Out of time", L"Квест не виконано. Його можна почати знову в F10.", L"The quest has failed. It can be started again in F10.", 7);
+    QuestText(L"Час вийшов", L"Out of time", L"Квест не виконано. Його можна почати знову в F10.", L"The quest has failed. It can be started again in F10.", 7);
     Log("mission: slot %d failed, the time was over", g_mission.slot);
 }
 
@@ -242,14 +353,59 @@ void StepState() {
     const MissionStep& s = m.steps[g_step];
     wchar_t st[2][40];
     int a = wsprintfW(st[0], L"крок %d із %d", g_step + 1, m.stepCount), b = wsprintfW(st[1], L"step %d of %d", g_step + 1, m.stepCount);
-    if (s.kind >= kMkFish && s.kind != kMkDrive) {
+    if (MissionKindGoal(s.kind) && s.kind != kMkDrive) {
         wsprintfW(st[0] + a, L" · %d/%d", g_count, GoalNeed(s));
         wsprintfW(st[1] + b, L" · %d/%d", g_count, GoalNeed(s));
     }
     SetState(st[0], st[1]);
 }
 
+void CompleteStep(bool first);
+// A step's scene: the lines into the game's texts, the motions looked up, the script written and begun. False = not now.
+bool SceneBegin(int index, bool character) {
+    const Mission& m = g_mission;
+    int motion[kSceneShots] = {}, line = 0;
+    for (int i = 0; i < kSceneShots; ++i) {
+        const SceneShot& s = m.shots[i];
+        if (s.step != index + 1 || line >= kStepShots) continue;
+        if (s.line[0] && !SetMessage((u32)(kSceneMsgFirst + line), s.line, "", "{NEXT_SEGMENT}")) {
+            Log("scene: step %d shot %d: the line could not be encoded, shown as dots", index + 1, line + 1);
+            SetMessage((u32)(kSceneMsgFirst + line), L"...", "", "{NEXT_SEGMENT}");
+        }
+        ++line;
+        if (s.who && s.motion > 0) motion[i] = SceneMotion(s.who, s.motionSet, s.motion);
+    }
+    if (character) character = SceneActorReady(kActorQuest);
+    static u8 code[0x2000];
+    static SceneShot shots[kSceneShots];
+    float york[4], sn, cs;
+    if (!PlayerPlace(york)) return false;
+    __asm__("fsincos" : "=t"(cs), "=u"(sn) : "0"(york[3]));
+    for (int i = 0; i < kSceneShots; ++i) {
+        shots[i] = m.shots[i];
+        SceneFromYork(shots[i], york, sn, cs);
+    }
+    const u32 size = SceneBuild(shots, index + 1, motion, character, SceneIdle(), code, sizeof code);
+    if (!size) {
+        Log("scene: step %d has no shots", index + 1);
+        CompleteStep(true);
+        return true;
+    }
+    if (!LabSceneSet(code, size) || LabRunEvent(kMsEvScene) == -1) return false;
+    Log("scene: step %d: %d shots, %u bytes of script, the character %s", index + 1, line, size, character ? "plays" : "is not there");
+    g_sceneTicks = -1;
+    return true;
+}
+
 // The step begins: what it changes in the world, its character, its objective
+void InFront(float place[4]) {  // of York, facing him
+    const float yaw = place[3];
+    float sn, cs;
+    __asm__("fsincos" : "=t"(cs), "=u"(sn) : "0"(yaw));
+    place[0] += sn * 8.f;
+    place[2] += cs * 8.f;
+    place[3] = yaw + 3.14159265f;
+}
 bool BeginStep(int index) {
     Mission& m = g_mission;
     MissionStep& s = m.steps[index];
@@ -297,31 +453,35 @@ bool BeginStep(int index) {
             place[1] = (float)s.y / 1000.f;
             place[2] = (float)s.z / 1000.f;
             place[3] = (float)s.yaw / 1000.f;
-        } else {  // in front of York, facing him
-            const float yaw = place[3];
-            float sn, cs;
-            __asm__("fsincos" : "=t"(cs), "=u"(sn) : "0"(yaw));
-            place[0] += sn * 8.f;
-            place[2] += cs * 8.f;
-            place[3] = yaw + 3.14159265f;
+        } else {
+            InFront(place);
         }
         if (!OwnTalk(s)) DollPutAt(s.resident, place, s.motionSet, s.motion, s.kind == 0 ? kMsEvTalkGift : kMsEvSay);
+    } else if (s.kind == kMkScene && s.resident) {
+        if (s.placed) for (int i = 0; i < 4; ++i) place[i] = (float)(i == 0 ? s.x : i == 1 ? s.y : i == 2 ? s.z : s.yaw) / 1000.f;
+        else InFront(place);
+        DollPutAt(s.resident, place, 0, 0, 0);  // (0: he is not to be talked to)
     } else {
         DollTalkDefault();
         RequestDoll(2);  // no character in this step
     }
+    g_sceneTicks = 0;
     g_talkDone = 0;
     g_phase = 1;
     SaveProgress(index + 1, 0);
     g_count = 0;
     g_catch = {true};  // a catch held up already is not this step's
     g_down.Reset();
-    g_clock.Start(s.kind >= kMkReach ? s.limit : 0, GetTickCount());
+    g_clock.Start(MissionKindTimed(s.kind) ? s.limit : 0, GetTickCount());
     StepState();
-    static const wchar_t* const kDefUk[kMkCount] = {L"Підійдіть до персонажа й натисніть E.", L"Підійдіть до персонажа й натисніть E.", L"Дійдіть до позначеного місця.", L"Дочекайтеся потрібної години.",
-                                               L"Наловіть риби.", L"Наберіть очки в дартсі.", L"Здобудьте потрібний предмет.", L"Зберіть гроші.", L"Сядьте за кермо машини.", L"Здолайте ворогів."};
-    static const wchar_t* const kDefEn[kMkCount] = {L"Walk up to the character and press E.", L"Walk up to the character and press E.", L"Reach the place.", L"Wait for the hour.",
-                                               L"Catch some fish.", L"Score at darts.", L"Get the item.", L"Get the money.", L"Get behind the wheel of a car.", L"Defeat the enemies."};
+    if (s.kind == kMkScene) {
+        Log("mission: slot %d step %d of %d begins (a scene, resident %d)", m.slot, index + 1, m.stepCount, s.resident);
+        return true;
+    }
+    static const wchar_t* const kDefUk[kMkCount] = {L"Поговоріть із персонажем.", L"Поговоріть із персонажем.", L"Дійдіть до позначеного місця.", L"Дочекайтеся потрібної години.",
+                                               L"Наловіть риби.", L"Наберіть очки в дартсі.", L"Здобудьте потрібний предмет.", L"Зберіть гроші.", L"Сядьте за кермо машини.", L"Здолайте ворогів.", L""};
+    static const wchar_t* const kDefEn[kMkCount] = {L"Talk to the character.", L"Talk to the character.", L"Reach the place.", L"Wait for the hour.",
+                                               L"Catch some fish.", L"Score at darts.", L"Get the item.", L"Get the money.", L"Get behind the wheel of a car.", L"Defeat the enemies.", L""};
     wchar_t head[2][64];
     int a = wsprintfW(head[0], L"Ціль %d / %d", index + 1, m.stepCount), b = wsprintfW(head[1], L"Objective %d / %d", index + 1, m.stepCount);
     if (g_clock.on) {
@@ -329,7 +489,7 @@ bool BeginStep(int index) {
         wsprintfW(head[1] + b, L" · time: %d s", s.limit);
     }
     const bool own = OwnTalk(s);
-    ShowNotice(head[0], head[1], s.title[0] ? s.title : own ? L"Знайдіть мешканця зі значком над головою й поговоріть із ним." : kDefUk[s.kind],
+    QuestText(head[0], head[1], s.title[0] ? s.title : own ? L"Знайдіть мешканця зі значком над головою й поговоріть із ним." : kDefUk[s.kind],
                s.title[0] ? s.title : own ? L"Find the resident with the icon over his head and talk to him." : kDefEn[s.kind], 7);
     Log("mission: slot %d step %d of %d begins (kind %d, resident %d, teleport %d, hour %d, weather %d, car %d)", m.slot, index + 1, m.stepCount, s.kind,
         s.kind <= 1 ? s.resident : 0, s.teleport, s.setHour, s.weather, s.car);
@@ -338,6 +498,8 @@ bool BeginStep(int index) {
 
 // The step is done: its reward (for a talk only with the first answer), then the step it leads to
 void CompleteStep(bool first) {
+    g_tellCount = 0;  // what was told belongs to the step that is over
+    g_tellAt = 0;
     Mission& m = g_mission;
     const MissionStep& s = m.steps[g_step];
     if (first) {
@@ -345,15 +507,23 @@ void CompleteStep(bool first) {
             const int r = GiveItemNow(s.giveItem, s.giveCount < 1 ? 1 : s.giveCount);
             Log("mission: step %d: item %d x %d given (the game answered %d)", g_step + 1, s.giveItem, s.giveCount, r);
             if (r == -2) ShowNotice(L"Гра не дала предмет", L"The game gave no item", L"Він уже є або для нього немає місця.", L"York has it already or there is no room.", 4);
-            else ShowNotice(r == -3 ? L"Предмет пішов у сховище" : L"Отримано предмет", r == -3 ? L"The item went to the storage" : L"Item obtained", L"Дивіться інвентар.",
-                            L"See the inventory.", 4);
+            else {
+                g_gotItem = s.giveItem;
+                g_gotCount = s.giveCount < 1 ? 1 : s.giveCount;
+                if (r == -3) QuestText(L"Предмет пішов у сховище", L"The item went to the storage", L"При собі для нього немає місця.", L"There is no room for it here.", 4);
+            }
         }
-        if (s.money > 0) CheatMoney(s.money > 9999 ? 9999 : s.money);
+        if (s.money > 0) {
+            CheatMoney(s.money > 9999 ? 9999 : s.money);
+            wchar_t sum[24];
+            wsprintfW(sum, L"$%d", s.money > 9999 ? 9999 : s.money);
+            QuestText(L"Отримано", L"Received", sum, sum, 3);
+        }
     }
     g_clock.on = false;
     int next = first ? s.nextYes : s.nextNo;
     Log("mission: step %d done (%s), next %d", g_step + 1, first ? "first answer / reached" : "second answer / out of time", next);
-    if (next < 0 && !first && s.kind >= kMkReach) { Fail(); return; }
+    if (next < 0 && !first && MissionKindTimed(s.kind)) { Fail(); return; }
     if (next < 0) { Finish(); return; }
     next = next == 0 ? g_step + 1 : next - 1;
     if (next >= m.stepCount) { Finish(); return; }
@@ -383,6 +553,10 @@ void Run(bool fromStart) {
     g_phase = 0;
     g_talkDone = 0;
     g_bannerWait = 0;
+    g_tellCount = 0;
+    g_tellAt = 0;
+    g_gotItem = 0;
+    g_endWaits = false;
     g_active = true;
     if (m.banner[0] && from == 0 &&
         SetMessage(kMsMsgBanner, m.banner, "{SET_COLOR color=135, 240, 120}", u8"{NEXT_SEGMENT}                                 --Початок{RESET_COLOR}") &&
@@ -431,6 +605,16 @@ int ToInt(const wchar_t* p) {
     return neg ? -v : v;
 }
 
+void ShotField(SceneShot& s, const wchar_t* key, int keyLen, const wchar_t* value) {
+    struct Num { const wchar_t* key; int SceneShot::*at; };
+    static const Num nums[] = {{L"Step", &SceneShot::step}, {L"X", &SceneShot::x}, {L"Y", &SceneShot::y}, {L"Z", &SceneShot::z}, {L"TX", &SceneShot::tx},
+                               {L"TY", &SceneShot::ty}, {L"TZ", &SceneShot::tz}, {L"Fov", &SceneShot::fov}, {L"Move", &SceneShot::move}, {L"Hold", &SceneShot::hold},
+                               {L"Relative", &SceneShot::rel}, {L"Who", &SceneShot::who}, {L"MotionSet", &SceneShot::motionSet}, {L"Motion", &SceneShot::motion}};
+    for (const Num& n : nums)
+        if (SameText(key, keyLen, n.key)) { s.*(n.at) = ToInt(value); return; }
+    if (SameText(key, keyLen, L"Line")) lstrcpynW(s.line, value, 160);
+}
+
 // One key of a step: where its value goes
 void StepField(MissionStep& s, const wchar_t* key, int keyLen, const wchar_t* value) {
     struct Num { const wchar_t* key; int MissionStep::*at; };
@@ -470,7 +654,8 @@ void MissionTidy(Mission& m) {
         if (s.limit > 3600) s.limit = 3600;
         s.motionSet &= 3;
         if (s.placed < 0 || s.placed > 2) s.placed = 0;
-        if (s.resident < 1 || s.resident > 49) s.resident = 6;
+        if (s.resident < 1 || s.resident > 49) s.resident = s.kind == kMkScene ? 0 : 6;
+        if (s.kind == kMkScene && s.placed == 2) s.placed = 0;
         if (s.giveItem < 0 || s.giveItem > 0x16D) s.giveItem = 0;
         if (s.giveCount < 1 || s.giveCount > 99) s.giveCount = 1;
         if (s.money < 0 || s.money > 99999) s.money = 0;
@@ -483,6 +668,18 @@ void MissionTidy(Mission& m) {
         if (s.carPlace < 0 || s.carPlace > 2) s.carPlace = 0;
         if (s.nextYes > kMissionSteps || s.nextYes < -1) s.nextYes = 0;
         if (s.nextNo > kMissionSteps || s.nextNo < -1) s.nextNo = 0;
+    }
+    for (SceneShot& s : m.shots) {
+        if (s.step < 0 || s.step > kMissionSteps) s.step = 0;
+        if (s.fov < 100 || s.fov > 2500) s.fov = 698;  // 40 degrees
+        if (s.move < 0) s.move = 0;
+        if (s.move > 600) s.move = 600;
+        if (s.hold < 1) s.hold = 1;
+        if (s.hold > 600) s.hold = 600;
+        if (s.who < 0 || s.who > 2) s.who = 0;
+        s.motionSet &= 3;
+        if (s.motion < 0 || s.motion > 400) s.motion = 0;
+        if (s.x == s.tx && s.y == s.ty && s.z == s.tz) s.tz += 1000;  // a camera has to look somewhere
     }
 }
 
@@ -611,6 +808,9 @@ void MissionLoad(int slot) {
                 } else if (sl > 4 && SameText(section, 4, L"Step")) {
                     const int n = ToInt(section + 4);
                     if (n >= 1 && n <= kMissionSteps) StepField(m.steps[n - 1], key, kl, value);
+                } else if (sl > 4 && SameText(section, 4, L"Shot")) {
+                    const int n = ToInt(section + 4);
+                    if (n >= 1 && n <= kSceneShots) ShotField(m.shots[n - 1], key, kl, value);
                 } else if (SameText(section, sl, L"Actor") || SameText(section, sl, L"Talk")) {  // a file of the first version: one talk
                     legacy = true;
                     StepField(m.steps[0], key, kl, value);
@@ -684,7 +884,8 @@ void MissionTick(void* player) {
             Log("mission: slot %d stopped", g_mission.slot);
         }
     }
-    if (!g_active) return;
+    TellDraw();
+    if (AfterStep(player) || !g_active) return;
     Mission& m = g_mission;
     if (g_bannerWait > 0) {  // the start banner is an event of ours: the first step begins when it has had its time
         --g_bannerWait;
@@ -695,21 +896,32 @@ void MissionTick(void* player) {
         if (*(volatile u32*)(uintptr_t)kGameplayModeVa != 3 || (*(volatile u32*)(uintptr_t)kEventModeVa & 0x80000000u)) return;
         // behind the wheel (player state 87h, 88h while getting out) a character would be put under the car: the step waits
         const u32 state = player ? *(volatile u32*)((u8*)player + 0x654) : 0;
-        if (m.steps[g_step].kind <= 1 && !OwnTalk(m.steps[g_step]) && (state == 0x87 || state == 0x88)) {
+        if (PutsCharacter(m.steps[g_step]) && (state == 0x87 || state == 0x88)) {
             static int told = -1;
             if (told != g_step) {
                 told = g_step;
                 Log("mission: step %d waits: York is in a car", g_step + 1);
-                ShowNotice(L"Квест чекає", L"The quest waits", L"Вийдіть з машини: персонаж з'явиться, коли Йорк стоятиме на землі.",
+                QuestText(L"Квест чекає", L"The quest waits", L"Вийдіть з машини: персонаж з'явиться, коли Йорк стоятиме на землі.",
                            L"Get out of the car: the character appears once York stands on the ground.", 5);
             }
             return;
         }
-        if (((m.steps[g_step].kind <= 1 && !OwnTalk(m.steps[g_step])) || m.steps[g_step].teleport) && AtSmallGame(player)) return;  // he puts the rod or the darts away first
+        if ((PutsCharacter(m.steps[g_step]) || m.steps[g_step].teleport) && AtSmallGame(player)) return;  // he puts the rod or the darts away first
         BeginStep(g_step);
         return;
     }
     const MissionStep& s = m.steps[g_step];
+    if (s.kind == kMkScene) {
+        if (g_sceneTicks < 0) {
+            if (!LabBusy()) CompleteStep(true);
+            return;
+        }
+        ++g_sceneTicks;
+        const bool stands = s.resident && DollStands();
+        if ((s.resident && !stands && g_sceneTicks < 300) || g_sceneTicks < 15 || !GameFree(player)) return;  // the model is read from the disk
+        SceneBegin(g_step, stands);
+        return;
+    }
     if (OwnTalk(s)) {
         // the reward and the next step come when the talk has let York go
         const u8* events = *(const u8* volatile*)(uintptr_t)kEventPtrVa;
@@ -733,12 +945,12 @@ void MissionTick(void* player) {
         return;
     }
     if (g_clock.Over(GetTickCount())) {
-        ShowNotice(L"Час вийшов", L"Out of time", L"Крок не виконано вчасно.", L"The step was not done in time.", 4);
         CompleteStep(false);
+        if (g_active) QuestText(L"Час вийшов", L"Out of time", L"Крок не виконано вчасно.", L"The step was not done in time.", 4);
         return;
     }
-    if (g_clock.Warn(10000) && s.limit > 15) ShowNotice(L"Лишилося 10 секунд", L"10 seconds left", L"Поспішіть.", L"Hurry up.", 3);
-    if (s.kind >= kMkFish) {
+    if (g_clock.Warn(10000) && s.limit > 15) QuestText(L"Лишилося 10 секунд", L"10 seconds left", L"Поспішіть.", L"Hurry up.", 3);
+    if (MissionKindGoal(s.kind)) {
         const int now = GoalLook(s, player), need = GoalNeed(s), was = g_count;
         g_count = now;
         if (now >= need) {
@@ -749,7 +961,9 @@ void MissionTick(void* player) {
             if (now > was && (s.kind == kMkFish || s.kind == kMkDefeat || s.kind == kMkItem)) {
                 wchar_t head[24];
                 wsprintfW(head, L"%d / %d", now, need);
-                ShowNotice(head, head, s.kind == kMkFish ? L"Є улов." : s.kind == kMkDefeat ? L"Ворога здолано." : L"Предмет є.",
+                g_tellCount = 0;  // the newest count at once
+                g_tellAt = 0;
+                QuestText(head, head, s.kind == kMkFish ? L"Є улов." : s.kind == kMkDefeat ? L"Ворога здолано." : L"Предмет є.",
                            s.kind == kMkFish ? L"A catch." : s.kind == kMkDefeat ? L"An enemy is down." : L"The item is there.", 3);
             }
         }
@@ -773,7 +987,7 @@ bool MissionPlaceCharacter(const float* pos, float yaw) {
     Mission& mission = g_mission;
     if (!g_active || g_step < 0 || g_step >= mission.stepCount) return false;
     MissionStep& step = mission.steps[g_step];
-    if (step.kind > 1 || step.placed == 2) return false;  // only a talk or a line has a character
+    if (!PutsCharacter(step)) return false;  // only a talk, a line or a scene has a character
     step.placed = 1;
     step.x = (int)(pos[0] * 1000.f);
     step.y = (int)(pos[1] * 1000.f);

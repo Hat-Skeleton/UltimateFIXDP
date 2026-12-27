@@ -22,3 +22,6 @@ Steps a quest can hold (`kind`): `talk`, `line`, `reach`, `wait`, and the goals 
 `take` 1 takes the item or the money away when the step is done. Any step without a character may have a `limit` in seconds: when
 it runs out the quest goes to `next_no`, or fails when that is -1. The goals need UltimateFIXDP newer than 1.0.1; an older one
 reads them as a talk.
+
+`scene` plays up to 8 `shots`. A shot takes the camera the game shows at that moment (open the photo mode with F5, put the
+camera, press the button), either as that very place or counted from York. Close the photo mode before the quest is run.

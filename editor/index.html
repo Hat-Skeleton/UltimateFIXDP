@@ -61,7 +61,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #steps li.sel .n{color:#eef3fc}
 #steps .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ico{width:18px;height:18px;flex:none;border-radius:3px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#111}
-.k0{background:#e8a33d}.k1{background:#d9c85a}.k2{background:#5fb0e8}.k3{background:#b58ae6}.k4{background:#4fb3a5}.k5{background:#d9705a}.k6{background:#8fae4f}.k7{background:#c9a24a}.k8{background:#7d93b8}.k9{background:#b8566a}.kq{background:#9a9aa0}
+.k0{background:#e8a33d}.k1{background:#d9c85a}.k2{background:#5fb0e8}.k3{background:#b58ae6}.k4{background:#4fb3a5}.k5{background:#d9705a}.k6{background:#8fae4f}.k7{background:#c9a24a}.k8{background:#7d93b8}.k9{background:#b8566a}.k10{background:#a4639c}.kq{background:#9a9aa0}
 canvas{display:block;width:100%;height:100%;background:var(--canvas);cursor:grab}
 canvas.drag{cursor:grabbing}
 #mapwrap{position:relative;flex:1;min-height:0}
@@ -215,20 +215,24 @@ const $ = id => document.getElementById(id);
 
 // ---------- the quest ----------
 const KIND = () => [T("Розмова з вибором", "Talk with a choice"), T("Репліка", "A line"), T("Дійти до місця", "Reach a place"), T("Дочекатися години", "Wait for an hour"),
-  T("Спіймати рибу", "Catch fish"), T("Очки в дартсі", "Score at darts"), T("Мати предмет", "Have an item"), T("Мати гроші", "Have money"), T("Сісти за кермо", "Drive a car"), T("Здолати ворогів", "Defeat enemies")];
-const KLET = ["?", "“", "◎", "◷", "≈", "⊕", "◆", "$", "▣", "✕"];
-const KCOL = ["#e8a33d", "#d9c85a", "#5fb0e8", "#b58ae6", "#4fb3a5", "#d9705a", "#8fae4f", "#c9a24a", "#7d93b8", "#b8566a"];
+  T("Спіймати рибу", "Catch fish"), T("Очки в дартсі", "Score at darts"), T("Мати предмет", "Have an item"), T("Мати гроші", "Have money"), T("Сісти за кермо", "Drive a car"), T("Здолати ворогів", "Defeat enemies"), T("Заставка", "A scene")];
+const KLET = ["?", "“", "◎", "◷", "≈", "⊕", "◆", "$", "▣", "✕", "▶"];
+const KCOL = ["#e8a33d", "#d9c85a", "#5fb0e8", "#b58ae6", "#4fb3a5", "#d9705a", "#8fae4f", "#c9a24a", "#7d93b8", "#b8566a", "#a4639c"];
 const FISH = () => [[0, T("будь-яка риба", "any fish")], [1, T("будь-який улов", "any catch")]].concat([117, 118, 119].map(id => { const c = lists.items.find(x => x.id === id); return [id, c ? c.name : "#" + id]; }));
 const STEP_NUM = ["Kind", "Resident", "Placed", "X", "Y", "Z", "Yaw", "MotionSet", "Motion", "Radius", "Zone", "Hour", "NextYes", "NextNo", "GiveItem", "GiveCount", "Money", "GoalItem", "GoalCount", "Take", "Limit", "Car", "SetHour", "Weather", "Teleport", "TX", "TY", "TZ", "TYaw", "CarPlace", "CarX", "CarY", "CarZ", "CarYaw"];
 const STEP_TXT = ["Title", "Line", "Question", "Yes", "No", "AfterYes", "AfterNo"];
 const LIMIT = { Title: 95, Line: 199, Question: 199, Yes: 39, No: 39, AfterYes: 199, AfterNo: 199, Name: 63, Author: 63, Banner: 95, EndText: 199 };
-const MAXSTEPS = 16;
+const MAXSTEPS = 16, MAXSHOTS = 8, MAXALLSHOTS = 48;
+const SHOT_NUM = ["X", "Y", "Z", "TX", "TY", "TZ", "Fov", "Relative", "Move", "Hold", "Who", "MotionSet", "Motion"];
+const newShot = () => ({ X: 0, Y: 0, Z: 0, TX: 0, TY: 0, TZ: 0, Fov: 698, Relative: 0, Move: 0, Hold: 30, Who: 0, MotionSet: 1, Motion: 0, Line: "" });
+const timed = s => s.Kind >= 2 && s.Kind <= 9;  // the kinds a limit of time makes sense for
 function newStep(kind) {
   const s = { Kind: kind, Resident: 6, Placed: 0, X: 0, Y: 0, Z: 0, Yaw: 0, MotionSet: 1, Motion: 0, Radius: 15, Zone: -1, Hour: 12, NextYes: 0, NextNo: 0,
     GiveItem: 0, GiveCount: 1, Money: 0, GoalItem: 0, GoalCount: 1, Take: 0, Limit: 0, Car: 0, SetHour: -1, Weather: 0, Teleport: 0, TX: 0, TY: 0, TZ: 0, TYaw: 0, CarPlace: 0, CarX: 0, CarY: 0, CarZ: 0, CarYaw: 0,
-    Title: "", Line: "", Question: "", Yes: "", No: "", AfterYes: "", AfterNo: "" };
+    Title: "", Line: "", Question: "", Yes: "", No: "", AfterYes: "", AfterNo: "", Shots: [] };
   if (kind === 0) { s.Yes = T("Так", "Yes"); s.No = T("Ні", "No"); }
   if (kind >= 2) s.NextNo = -1;  // where a limit of time leads: the quest fails
+  if (kind === 10) s.Resident = 0;
   if (kind === 5) s.GoalCount = 500;
   if (kind === 6) s.GoalItem = 100;
   if (kind === 7) s.GoalCount = 100;
@@ -238,7 +242,7 @@ function newQuest() { return { Name: "", Author: "", Banner: "", EndText: "", st
 let Q = newQuest(), sel = -1 /* -1 = the quest itself */, slot = 1, dirty = false, lists = { residents: [], items: [], cars: [] }, live = null, online = false;
 
 function parseIni(text) {
-  const q = newQuest(), steps = {}; let sec = "", count = -1, legacy = false;
+  const q = newQuest(), steps = {}, shots = {}; let sec = "", count = -1, legacy = false;
   for (let line of text.replace(/^﻿/, "").split(/\r?\n/)) {
     line = line.trim();
     if (!line || line[0] === ";") continue;
@@ -251,6 +255,14 @@ function parseIni(text) {
       else for (const k of ["Name", "Author", "Banner", "EndText"]) if (k.toLowerCase() === lk) q[k] = val;
     } else {
       let n = 0;
+      const shot = /^shot(\d+)$/.exec(sec);
+      if (shot) {
+        if (+shot[1] < 1 || +shot[1] > MAXALLSHOTS) continue;
+        const h = shots[+shot[1]] || (shots[+shot[1]] = Object.assign(newShot(), { Step: 0 }));
+        if (lk === "line") h.Line = val; else if (lk === "step") h.Step = parseInt(val) || 0;
+        else for (const k of SHOT_NUM) if (k.toLowerCase() === lk) h[k] = parseInt(val) || 0;
+        continue;
+      }
       const sm = /^step(\d+)$/.exec(sec);
       if (sm) n = parseInt(sm[1]);
       else if (sec === "actor" || sec === "talk") { n = 1; legacy = true; }
@@ -263,6 +275,7 @@ function parseIni(text) {
   }
   if (count < 0) count = legacy ? 1 : 0;
   for (let i = 1; i <= Math.min(count, MAXSTEPS); ++i) { const s = steps[i] || newStep(0); delete s.__seen; q.steps.push(s); }
+  Object.keys(shots).map(Number).sort((a, b) => a - b).forEach(k => { const h = shots[k], s = q.steps[h.Step - 1]; delete h.Step; if (s && s.Shots.length < MAXSHOTS) s.Shots.push(h); });
   return q;
 }
 const clean = s => String(s).replace(/[\r\n]+/g, " ").trim();
@@ -275,6 +288,13 @@ function toIni(q) {
     for (const k of STEP_TXT) L.push(k + "=" + clean(s[k]));
     L.push("");
   });
+  let n = 0;
+  q.steps.forEach((s, i) => { if (s.Kind === 10) for (const h of s.Shots) {
+    if (++n > MAXALLSHOTS) return;
+    L.push("[Shot" + n + "]", "Step=" + (i + 1));
+    for (const k of SHOT_NUM) L.push(k + "=" + (parseInt(h[k]) || 0));
+    L.push("Line=" + clean(h.Line), "");
+  } });
   return "﻿" + L.join("\r\n");
 }
 function decode(buf) {
@@ -298,6 +318,8 @@ async function loadSlot(n) {
   setDirty(false); renderAll(); fit();
 }
 async function save() {
+  if (Q.steps.reduce((n, s) => n + (s.Kind === 10 ? s.Shots.length : 0), 0) > MAXALLSHOTS) { toast(T("Забагато кадрів: у квесті не більше 48", "Too many shots: a quest holds 48"), true); return false; }
+  for (const s of Q.steps) for (const h of s.Kind === 10 ? s.Shots : []) if (clean(h.Line).length > 159) { toast(T("Задовга репліка в кадрі", "A shot's line is too long"), true); return false; }
   for (const s of Q.steps) for (const k of STEP_TXT) if (clean(s[k]).length > LIMIT[k]) { toast(T("Задовгий текст у кроці: скоротіть його", "A text of a step is too long: shorten it"), true); return false; }
   try {
     await api("/api/mission?slot=" + slot, { method: "POST", body: new TextEncoder().encode(toIni(Q)) });
@@ -364,7 +386,7 @@ function renderSteps() {
   });
   const ents = [];
   Q.steps.forEach((s, i) => {
-    if (s.Kind <= 1) { let e = ents.find(e => e.kind === "who" && e.id === s.Resident); if (!e) ents.push(e = { kind: "who", id: s.Resident, name: resName(s.Resident), col: "#5b8fd6", steps: [] }); e.steps.push(i); }
+    if (s.Kind <= 1 || (s.Kind === 10 && s.Resident)) { let e = ents.find(e => e.kind === "who" && e.id === s.Resident); if (!e) ents.push(e = { kind: "who", id: s.Resident, name: resName(s.Resident), col: "#5b8fd6", steps: [] }); e.steps.push(i); }
     if (s.Car) { const c = lists.cars.find(c => c.id === s.Car); ents.push({ kind: "car", name: c ? c.name : T("машина", "car") + " " + s.Car, col: "#c98a4a", steps: [i] }); }
     if (s.Kind === 2) ents.push({ kind: "place", name: s.Title || T("місце", "place"), col: "#5fb0e8", steps: [i] });
   });
@@ -474,9 +496,12 @@ function renderProps() {
   }
   const s = Q.steps[sel], i = sel;
   let r = section("s", T("Крок ", "Step ") + (i + 1));
-  row(r, T("Вид", "Kind"), pick(s, "Kind", KIND().map((n, k) => [k, n]), true));
+  const kinds = pick(s, "Kind", KIND().map((n, k) => [k, n]), true), kindSet = kinds.onchange;
+  kinds.onchange = () => { kindSet(); if (s.Kind !== 10 && !s.Resident) s.Resident = 6; if (s.Kind === 10 && s.Placed === 2) s.Placed = 0; changed(); };
+  row(r, T("Вид", "Kind"), kinds);
   row(r, T("Ціль (підказка)", "Objective (hint)"), text(s, "Title"));
-  note(r, T("Підказку гравець бачить, коли крок починається. Порожньо = стандартна.", "The player sees the hint when the step begins. Empty = the standard one."));
+  note(r, s.Kind === 10 ? T("У заставці ця назва лише для вас: гравець її не бачить.", "In a scene this name is for you only: the player does not see it.")
+    : T("Підказку гравець бачить, коли крок починається. Порожньо = стандартна.", "The player sees the hint when the step begins. Empty = the standard one."));
 
   if (s.Kind <= 1) {
     r = section("who", T("Персонаж", "Character"));
@@ -504,6 +529,8 @@ function renderProps() {
       row(r, T("Після відповіді 1", "After answer 1"), text(s, "AfterYes", true));
       row(r, T("Після відповіді 2", "After answer 2"), text(s, "AfterNo", true));
     }
+  } else if (s.Kind === 10) {
+    renderScene(s);
   } else if (s.Kind === 2) {
     r = section("place", T("Місце", "Place"));
     row(r, "X  Y  Z", xyz(s, "X", "Y", "Z"));
@@ -547,7 +574,7 @@ function renderProps() {
     note(r, T("Крок виконано, коли годинник гри показує цю годину.", "The step is done when the game's clock shows this hour."));
   }
 
-  if (s.Kind >= 2) {
+  if (timed(s)) {
     r = section("limit", T("Обмеження часу", "Time limit"));
     const limit = num(s, "Limit", 0, 3600), had = s.Limit > 0;
     limit.onchange = () => { if (s.Limit > 0 === had) return; if (s.Limit > 0 && !s.NextNo) s.NextNo = -1; changed(); };
@@ -591,9 +618,74 @@ function renderProps() {
   P.scrollTop = keep;
 }
 
+// The shots of a scene. A view is caught in the game: the camera of the photo mode (or the game's own) as it stands now.
+function catchView(h) {
+  if (!needGame()) return false;
+  if (!live.cam) { toast(T("Ця версія мода не віддає камеру: потрібен test58 або новіша", "This version of the mod does not tell the camera: test58 or later is needed"), true); return false; }
+  [h.X, h.Y, h.Z, h.TX, h.TY, h.TZ, h.Fov] = live.cam;
+  if (h.Relative) shotFromYork(h, true);
+  return true;
+}
+// Counted from York: X to the side, Y up, Z ahead of him. `to` = from the world to York, else back.
+function shotFromYork(h, to) {
+  const sn = Math.sin(live.yaw / 1000), cs = Math.cos(live.yaw / 1000);
+  for (const [a, b, c] of [["X", "Y", "Z"], ["TX", "TY", "TZ"]]) {
+    if (to) { const x = h[a] - live.x, z = h[c] - live.z; h[a] = Math.round(x * cs - z * sn); h[b] -= live.y; h[c] = Math.round(x * sn + z * cs); }
+    else { const x = h[a], z = h[c]; h[a] = Math.round(live.x + x * cs + z * sn); h[b] += live.y; h[c] = Math.round(live.z - x * sn + z * cs); }
+  }
+}
+function secs(obj, key, max) {  // tenths in the file, seconds here
+  const e = document.createElement("input"); e.type = "number"; e.min = 0; e.max = max; e.step = 0.5; e.value = obj[key] / 10;
+  e.oninput = () => { const v = parseFloat(e.value); obj[key] = Math.round(Math.min(max, Math.max(0, isNaN(v) ? 0 : v)) * 10); changed(true); };
+  return e;
+}
+function renderScene(s) {
+  let r = section("cast", T("Хто в сцені", "Who is in the scene"));
+  row(r, T("Персонаж", "Character"), pick(s, "Resident", [[0, T("немає, лише Йорк", "none, only York")]].concat((lists.residents.length ? lists.residents : s.Resident ? [{ id: s.Resident, name: "" }] : []).map(x => [x.id, x.id + " · " + (x.name || "?")])), true));
+  if (s.Resident) {
+    row(r, T("Де стоїть", "Where"), pick(s, "Placed", [[0, T("перед Йорком", "in front of York")], [1, T("у заданому місці", "at a set place")]], true));
+    if (s.Placed === 1) {
+      row(r, "X  Y  Z", xyz(s, "X", "Y", "Z"));
+      row(r, T("Поворот", "Heading"), num(s, "Yaw", null, null, 1000));
+      const h = document.createElement("div"); h.className = "hrow wide";
+      h.append(button(T("Поставити там, де зараз Йорк", "Put where York stands now"), () => { if (!needGame()) return; s.X = live.x; s.Y = live.y; s.Z = live.z; s.Yaw = live.yaw; changed(); }, "pri"));
+      r.appendChild(h);
+    }
+  }
+  note(r, T("Йорк стоїть там, де його застала заставка. Щоб він завжди був на своєму місці, увімкніть нижче «Перенести Йорка».", "York stands where the scene finds him. To have him always in his place, turn on \"Move York\" below."));
+  r = section("shots", T("Кадри", "Shots"));
+  note(r, T("У грі відкрийте фоторежим (F5), поставте камеру й поверніться сюди (Alt+Tab). Кнопка додає кадр із тим, що видно зараз.", "In the game open the photo mode (F5), put the camera, and come back here (Alt+Tab). The button adds a shot of what is seen now."));
+  s.Shots.forEach((h, k) => {
+    const head = document.createElement("div"); head.className = "hrow wide shot";
+    const b = document.createElement("b"); b.textContent = T("Кадр ", "Shot ") + (k + 1); b.style.flex = "1";
+    const swap = d => { const o = s.Shots; [o[k], o[k + d]] = [o[k + d], o[k]]; changed(); };
+    const up = button("↑", () => swap(-1)), down = button("↓", () => swap(1)), del = button("✕", () => { s.Shots.splice(k, 1); changed(); });
+    up.disabled = !k; down.disabled = k === s.Shots.length - 1; up.title = T("Раніше", "Earlier"); down.title = T("Пізніше", "Later"); del.title = T("Видалити кадр", "Delete the shot");
+    head.append(b, button(T("Перезняти", "Catch again"), () => { if (catchView(h)) { changed(); toast(T("Кадр ", "Shot ") + (k + 1) + T(" перезнято", " caught again")); } }), up, down, del);
+    r.appendChild(head);
+    const rel = pick(h, "Relative", [[0, T("саме це місце в грі", "this very place in the game")], [1, T("відносно Йорка, де б він не стояв", "from York, wherever he stands")]]);
+    rel.onchange = () => { const v = parseInt(rel.value); if (v === h.Relative) return; if (!needGame()) { rel.value = h.Relative; return; } h.Relative = v; shotFromYork(h, !!v); changed(); };
+    row(r, T("Камера", "Camera"), rel);
+    if (k) row(r, T("Камера їде сюди, с", "Camera comes here in, s"), secs(h, "Move", 60));
+    row(r, T("Тримати, с", "Hold, s"), secs(h, "Hold", 60));
+    const line = document.createElement("textarea"); line.rows = 2; line.value = h.Line; line.maxLength = 159; line.oninput = () => { h.Line = line.value; changed(true); };
+    row(r, T("Репліка", "Line"), line);
+    row(r, T("Хто рухається", "Who moves"), pick(h, "Who", [[0, T("ніхто", "nobody")], [1, T("Йорк", "York")], [2, T("персонаж", "the character")]], true));
+    if (h.Who) {
+      row(r, T("Набір анімацій", "Motion set"), pick(h, "MotionSet", [[0, "0"], [1, "1"], [2, "2"], [3, "3"]]));
+      row(r, T("Анімація", "Motion"), num(h, "Motion", 0, 322));
+    }
+  });
+  const add = document.createElement("div"); add.className = "hrow wide";
+  const plus = button(T("Додати кадр", "Add a shot"), () => { const h = newShot(); if (!catchView(h)) return; s.Shots.push(h); changed(); toast(T("Кадр додано: ", "Shot added: ") + s.Shots.length); }, "pri");
+  plus.disabled = s.Shots.length >= MAXSHOTS; add.append(plus); r.appendChild(add);
+  note(r, T("«Їде сюди» 0 = різка зміна кадру, більше нуля = плавний рух камери від попереднього. Кадр із реплікою триває, доки гравець її не прочитає. Гравець може пропустити всю заставку, як у грі. Затемнення на початку й у кінці мод додає сам.",
+    "0 seconds = a cut, more = the camera glides here from the shot before. A shot with a line lasts until the player has read it. The player can skip the whole scene, as in the game. The mod adds the fades at both ends."));
+}
+
 // ---------- flow graph ----------
 function target(i, key) { const s = Q.steps[i], v = s[key]; if (v < 0) return Q.steps.length; if (v === 0) return i + 1; return v - 1; }
-const outs = s => (s.Kind === 0 || (s.Kind >= 2 && s.Limit > 0) ? ["NextYes", "NextNo"] : ["NextYes"]);
+const outs = s => (s.Kind === 0 || (timed(s) && s.Limit > 0) ? ["NextYes", "NextNo"] : ["NextYes"]);
 function reach() {  // how many links from the first step to each one, -1 = no link leads there
   const n = Q.steps.length, dep = Array(n).fill(-1); if (!n) return dep;
   const q = [0]; dep[0] = 0;
@@ -609,6 +701,8 @@ function checkQuest() {
     if (dep[i] < 0) add(false, i, "недосяжний, до нього не веде жоден перехід.", "cannot be reached, no link leads to it.");
     else if (!ends[i]) add(true, i, "звідси квест не може дійти до кінця (переходи ходять по колу).", "the quest cannot come to its end from here (the links go round).");
     if (s.Kind <= 1 && !String(s.Line || "").trim()) add(true, i, "немає тексту репліки.", "the line has no text.");
+    if (s.Kind === 10 && !s.Shots.length) add(true, i, "у заставці немає жодного кадру.", "the scene has no shots.");
+    if (s.Kind === 10 && !s.Resident && s.Shots.some(h => h.Who === 2)) add(false, i, "у кадрі рухається персонаж, а його не вибрано.", "a shot moves the character, and none is chosen.");
     if (s.Kind === 0 && !String(s.Question || "").trim()) add(false, i, "немає питання, вибір з'явиться без нього.", "there is no question, the choice comes without one.");
     if (s.Kind === 2 && !s.X && !s.Z) add(true, i, "місце не задано (X і Z нульові).", "the place is not set (X and Z are zero).");
     if (s.Kind === 6) { const g = lists.items.find(c => c.id === s.GoalItem); if (!s.GoalItem || (lists.items.length && !g)) add(true, i, "не вибрано предмет.", "no item is chosen."); else if (s.GoalItem <= 66 && s.Take) add(false, i, "зброю квест не забирає, вона лишиться в гравця.", "a quest takes no weapons away, the player keeps it."); }
@@ -792,7 +886,7 @@ const toScr = (wx, wz) => [cv.width / 2 + (wx - view.x) * view.s * (devicePixelR
 function points() {
   const p = [];
   Q.steps.forEach((s, i) => {
-    if (s.Kind <= 1 && s.Placed === 1) p.push({ i, x: s.X / 1000, z: s.Z / 1000, k: s.Kind, yaw: s.Yaw / 1000, kx: "X", kz: "Z" });
+    if ((s.Kind <= 1 || (s.Kind === 10 && s.Resident)) && s.Placed === 1) p.push({ i, x: s.X / 1000, z: s.Z / 1000, k: s.Kind, yaw: s.Yaw / 1000, kx: "X", kz: "Z" });
     if (s.Kind === 2) p.push({ i, x: s.X / 1000, z: s.Z / 1000, k: 2, r: s.Radius * 4, kx: "X", kz: "Z" });
     if (s.Teleport) p.push({ i, x: s.TX / 1000, z: s.TZ / 1000, k: 9, kx: "TX", kz: "TZ" });
     if (s.Car && s.CarPlace === 2) p.push({ i, x: s.CarX / 1000, z: s.CarZ / 1000, k: 8, kx: "CarX", kz: "CarZ" });
@@ -866,7 +960,7 @@ window.onmouseup = e => {
 cv.ondblclick = e => {
   if (sel < 0 || markerAt(e)) return;
   const s = Q.steps[sel], m = mapAt(e);
-  if (s.Kind <= 1) { if (s.Placed !== 1 && live && live.inGame) s.Y = live.y; s.Placed = 1; }
+  if (s.Kind <= 1 || (s.Kind === 10 && s.Resident)) { if (s.Placed !== 1 && live && live.inGame) s.Y = live.y; s.Placed = 1; }
   else if (s.Kind !== 2) { toast(T("У цього кроку немає свого місця на мапі", "This step has no place of its own on the map")); return; }
   s.X = Math.round(m.x * 1000); s.Z = Math.round(m.z * 1000); changed();
 };
@@ -893,7 +987,8 @@ $("addbtn").onclick = e => {
     T("Мати предмет|Принести річ; її можна забрати", "Have an item|Bring a thing; it can be taken away"),
     T("Мати гроші|Зібрати суму; її можна забрати", "Have money|Gather a sum; it can be taken away"),
     T("Сісти за кермо|Виконано, коли Йорк у машині", "Drive a car|Done when York is at the wheel"),
-    T("Здолати ворогів|Лічить тих, кого здолано під час кроку", "Defeat enemies|Counts those put down during the step")];
+    T("Здолати ворогів|Лічить тих, кого здолано під час кроку", "Defeat enemies|Counts those put down during the step"),
+    T("Заставка|Кадри з камерою гри, репліками й рухами: сцена, як у самій грі", "A scene|Shots with the game's camera, lines and motions: a scene like the game's own")];
   m.innerHTML = "";
   what.forEach((w, k) => { const [name, hint] = w.split("|"), d = document.createElement("div"); d.className = "it"; d.innerHTML = '<span class="ico k' + k + '"></span><span><b></b><small></small></span>';
     d.children[0].textContent = KLET[k]; d.querySelector("b").textContent = name; d.querySelector("small").textContent = hint; d.onclick = () => { m.classList.remove("open"); addStep(k); }; m.appendChild(d); });

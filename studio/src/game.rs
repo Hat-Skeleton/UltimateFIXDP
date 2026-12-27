@@ -22,6 +22,8 @@ pub struct GameState {
     pub step: i32,
     pub steps: i32,
     pub state: String,
+    /// What the game's picture shows now: the camera, the point it looks at, the angle in thousandths of a radian.
+    pub view: Option<([f32; 3], [f32; 3], i32)>,
 }
 
 /// The names the game knows: residents, items and cars by their numbers.
@@ -91,6 +93,10 @@ fn parse_state(body: &[u8]) -> Option<GameState> {
         step: int("step") as i32,
         steps: int("steps") as i32,
         state: v.get("state").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        view: v.get("cam").and_then(|c| c.as_array()).filter(|c| c.len() == 7).map(|c| {
+            let at = |i: usize| c[i].as_i64().unwrap_or(0) as f32 / 1000.0;
+            ([at(0), at(1), at(2)], [at(3), at(4), at(5)], c[6].as_i64().unwrap_or(0) as i32)
+        }),
     })
 }
 

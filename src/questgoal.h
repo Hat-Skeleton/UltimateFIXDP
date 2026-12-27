@@ -4,11 +4,11 @@
 
 namespace ufx {
 
-enum MissionKind { kMkTalk, kMkLine, kMkReach, kMkWait, kMkFish, kMkDarts, kMkItem, kMkMoney, kMkDrive, kMkDefeat, kMkCount };
+enum MissionKind { kMkTalk, kMkLine, kMkReach, kMkWait, kMkFish, kMkDarts, kMkItem, kMkMoney, kMkDrive, kMkDefeat, kMkScene, kMkCount };
 
 // The words of the .dpquest file, in the order of the numbers.
 inline int MissionKindOf(const wchar_t* word) {
-    static const char* const kWords[kMkCount] = {"talk", "line", "reach", "wait", "fish", "darts", "have_item", "have_money", "drive", "defeat"};
+    static const char* const kWords[kMkCount] = {"talk", "line", "reach", "wait", "fish", "darts", "have_item", "have_money", "drive", "defeat", "scene"};
     for (int k = 0; k < kMkCount; ++k) {
         int i = 0;
         while (kWords[k][i] && word[i] == (wchar_t)(unsigned char)kWords[k][i]) ++i;
@@ -16,6 +16,8 @@ inline int MissionKindOf(const wchar_t* word) {
     }
     return kMkTalk;
 }
+inline bool MissionKindGoal(int kind) { return kind >= kMkFish && kind <= kMkDefeat; }
+inline bool MissionKindTimed(int kind) { return kind >= kMkReach && kind <= kMkDefeat; }
 inline bool MissionKindTalks(int kind) { return kind == kMkTalk || kind == kMkLine; }
 
 // What the line brought up. `item` is the game's number of the thing (75h..77h are the fish), `result` how the cast ended

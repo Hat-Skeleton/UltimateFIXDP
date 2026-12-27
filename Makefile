@@ -154,7 +154,7 @@ test: test-modcheck
 test-modcheck: $(OUT)/test_modcheck
 	$(OUT)/test_modcheck
 
-$(OUT)/test_dpquest: tests/test_dpquest.cpp src/dpquest.h src/questgoal.h
+$(OUT)/test_dpquest: tests/test_dpquest.cpp src/dpquest.h src/questgoal.h src/scenebuild.h
 	@mkdir -p $(OUT)
 	$(HOSTCXX) -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ tests/test_dpquest.cpp
 

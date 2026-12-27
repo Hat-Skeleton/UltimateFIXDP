@@ -9,7 +9,7 @@
 namespace ufx {
 
 struct MissionStep {
-    int kind;  // MissionKind (questgoal.h): 0 talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour, 4..9 a goal
+    int kind;  // MissionKind (questgoal.h): 0 talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour, 4..9 a goal, 10 a scene
     int resident, placed, x, y, z, yaw, motionSet, motion;  // the character of a talk (placed 0 = in front of York, 1 = at x y z, 2 = the resident himself, wherever he is)
     int radius, zone, hour;                                  // reach: metres around x y z, zone -1 = any; wait: the hour
     int nextYes, nextNo;                                     // the step after it: 0 = the following one, -1 = the quest ends
@@ -20,10 +20,21 @@ struct MissionStep {
     wchar_t title[96], line[200], question[200], yes[40], no[40], afterYes[200], afterNo[200];
 };
 constexpr int kMissionSteps = 16;
+// One shot of a scene: where the camera is and what happens meanwhile. The shots of a step are those with its number, in this order.
+struct SceneShot {
+    int step;                           // 1..16, 0 = not used
+    int x, y, z, tx, ty, tz, fov;       // the camera and the point it looks at, thousandths of a unit; the angle in thousandths of a radian
+    int move, hold;                     // tenths of a second: how long the camera goes here from the shot before (0 = a cut), how long it stays at least
+    int rel;                            // 1 = both points are counted from York as he stands when the scene begins: x to the side, y up, z ahead of him
+    int who, motionSet, motion;         // who plays a motion: 0 nobody, 1 York, 2 the character of the step
+    wchar_t line[160];                  // what is said (empty = nothing); the shot lasts until it has been read
+};
+constexpr int kSceneShots = 48, kStepShots = 8;
 struct Mission {
     int slot, exists, stepCount;
     wchar_t name[64], author[64], banner[96], endText[200];
     MissionStep steps[kMissionSteps];
+    SceneShot shots[kSceneShots];
 };
 
 namespace dpq {
@@ -227,7 +238,7 @@ inline bool DpquestParse(const char* text, size_t size, Mission& m) {
     In in = {text, text + size, false, 0};
     if (size >= 3 && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) in.p += 3;
     bool format = false, version = false;
-    int steps = 0;
+    int steps = 0, shots = 0;
     Object(in, [&](const char* key) {
         if (Is(key, "format")) {
             wchar_t v[16];
@@ -292,6 +303,27 @@ inline bool DpquestParse(const char* text, size_t size, Mission& m) {
                         Place(in, &targetX, &targetY, &targetZ, nullptr);
                     } else if (Is(k, "teleport")) {
                         if (Place(in, &s.tx, &s.ty, &s.tz, &s.tyaw)) s.teleport = 1;
+                    } else if (Is(k, "shots")) {
+                        int mine = 0;
+                        Array(in, [&] {
+                            if (steps > kMissionSteps || mine >= kStepShots || shots >= kSceneShots) return Skip(in);  // read and dropped
+                            ++mine;
+                            SceneShot& shot = m.shots[shots++];
+                            shot.step = steps;
+                            Object(in, [&](const char* f) {
+                                if (Is(f, "camera")) Place(in, &shot.x, &shot.y, &shot.z, nullptr);
+                                else if (Is(f, "target")) Place(in, &shot.tx, &shot.ty, &shot.tz, nullptr);
+                                else if (Is(f, "fov")) shot.fov = Whole(in);
+                                else if (Is(f, "move")) shot.move = Whole(in);
+                                else if (Is(f, "hold")) shot.hold = Whole(in);
+                                else if (Is(f, "relative")) shot.rel = Whole(in);
+                                else if (Is(f, "who")) shot.who = Whole(in);
+                                else if (Is(f, "motion_set")) shot.motionSet = Whole(in);
+                                else if (Is(f, "motion")) shot.motion = Whole(in);
+                                else if (Is(f, "line")) String(in, shot.line, 160);
+                                else Skip(in);
+                            });
+                        });
                     } else if (Is(k, "car_at")) {
                         Place(in, &s.carX, &s.carY, &s.carZ, &s.carYaw);
                     } else {

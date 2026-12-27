@@ -440,7 +440,9 @@ A dead end worth knowing: the script's own give-item command (opcode 84h) gave n
 **What the mod does.** The mod already has a text overlay for translators that builds a merged copy of the message file in memory. With `[Debug] QuestTexts=1` (the default since 0.8.0) or the mission lab on, that copy also gets new records appended behind the last one, with their offsets written into the table:
 
 - 4413h to 4419h: the texts of the first experiments;
-- 4420h to 4426h: the quest runner's seven texts: banner, line, question, first answer, second answer, the line after each answer.
+- 4420h to 4426h: the quest runner's seven texts: banner, line, question, first answer, second answer, the line after each answer;
+- 4427h to 4429h: what a quest tells the player (a heading and two lines);
+- 4440h to 4447h: the lines of a scene's shots.
 
 Each record has a **fixed room of 512 bytes** (255 character words at most, plus the end word). That is what lets `LabSetText` rewrite a record in place when a step begins, without moving anything the game holds pointers to. The author's text is taken as UTF-8, braces are removed (they would be read as markers), and it is encoded with the same encoder the overlay uses; a text that cannot be encoded or does not fit is refused and logged.
 
@@ -483,7 +485,7 @@ One open observation: in this talk the player character is drawn translucent. Th
 
 | Group | Keys |
 |---|---|
-| Kind | 0 a talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour |
+| Kind | 0 a talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour, 4 to 9 the goals (fish, darts, item, money, car, enemies), 10 a scene |
 | Objective | `Title`, shown when the step begins |
 | Talk or line | `Resident` (1..49), `Placed` and `X Y Z Yaw` (thousandths of a unit), or in front of the player, or the resident himself wherever the game has him (`Placed=2`, see [12](12-event-scripts.md#10-what-the-mod-uses-of-this)), `MotionSet`, `Motion`, and the texts `Line`, `Question`, `Yes`, `No`, `AfterYes`, `AfterNo` |
 | Reach | `X Y Z`, `Radius` in metres (about 4 units to a metre), `Zone` (-1 for any) |
@@ -502,11 +504,15 @@ One open observation: in this talk the player character is drawn translucent. Th
 - **A wait step** ends when the hour of the game's clock (the object pointed to by 0xBE1EA0, hour at `+0Ch`) equals the wanted hour.
 - **Completing** gives the reward and follows `NextYes` or `NextNo`.
 
+- **A scene step** (kind 10) plays up to 8 shots, 48 in a quest. They are the sections `[ShotN]`: `Step`, the camera `X Y Z` and the point it looks at `TX TY TZ` (thousandths of a unit), `Fov` (thousandths of a radian), `Relative` (1: both points are counted from the player when the scene begins, X to the side, Y up, Z ahead of him), `Move` (tenths of a second the camera glides here from the shot before, 0 is a cut), `Hold` (tenths of a second), `Who` (0 nobody, 1 York, 2 the step's character) with `MotionSet` and `Motion`, and `Line`. `src/scenebuild.h` turns the shots into commands of the game's own event language ([12](12-event-scripts.md#10-what-the-mod-uses-of-this)), so the letterbox, the subtitles, the fades and skipping are the game's. While the photo mode is open the scene waits.
+
+**What the player sees (since test58).** The runner uses the game's own means instead of the mod's panels: the prompt over a placed character is the game's "Talk" line (record 3C5Bh) and answers to the game's action button as well as E; objectives are written in the game's font under a green heading; an item received opens the game's own item screen; a finished quest runs an event with the game's jingle. If the text records are not in, the mod's panel is the fallback.
+
 Progress is kept in `missions\progress.ini`, never in the game's save. One character stands at a time: the one of the running step. A file of the first editor version (`[Actor]` and `[Talk]` sections) is read as a quest of one talk.
 
 **Code.** `src/modules/missions.cpp` (`MissionLoad`, `Run`, `BeginStep`, `CompleteStep`, `MissionTick`, `MissionRequest`).
 
-**Status.** confirmed in the game by the tester for a quest of one talk started from the first, in-menu editor (banner, character, talk on E, choice). Not confirmed in the game: multi-step quests, reach and wait steps, world changes at a step's start, rewards, branches and saved progress.
+**Status.** confirmed in the game by the tester for a quest of one talk started from the first, in-menu editor (banner, character, talk on E, choice). Not confirmed in the game: multi-step quests, reach and wait steps, world changes at a step's start, rewards, branches and saved progress, scenes, and the native prompt, texts, item screen and ending.
 
 ---
 
@@ -528,7 +534,7 @@ Progress is kept in `missions\progress.ini`, never in the game's save. One chara
 | Request | Answer or effect |
 |---|---|
 | `GET /` | The page |
-| `GET /api/state` | JSON: mod version, whether a game world is played, whether it is free play, the player's place and heading (thousandths), zone, hour and minute, the quest slot, whether a quest runs, the step and step count, the menu language, the runner's state text |
+| `GET /api/state` | JSON: mod version, whether a game world is played, whether it is free play, the player's place and heading (thousandths), zone, hour and minute, the quest slot, whether a quest runs, the step and step count, the menu language, the runner's state text; `cam`: the camera as integers, eye x y z, target x y z (thousandths) and field of view (thousandths of a radian); `photo`: whether the photo mode is open |
 | `GET /api/lists` | JSON: the 49 residents by name, the items by name with how many the game lets the player own, the 16 cars of the spawner |
 | `GET /api/maptile?n=0..63` | One tile of the game's own map as a DDS file (section 21) |
 | `GET /api/mission?slot=N` | The quest file as it is on disk; 404 for an empty slot |
@@ -628,7 +634,7 @@ A step:
 
 | Key | Meaning |
 |---|---|
-| `kind` | `talk`, `line`, `reach` or `wait` |
+| `kind` | `talk`, `line`, `reach`, `wait`, a goal (`fish`, `darts`, `have_item`, `have_money`, `drive`, `defeat`) or `scene` |
 | `title`, `line`, `question`, `yes`, `no`, `after_yes`, `after_no` | the step's texts |
 | `resident`, `motion_set`, `motion` | the character of a talk or line and its pose |
 | `character_at` | `{x, y, z, yaw}` in world units and radians, or `null` for "in front of York" |
@@ -637,6 +643,7 @@ A step:
 | `teleport`, `set_hour`, `weather`, `car`, `car_place`, `car_at` | what happens when the step begins |
 | `give_item`, `give_count`, `money` | the reward |
 | `next_yes`, `next_no` | the step after it |
+| `shots` | of a scene: an array of at most 8 `{camera, target, fov, relative, move, hold, who, motion_set, motion, line}`, in the units of section 19 except `camera` and `target`, which are `{x, y, z}` in world units |
 
 The reader in `src/dpquest.h` is written for hostile input, since such a file may come from anyone:
 
@@ -674,6 +681,7 @@ For mods, `dpquest` is one of the allowed kinds of file and `quests` one of the 
 | `src/modules/text_overlay.cpp`, `src/mes.h` | Extra MES records (`WithLabRecords`, `LabSetText`), the text encoder |
 | `src/modules/missions.cpp` | Quest file format and the step runner; quest files of slots 10 and up |
 | `src/dpquest.h` | The quest structure and the `.dpquest` reader |
+| `src/scenebuild.h` | A scene's shots into commands of the game's event language |
 | `studio/` | DPQuest Studio (Rust): `src/main.rs`, `src/model.rs`, `src/game.rs` |
 | `src/modules/editor_server.cpp` | The local HTTP server, its API, the map tile reader |
 | `src/inflate.h` | zlib unpacking for map tiles |

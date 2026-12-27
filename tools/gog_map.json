@@ -9,6 +9,7 @@
    "array kFactory": "6aff687475760064",
    "array kMake": "558bec6aff685285",
    "array kModel": "558bec6aff684b84",
+   "array kPress": "56578bf1e887d328",
    "array kSet": "558bec6aff684b84"
   },
   "src/modules/map_fix.cpp": {
