@@ -171,4 +171,54 @@ inline const char* XmdProblem(const uint8_t* d, uint32_t n) {
     return nullptr;
 }
 
+// ---- The physics set-up that lies beside a model (XNV): bodies, joints and links of the coat tails, tie, hair and loose props.
+//
+// The game (FUN_00713E60, FUN_00713FA0) places the three tables by the count in the header and takes a record by the number of
+// the model's node, with no look at the file's size; the numbers go to PhysX as they are. Each of the game's 318 files is 64280
+// bytes with 220 records a table, so a mod's file has to be exactly that, and the numbers the game can read have to be numbers:
+// a NaN in a density or a spring poisons the whole physics scene. The rules hold for all 318 of the game's files
+// (tools/xnv.py `validate` is the same list). What is not judged: whether the cloth behaves well.
+namespace xnvcheck {
+constexpr uint32_t kSize = 64280, kHead = 0x28, kCount = 220, kBody = 0x34, kJoint = 0x78, kLinksRead = 200;
+constexpr uint32_t kBodies = kHead, kJoints = kBodies + kCount * kBody, kLinks = kJoints + kCount * kJoint;
+constexpr uint32_t kMillion = 0x49742400u, kBillion = 0x4E6E6B28u;  // 1e6 and 1e9 as float bits
+// A float from 0 to `most` (bits of a positive float): a NaN, an infinity and a negative number all fail.
+inline bool Positive(const uint8_t* p, uint32_t most) {
+    const uint32_t v = xmdcheck::R32(p);
+    return v <= most || v == 0x80000000u;
+}
+// `count` floats no larger in size than `most`.
+inline bool Sized(const uint8_t* p, int count, uint32_t most) {
+    for (int i = 0; i < count; ++i)
+        if ((xmdcheck::R32(p + i * 4) & 0x7FFFFFFFu) > most) return false;
+    return true;
+}
+}  // namespace xnvcheck
+
+// Null when the file may be given to the game; otherwise what is wrong with it (for the log).
+inline const char* XnvProblem(const uint8_t* d, uint32_t n) {
+    using namespace xnvcheck;
+    using xmdcheck::R32;
+    if (!d || n != kSize) return "not the size of the game's physics files";
+    if (R32(d + 0x20) != kCount) return "the record count is not the game's";
+    if (!Positive(d + 0x1C, kMillion)) return "the inertia scale in the header is not a sane number";
+    for (uint32_t i = 0; i < kCount; ++i) {
+        const uint8_t* b = d + kBodies + i * kBody;
+        if (!Positive(b + 0x28, kMillion)) return "a body's density is not a sane number";
+        if ((R32(b + 0x20) & 0x10000u) && !Positive(b + 0x1C, kMillion)) return "a body's inertia scale is not a sane number";
+        const uint8_t* j = d + kJoints + i * kJoint;
+        const uint32_t type = R32(j + 0x20);
+        if (type < 8 || type > 11) return "a joint of a type the game's files do not use";
+        if (!Sized(j + 0x38, 11, kBillion) || !Sized(j + 0x74, 1, kBillion)) return "a joint's value is not a sane number";
+    }
+    for (uint32_t i = 0; i < kLinksRead; ++i) {
+        const uint8_t* l = d + kLinks + i * kJoint;
+        if (!R32(l + 0x70)) continue;  // a link the game skips
+        const uint32_t type = R32(l + 0x20);
+        if (type < 8 || type > 11) return "a link of a type the game's files do not use";
+        if (!Sized(l + 0x30, 13, kBillion) || !Sized(l + 0x74, 1, kBillion)) return "a link's value is not a sane number";
+    }
+    return nullptr;
+}
+
 }  // namespace ufx

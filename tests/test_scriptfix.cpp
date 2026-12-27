@@ -3,6 +3,7 @@
 //
 //     test_scriptfix [FOLDER]     FOLDER: the game's own scripts (UPDATA/EVENT as tools/dpserial.py extracts it), not in the
 //                                 repository; with it the table is checked against the real files as well
+#include "clothstep.h"
 #include "routinefix.h"
 #include "scriptfix.h"
 #include <cstdio>
@@ -117,6 +118,47 @@ int main(int argc, char** argv) {
         CHECK(Run(b, 0x400, 3, &script, org, 1, wrong, 1) == 0 && b == good);
         ScriptFix outside[] = {{321, 1, 2, 0x3FF, {good[0x3FF], 0}, {7, 7}}};
         CHECK(Run(b, 0x400, 3, &script, org, 1, outside, 1) == 0 && b == good);
+    }
+
+    // The cloth step: what the game sets at each frame rate, and what the rule makes of it.
+    {
+        float s = -1.f;
+        unsigned k = 0;
+        const float f30 = 1.f / 30.f, f60 = 1.f / 60.f;
+        auto near = [](float a, float b) { return a > b * 0.999f && a < b * 1.001f; };
+        CHECK(!ClothStep(f30, 1, 2.0f, &s, &k));                                   // free play at 30: the game is right
+        CHECK(ClothStep(f30, 1, 1.0f, &s, &k) && near(s, f60) && k == 1);          // free play at 60
+        CHECK(ClothStep(f30, 1, 0.5f, &s, &k) && near(s, 1.f / 120.f) && k == 1);  // at 120
+        CHECK(ClothStep(f30, 1, 0.1f, &s, &k) && near(s, kClothShortestStep) && k == 1);  // at 600: the shortest step
+        CHECK(!ClothStep(f30, 1, 4.0f, &s, &k));                                   // at 15: slower than real, as in the game
+        CHECK(!ClothStep(f60, 1, 1.0f, &s, &k));                                   // a scene at 60
+        CHECK(!ClothStep(f60, 2, 2.0f, &s, &k) && !ClothStep(f60, 4, 4.0f, &s, &k) && !ClothStep(f60, 4, 6.0f, &s, &k));
+        CHECK(ClothStep(f60, 1, 60.f / 144.f, &s, &k) && near(s, 1.f / 144.f) && k == 1);  // a scene at 144
+        CHECK(ClothStep(f60, 2, 1.0f, &s, &k) && near(s, f60) && k == 1);          // two steps set, the frame was one long
+        CHECK(ClothStep(f60, 2, 1.5f, &s, &k) && near(s, 1.f / 80.f) && k == 2);   // two steps set at 40: two halves of the frame
+        CHECK(ClothStep(f60, 4, 2.5f, &s, &k) && near(s, 2.5f / 180.f) && k == 3);
+        CHECK(!ClothStep(f30, 1, 1.98f, &s, &k) && !ClothStep(f60, 1, 0.985f, &s, &k));  // a frame a hundredth shorter than the step: no flicker of the timing
+        CHECK(!ClothStep(0.001f, 1, 0.03f, &s, &k));                               // a step already under the shortest: not made longer
+        // whatever comes in: no longer step and no more steps than the game's, less time than the game's, the frame's own
+        // length unless the shortest step forbids it
+        for (float step : {f60, f30, 0.02f, 0.004f})
+            for (unsigned n = 1; n <= 4; ++n)
+                for (float dt = 0.02f; dt < 8.f; dt *= 1.07f) {
+                    s = -1.f, k = 0;
+                    if (!ClothStep(step, n, dt, &s, &k)) {
+                        CHECK(step * (float)n <= dt / 60.f * 1.02f || step <= kClothShortestStep * 1.001f);
+                        continue;
+                    }
+                    const float least = step < kClothShortestStep ? step : kClothShortestStep;
+                    CHECK(k >= 1 && k <= n && s <= step && s >= least && s * (float)k < step * (float)n);
+                    CHECK(near(s * (float)k, dt / 60.f) || (k == 1 && s == kClothShortestStep) || s == step);
+                }
+        // what is not a timing of the game, a pause, not a number: left alone
+        const float nan = __builtin_nanf(""), inf = __builtin_inff();
+        CHECK(!ClothStep(0.05f, 20, 1.0f, &s, &k) && !ClothStep(f30, 0, 1.0f, &s, &k) && !ClothStep(f30, 5, 1.0f, &s, &k) && !ClothStep(0.f, 1, 1.0f, &s, &k));
+        CHECK(!ClothStep(-f30, 1, 1.0f, &s, &k) && !ClothStep(f30, 1, 0.f, &s, &k) && !ClothStep(f30, 1, -1.f, &s, &k) && !ClothStep(f30, 1, 60.f, &s, &k));
+        CHECK(!ClothStep(nan, 1, 1.0f, &s, &k) && !ClothStep(f30, 1, nan, &s, &k) && !ClothStep(inf, 1, 1.0f, &s, &k) && !ClothStep(f30, 1, inf, &s, &k));
+        CHECK(!ClothStep(0.036f, 1, 1.0f, &s, &k));  // a longer step than the game ever sets
     }
 
     // The timetable names: a slip gives the name meant, anything else nothing; a name is read to its end and no further.

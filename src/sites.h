@@ -974,6 +974,12 @@ constexpr uint32_t kMouseDxVa = 0x14B0040, kMouseDyVa = 0x14B0044;
 // data of a file from a mod, stored where both readers store theirs, then the code goes on at the common check 006B367F.
 // The one call that hands a script (DSB) just read to the event system: `call 0x70DD40` (core in ecx, the data, a tag) in the
 // resource type callback 0x408310. ScriptFixes puts a function of the same shape in between (scriptfix.h).
+// The two calls of 0x6EAE20 (cdecl: the PhysX scene, the steps wanted, the scene's number), which sets a scene's timing every
+// frame. ClothTiming looks at what was set for the scenes 1..19 and may replace it (clothstep.h).
+constexpr SiteDef kSiteSceneTimingCalls[2] = {
+    {"physics: scene timing call 1", 0x6EADC3, 5, {0xE8, 0x58, 0x00, 0x00, 0x00}},
+    {"physics: scene timing call 2", 0x6FAA02, 5, {0xE8, 0x19, 0x04, 0xFF, 0xFF}},
+};
 // The one call that asks for the event of a timetable row's action: `call 0x43C040` (the event system in ecx, the name, the
 // resident's actor number; -1 when there is no such event) in 0x4D0850. RoutineNames asks once more (routinefix.h).
 constexpr SiteDef kSiteRoutineLookupCall = {"residents: routine lookup call", 0x4D08DC, 5, {0xE8, 0x5F, 0xB7, 0xF6, 0xFF}};
@@ -1277,7 +1283,7 @@ constexpr const SiteDef* kAllSites[] = {
     &kSiteToolboxHold, &kSiteMenuHold, &kSiteToolboxHoldAround, &kSiteMenuHoldAround, &kSiteSideListClose, &kSiteSideListResume,
     &kSiteMissionViewClose, &kSiteMissionViewClosed, &kSiteMapPageExit,
     &kSiteMouseX, &kSiteMouseY, &kSiteLoaderSleep, &kSiteRouteCall1, &kSiteRouteCall2, &kSiteQteGauge, &kSitePlayerPhysicsCall, &kSiteReflectionChoice, &kSiteMaterialSlot, &kSiteLockOnDrop, &kSiteLockOnHeight, &kSiteFullQuad[0], &kSiteFullQuad[1], &kSiteFullQuad[2], &kSiteSetThreadWake, &kSiteRouteFlush1, &kSiteRouteFlush2, &kSiteRouteFlushFn, &kSiteLevelClear1, &kSiteLevelClear2, &kSiteSaveCommand1, &kSiteSaveCommand2,
-    &kSiteRoutineLookupCall, &kSiteScriptLoadCall, &kSiteGameFileBranch, &kSiteGameFileAddon, &kSiteGameFileArchive, &kSiteGameFileStore, &kSiteGameFileHave,
+    &kSiteSceneTimingCalls[0], &kSiteSceneTimingCalls[1], &kSiteRoutineLookupCall, &kSiteScriptLoadCall, &kSiteGameFileBranch, &kSiteGameFileAddon, &kSiteGameFileArchive, &kSiteGameFileStore, &kSiteGameFileHave,
     &kSiteTargetShown, &kSiteBeaconCall, &kSiteBeaconDraw, &kSiteBeaconMove, &kStorySites[0], &kStorySites[1], &kStorySites[2], &kStorySites[3], &kStorySites[4],
     &kStorySites[5], &kStorySites[6], &kStorySites[7], &kStorySites[8], &kStorySites[9], &kStorySites[10],
     &kSiteZeroDelta, &kSiteHouseListFormat, &kSiteExtraJoyPoll, &kSiteSkipIntro,

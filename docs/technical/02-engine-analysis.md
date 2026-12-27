@@ -320,7 +320,7 @@ Only XMD files are packed at file level; all other resources are stored raw.
 - **XZP1** (wrapper, physically present in the archive): `'XZP1'`, u32 next = align16(16 + packed), u32 packed size, u32 unpacked size, zlib stream. `FUN_006AF5B0` inflates with zlib 1.2.1 in 0x10000-byte input blocks, giving 0x20000 bytes of output room without knowing the buffer size.
 - **XPC2** (texture pack, parser `FUN_006B5190`): header `'XPC2'`, `+4` file size, `+8` u16 texture count, `+0xA` u16 B, `+0xC` u8 A (A*B descriptor slots), `+0x20` table offset (0x40), `+0x24` data start. A descriptor is 0x20 bytes: `+0` name[16] (not always NUL-terminated), `+0x10` stream offset, `+0x14` packed size (0 = empty slot), `+0x1C` flag byte, `+0x1D` u24 unpacked size. Each stream is zlib and inflates to a complete DDS file (DXT1/DXT3/DXT5). The buffer is sized from the u24 field with no check against the DDS. `XPC1` files are rejected.
 - **XMD3** (model, parser `FUN_0070BD20`): the whole layout is in [14. The 3D models](14-models.md), with a tool that reads, exports and rebuilds every model (`tools/xmd.py`).
-- **XNV** (node tree, 64,280 bytes each): name, counts, then nodes of 0x34 bytes with a 20-character name, parent and index; a snapshot of in-memory structures (meaning is a guess).
+- **XNV** (64,280 bytes each): the physics set-up of a model's loose parts (bodies, joints, links). The layout is in [14. The 3D models, section 12](14-models.md#12-the-physics-file-xnv), with a tool that reads and changes it (`tools/xnv.py`).
 - **XAM2, XCA1** (animations and animation lists): magic, u32 size; not analysed further.
 - **MES** (`MES_ALL.MES`): `'.MES'`, u32 version 1, u32 id count (20,003), u32 offsets[count] (0 = no text, not monotonic). A record is four 16-bit words (window style, line count, flags, a width-like value) followed by counted runs of 16-bit codes. A code is a font atlas cell; ASCII is stored as `ASCII - 0x20`. Control words: 0xFFFE end of line, 0xFFF2 new page, 0xFFFF end.
 - **DSB**: event scripts, magic `'6BSD'`, version 11 required; see section 8. Reader and writer: `tools/dsb.py`.
@@ -1585,7 +1585,7 @@ These are the points the notes themselves leave unanswered. Nothing here was ver
 
 ### World, NPCs, time, weather
 
-- Where enemies in the "other world" scenes come from: the level data with their positions (`*.XNV`, `ROADWAY/*.LDP`) is not decoded; `ENCOUNT.PRM`, `ENM_AID.PRM` and `NPC_MOB.PRM` have no reference in the code.
+- Where enemies in the "other world" scenes come from: the level data with their positions (`ROADWAY/*.LDP`) is not decoded (`*.XNV` is not it: [14, section 12](14-models.md#12-the-physics-file-xnv)); `ENCOUNT.PRM`, `ENM_AID.PRM` and `NPC_MOB.PRM` have no reference in the code.
 - What sets bit 0 of `DAT_01476988`, the only case in which the per-minute NPC event 0x2B {3, hour, minute} is broadcast.
 - Who writes the forced timetable slot (`CGame+0x9907E + id*0x78`) and the weather override triple `CGame+0xCFF34/38/3C` in the unmodified game; whether preset row 4 (snow?) is ever used.
 - The table of zone names (the place prefix equals `CGame+0x834FE0`), its link to `HOUSE_LIST.NOD`, and the meaning of the third zone field `+0x834FE8`.

@@ -259,7 +259,7 @@ test-xmd: $(OUT)/test_xmdcheck
 
 # The corrections of the game's scripts. SCRIPTS=<folder UPDATA/EVENT of the unpacked game> also checks the table against the
 # game's own files (they are not in the repository).
-$(OUT)/test_scriptfix: tests/test_scriptfix.cpp src/scriptfix.h src/routinefix.h
+$(OUT)/test_scriptfix: tests/test_scriptfix.cpp src/scriptfix.h src/routinefix.h src/clothstep.h
 	@mkdir -p $(OUT)
 	$(HOSTCXX) -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ tests/test_scriptfix.cpp
 test: test-scriptfix

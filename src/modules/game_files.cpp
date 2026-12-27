@@ -443,6 +443,16 @@ extern "C" void* __cdecl GameFileWorker(const void* addonPath, int requested, in
             return nullptr;
         }
     }
+    // The same for the physics set-up beside a model (the coat's, the hair's): its tables are placed by a count in the file.
+    if (EndsWith(game, glen, ".XNV")) {
+        const char* why = XnvProblem(dm, size);
+        if (why) {
+            Log("game files: the physics file %S is not used: %s; the game's own file is used", path, why);
+            typedef void(__cdecl * FreeFn)(void*);
+            ((FreeFn)(uintptr_t)0x74F25D)(data);  // _free
+            return nullptr;
+        }
+    }
     *sizeOut = size;
     const long r = InterlockedIncrement(&g_read);
     if (r <= 40 || r % 200 == 0) Log("game files: %s from %S (%u bytes)", PathOf(requested), path, size);

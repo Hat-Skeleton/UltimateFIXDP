@@ -2,6 +2,7 @@
 // code. None of it has been run in the game yet; everything is off (or the game's own value) until the player asks for it.
 #include "../base.h"
 #include "../carstab.h"
+#include "../clothstep.h"
 #include "../routinefix.h"
 #include "../scriptfix.h"
 #include "../shadow_fit.h"
@@ -1152,6 +1153,45 @@ bool InstallScriptFixes() {
     return true;
 }
 
+// ---- ClothTiming: the figures' physics scenes step by the frame's real length (clothstep.h). The function stands in the place
+// of the game's 0x6EAE20 at its two calls: the game sets its timing first, then the scene is asked what it got (NxScene
+// getTiming, slot +14Ch, with the four arguments the game itself gives it at 0x40B8A0) and, for the scenes 1..19, given the
+// frame's own length when the game's steps would outrun the frame (setTiming, slot +148h, as at 0x6EB08E).
+typedef void(__cdecl * SceneTimingFn)(void* scene, int steps, int index);
+typedef void(__attribute__((thiscall)) * NxGetTimingFn)(void* scene, float* step, u32* steps, u32* method, u32* subSteps);
+typedef void(__attribute__((thiscall)) * NxSetTimingFn)(void* scene, float step, u32 steps, u32 method);
+constexpr u32 kSceneTimingFn = 0x6EAE20;
+long g_clothLines = 0;
+void __cdecl SceneTimingHook(void* scene, int steps, int index) {
+    ((SceneTimingFn)(uintptr_t)kSceneTimingFn)(scene, steps, index);
+    if (!scene || index < 1 || index > 19) return;
+    void** vt = *(void***)scene;
+    float step = 0.f, now = 0.f;
+    u32 n = 0, method = 0;
+    unsigned k = 0;
+    ((NxGetTimingFn)vt[0x14C / 4])(scene, &step, &n, &method, nullptr);
+    const float dt = *(const volatile float*)(uintptr_t)kFrameDeltaVa;
+    if (!ClothStep(step, n, dt, &now, &k)) return;
+    ((NxSetTimingFn)vt[0x148 / 4])(scene, now, k, method);
+    if (g_clothLines < 8) {
+        ++g_clothLines;
+        Log("cloth timing: scene %d: the game set %d step(s) of %d microseconds, the frame lasted %d: %d step(s) of %d", index, (int)n, (int)(step * 1000000.f),
+            (int)(dt / 60.f * 1000000.f), (int)k, (int)(now * 1000000.f));
+    }
+}
+bool InstallClothTiming() {
+    static const u8 kTiming[8] = {0x55, 0x8B, 0xEC, 0x81, 0xEC, 0xF4, 0x00, 0x00};
+    if (!Matches(kSiteSceneTimingCalls[0]) || !Matches(kSiteSceneTimingCalls[1]) || !BytesMatch(kSceneTimingFn, kTiming, 8)) {
+        Log("cloth timing: the physics timing code differs from DP.exe 1.01b, nothing done");
+        return false;
+    }
+    int n = 0;
+    for (const SiteDef& s : kSiteSceneTimingCalls)
+        if (PatchCall(s.va, s.bytes, s.len, (const void*)SceneTimingHook)) ++n;
+    Log("cloth timing: the figures' physics scenes step by the frame's real length (%d of 2 calls)", n);
+    return n == 2;
+}
+
 // ---- RoutineNames: a timetable action whose name is a typing slip is asked for once more under the name meant
 // (routinefix.h). The function stands in the place of the game's 0x43C040 at its one call and has its shape: the event system
 // in ecx, the name and the resident's actor number on the stack, taken off by the callee; -1 = no such event. The game's own
@@ -1182,6 +1222,7 @@ bool InstallRoutineNames() {
 bool InstallExperimental() {
     int on = 0;
     if (g_cfg.expRoutineNames && InstallRoutineNames()) ++on;
+    if (g_cfg.expClothTiming && InstallClothTiming()) ++on;
     if (g_cfg.expScriptFixes && InstallScriptFixes()) ++on;
     {   // lamp lights: all six operands or none
         bool ok = true;

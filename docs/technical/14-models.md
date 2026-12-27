@@ -13,7 +13,9 @@ Read from the loader and the drawing code of `DP.exe` 1.01b on 2026-12-27 and ch
 9. [How the game loads and draws a model](#9-how-the-game-loads-and-draws-a-model)
 10. [Changing a model](#10-changing-a-model)
 11. [What the mod checks before the game sees a model](#11-what-the-mod-checks-before-the-game-sees-a-model)
-12. [Open questions](#12-open-questions)
+12. [The physics file (XNV)](#12-the-physics-file-xnv)
+13. [The step of the cloth physics, and `ClothTiming`](#13-the-step-of-the-cloth-physics-and-clothtiming)
+14. [Open questions](#14-open-questions)
 
 ## 1. Where the models are
 
@@ -183,7 +185,7 @@ A model can carry the triangles the world collides with (area models, buildings,
 - **Attributes** (section 9): five u16 a triangle. The first four are one 64-bit attribute of the surface, the fifth is the number of the triangle's normal among the vectors.
 - **Groups** (section 6): 10h bytes: s16 −1, u16 0, u32 indices, u32 first index, u32 first attribute word. The groups cover all triangles one after another.
 
-Physics shapes (section 5) are simple solids tied to nodes; what the game does with each kind is not read. 30h bytes: centre, rotation as three angles, half size, then u32 kind 0..8 at +24h, the node the shape follows at +28h, a byte 0..2 at +29h.
+Physics shapes (section 5) are simple solids tied to nodes. From them the game builds the PhysX bodies of the loose parts of a figure or a thing (coat tails, tie, hair, a breakable prop): one body for each node that has shapes, up to 32 shapes a body, kind 0 a box, 1 a sphere, 2 a capsule (`FUN_00713FA0`); how the bodies are joined and how heavy they are comes from the file beside the model ([12](#12-the-physics-file-xnv)). 30h bytes: centre, rotation as three angles, half size, then u32 kind 0..8 at +24h, the node the shape follows at +28h, a byte 0..2 at +29h.
 
 ## 9. How the game loads and draws a model
 
@@ -223,13 +225,133 @@ The rules: the size in the header is the file's; counts in range; at most three 
 
 Every rule holds for all 3026 of the game's models. The same list exists in Python (`tools/xmd.py validate`); the two were run over the game's models and over 6000 damaged copies and gave the same verdict each time, the C++ one under the address sanitizer with no read outside the file. `tests/test_xmdcheck.cpp` has one damage for each rule.
 
-Not judged: what the model looks like; the texture set numbers (the game checks those itself); positions and normals (only the graphics card reads them). Other kinds of files from mods are not looked over in this way yet.
+Not judged: what the model looks like; the texture set numbers (the game checks those itself); positions and normals (only the graphics card reads them). The physics file beside a model is looked over too ([12.5](#125-changing-a-file-and-what-the-mod-checks)). Other kinds of files from mods are not looked over in this way yet.
 
-## 12. Open questions
+## 12. The physics file (XNV)
 
-- `*.XNV`, the file beside 318 models: not read. It looks like a snapshot of memory with pointers to be fixed up.
+Read from the code of `DP.exe` 1.01b and counted over the game's 318 files on 2026-12-27 (`tools/xnv.py --stats`). **Nothing of this section was run in the game.** PhysX is version 2.8.1; its structures are named by the type names the game's own code carries (`NxSphericalJointDesc`, `NxRevoluteJointDesc`, `NxDistanceJointDesc`, `NxD6JointDesc`, `NxActorDesc`, `NxBodyDesc`), the names of the fields inside them are taken from the library's headers by memory and fit by type and order only.
+
+An XNV lies beside a model and says how the model's physics bodies behave: weight, what they collide with, the joints that hold them, extra links between them. The shapes of the bodies are in the model (section 5, [8](#8-collision-and-physics-shapes)); the XNV has no geometry.
+
+### 12.1 The file
+
+Always 64280 bytes (FB18h): a header of 28h bytes and three tables of 220 records.
+
+| offset | size | content |
+|---|---|---|
+| 0000h | 28h | header |
+| 0028h | 220 × 34h | table 1: a body record for each model node |
+| 2CD8h | 220 × 78h | table 2: a joint record for each model node |
+| 93F8h | 220 × 78h | table 3: links between any two bodies |
+
+The game places the tables by the count in the header (table 2 = table 1 + count × 34h, table 3 = table 2 + count × 78h; `FUN_00713E60`) and never looks at the file's size.
+
+**A record's place in tables 1 and 2 is the number of the model's node.** The game takes the node number from a physics shape of the model (shape byte +28h) and multiplies. The names written in the records are never read. Only nodes with a physics shape get a body, so only their records are read: 10362 body records of 70000 in the game's files.
+
+Header:
+
+| off | type | content |
+|---|---|---|
+| +00 | char[16] | model name. Read only to tell three models apart (`CNM1611.XMD`, `CNF0711.XMD`, `CNM1311.XMD`: their bodies are built far away from the world's origin) |
+| +10 | f32 | 1.5 in all files; not read |
+| +14, +16 | u16, u16 | not read |
+| +18 | u32 | 0 or a number that looks like a left-over pointer; not read |
+| +1C | f32 | inertia scale for bodies without one of their own; below 1.0 the game takes 1.0 |
+| +20 | u32 | records a table: 220 |
+| +24 | u32 | 220; not read |
+
+### 12.2 Bodies and joints
+
+Table 1, a body (34h), read in `FUN_00713FA0`:
+
+| off | type | content |
+|---|---|---|
+| +00 | char[20] | the node name the record was written for (not read); `NONORD` marks a free slot |
+| +14 | s32 | −1; not read |
+| +18 | u32 | a number of the authoring tool (200 for nearly all cloth bodies); not read |
+| +1C | f32 | the body's own inertia scale, used when flag 10000h is set: the body's inertia tensor is multiplied by it |
+| +20 | u32 | flags: 8h no gravity (mostly hair); 80h continuous collision for a box body; 10000h own inertia scale; 20000h copied into the body's flag word, reader not found; 2000h set in many records, never tested |
+| +28 | f32 | density (`NxActorDesc.density`): 10, 1, 2 mostly; 0.01 to 150 in the records read |
+| +2C | u32 | collide mask: which classes of bodies this one meets (below) |
+| +24, +30 | u32 | 0; not read |
+
+Collision classes. Every body gets a class from the **model's** node name (`FUN_0071B2A0`): a name beginning `N_` or `NT_` is a bone (20000h) with a part bit: HEAD 40000h, BODY 80000h (BODY1 4000h, BODY3 8000h), ARM 100000h, HAND 200000h, LEG 400000h, FOOT 800000h, HIP 1000000h, HAIR 2000000h, L1 4000000h, L2 8000000h, R1 10000000h, R2 20000000h, NECK 40000000h, other bones 10000h; any other name gets 4h. Two bodies collide when the class of one meets the collide mask of the other. A jacket tail has the mask D080000h: body, hip and the two parts of the left leg; the tie 1080000h: body and hip; bones have 0.
+
+Not in the file: the material; damping and solver settings (linear damping 0, angular 0.05, 4 solver iterations for every body); which bodies the animation drives. That last goes by the node name: a body whose node name has `N_` or `NT_` in its first four characters is moved with its bone, the others are left to the physics.
+
+Table 2, a joint (78h): for every body, the joint to the body of the nearest ancestor node that has one. Limits are in degrees.
+
+| off | type | name in `tools/xnv.py` | used by type | content |
+|---|---|---|---|---|
+| +00 | char[32] | name | | not read |
+| +20 | u32 | type | | 8 spherical, 9 revolute (a hinge), 10 a locked joint that can break, 11 distance. The code also knows 0, 1, 2, 4 to 7; no record the game reads uses them |
+| +28 | u32 | id | | kept as a 16-bit number in the joint; reader not found |
+| +30, +34 | f32 | max_distance, min_distance | 11, table 3 only | longest and shortest distance |
+| +38 | f32 | twist_damper | 8 | damper of the twist spring |
+| +3C, +40 | f32 | twist_low, twist_high | 8 | twist limits |
+| +44 | f32 | swing | 8 | swing limit |
+| +48 | f32 | swing_spring | 8, 9, 11 | type 8: swing spring × 10; types 9 and 11: the joint's spring as written |
+| +4C | f32 | twist_spring | 8 | twist spring × 50 |
+| +50, +54 | f32 | hinge_low, hinge_high | 9 | the hinge's limits |
+| +58 | f32 | joint_spring | 8 | joint spring × 50 |
+| +5C | f32 | swing_damper | 8, 11 | type 8: swing damper × 12; type 11: the spring's damper |
+| +60 | f32 | spring_target | 10, 11 | type 11: the spring's rest length; type 10: what breaks the joint (force = value / 10, torque = value × 10) |
+| +64, +68 | s32 | node_a, node_b | table 3 only | the two bodies, by node number |
+| +70 | u32 | enabled | table 3 only | a link is used when this is not 0 |
+| +74 | f32 | projection | 8, 9, 11 | types 8 and 9: the distance at which the joint is pulled back together; type 11 in table 2: the longest distance |
+| +24, +2C, +6C | | | | not read |
+
+A spring that is 0 is off. The multipliers of type 8 are constants in the code (`FUN_006F10B0`), and **the hero gets other ones**: for the player's figure (unless the parent body is the tie) the swing spring is × 80, the joint spring × 25, the twist damper × 15, the swing damper × 20.5. So the same record gives the hero's coat a swing spring eight times as stiff as anybody else's.
+
+Table 3, a link: the same record. The game walks the first 200 slots and takes those with +70 not 0; the two bodies are named by node number at +64 and +68, a link whose node has no body is skipped. 2443 links in 145 files, of type 11 (1881) or 8 (562): in the hero's first suit each jacket tail is tied to its neighbour by a distance link.
+
+### 12.3 Which file a model gets
+
+A model does not find its XNV by itself; the code that sets the model names it:
+
+- things, by the third column of `ITM_LIST.SRL` (72 of 791 rows name one);
+- characters, by name: the model's name with `.XNV`;
+- the hero's suits, by three tables of 41 rows in the program (model, texture pack, XNV): rows 0 to 9 pair `CPL011x.XMD` with `CPL011x.XNV`, rows 10 to 19 `CPL021x.XMD` with `CPL011x.XNV`, rows 20 to 29 `CPL013x.XMD` with `CPL013x.XNV`, the rest their own;
+- residents' changes of clothes, from a table that was not read;
+- a few fixed ids in the code of single objects.
+
+Without an XNV no bodies are built at all (`FUN_00713E60` does nothing with no file).
+
+### 12.4 Files that do not fit their model
+
+Because the game goes by the node number alone, a file written for another node order gives bodies the wrong records. `tools/xnv.py --stats` compares every file with the model of the same name: in 44 of the 318 files at least one node with a physics shape sits under a record that carries another node's name. The plainest case is the ten identical files `CPL0131.XNV` to `CPL013A.XNV`: the model has physics shapes on 22 jacket nodes, 6 tie nodes and 12 hair nodes, the file has no record for any of them, so these 40 bodies read records written for bones (density 10, limits of ±180 degrees, springs of 50000, no damper, no links), where the first suit gives its jacket density 1 or 2, limits of ±60 and 90 degrees, springs of 2 to 400 and a damper. This is a reading of the files; what it looks like in the game was not checked.
+
+### 12.5 Changing a file, and what the mod checks
+
+`tools/xnv.py`:
+
+- `xnv.py FILE.XNV` prints the header, the records the game reads and the links in use (with the model beside the file it marks the nodes that have shapes); `--named` and `--all` print more; `--stats DIR` counts every field over a folder.
+- `xnv.py set IN.XNV OUT.XNV body.PR_JK011.density=1 joint.13.swing_spring=4` writes a changed copy. A record is named by its number (for bodies and joints: the model node's number) or by the name written in it.
+- `xnv.py validate FILE-or-DIR` applies the mod's rules.
+
+The changed file goes into a mod under the game's own path and name, like a model ([10](#10-changing-a-model)). **No changed XNV has run in the game yet.**
+
+The game trusts the file as it trusts a model, so a mod's XNV is looked over first (`XnvProblem` in `src/xmdcheck.h`): the size is 64280 bytes and the count 220; the header's inertia scale, every density and every inertia scale in use is a number from 0 to a million; every joint, and every link in use, is of type 8 to 11 and its values are numbers no larger than a billion. A file that fails is not given to the game (`game files: the physics file … is not used: …`), the game's own is loaded. All 318 of the game's files pass (they do hold numbers that are not numbers, but only in places the game does not read). The same list is in `xnv.py validate`; the two gave the same verdict on 600 damaged copies. `tests/test_xmdcheck.cpp` has a damage for each rule.
+
+## 13. The step of the cloth physics, and `ClothTiming`
+
+Read from the code; what follows about speeds is arithmetic on it, **not a measurement in the game**.
+
+Each figure simulates in a PhysX scene of its own kind: the hero in scene 10, residents in 1 to 18, enemies in a few of them in turn; scene 0 is the world (cars, props). Once a frame, for every scene:
+
+1. `FUN_006EAE20(scene, steps, number)` calls `NxScene::setTiming(longest step, most steps, method)`. In scenes and events every scene gets steps of 1/60 s, as many as the frame was long (1 up to a frame of 1.5 sixtieths, then 2, 3, at most 4). **In free play scenes 1 to 19 get one step of 1/30 s**, whatever the frame rate; scene 0 keeps 1/60 s.
+2. `FUN_0040B850` calls `simulate` with the frame time, but the game's frame time is in sixtieths of a second and is passed as seconds, capped at 1/15: a frame time in sixtieths is about 1, so PhysX is always told that 1/15 s went by. How far a scene goes is therefore decided by the step and the step count alone.
+
+So in free play a figure's cloth goes through 1/30 s for every frame shown: real time at 30 frames a second, twice as fast as the figure that drags it at 60, four times at 120. In scenes it is right at 60 and below, too fast above. The bodies that follow the animation are moved by the whole distance their bone went since the last frame, so the faster the frame rate, the smaller the pull the cloth sees in each of its (too long) steps: coat tails that settle too fast and swing too little.
+
+`[Experimental] ClothTiming=1` (menu: "Clothes physics in real time", off by default, needs a restart). The mod stands at the two calls of `FUN_006EAE20`; after the game has set a scene's timing it asks the scene what it got, and for scenes 1 to 19, when the steps would carry the scene further than the frame lasted, sets the frame's own length instead, in as few equal steps as keep each no longer than the game's (`src/clothstep.h`). A step is never longer than the game's and never shorter than 1/240 s; at 30 frames a second nothing changes; scene 0, and with it the cars, is not touched. The log says `cloth timing: scene N: the game set … the frame lasted …` for the first eight changes. The rule is tested on the host (`tests/test_scriptfix.cpp`); **how the cloth looks with it has not been seen in the game**, and steps of changing length may make it less calm than fixed ones.
+
+## 14. Open questions
+
 - XMD2, the seven old files: not read. No place in the code that asks for them was found; the mod does not accept a replacement for them.
 - Header +2Eh; the vertex flag bits other than 20h, 40h and 8000h; mesh flags 4000h, 8000h and the three highest; mesh +46h; the fifth slot of a texture set.
-- The kinds 0..8 of a physics shape and its byte at +29h: counted, not named.
+- The kinds 3..8 of a physics shape and its byte at +29h: counted, not named.
+- In the physics file: who reads the body flag 20000h and a joint's 16-bit number; what the bits 1h, 8h, 20h and 40h of a body's collide mask meet; the table of the residents' changes of clothes (resource 39F0h); how PhysX treats the rest of the 1/15 s it is told each frame.
+- Ten of the hero's suits (`CPL0131.XNV` to `CPL013A.XNV`) carry no records for the jacket and the tie ([12.4](#124-files-that-do-not-fit-their-model)): what that looks like in the game was not checked.
 - The bits of the 64-bit collision attribute.
 - Whether the game takes a model with more vertices or other strips than its own without trouble: nothing in the code read depends on the original counts, but **no changed model has run in the game yet**.

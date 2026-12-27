@@ -168,6 +168,88 @@ int main(int argc, char** argv) {
         b[o] = 0x80;
         (void)Verdict(b);
     }
+    // ---- The physics set-up file (XNV): a made-up one passes, each rule catches its damage, no cut and no byte makes the check
+    // read past the file.
+    {
+        using namespace xnvcheck;
+        Bytes x(kSize, 0);
+        P32(x, 0x20, kCount), P32(x, 0x24, kCount);
+        const uint32_t one = 0x3F800000u, nan = 0x7FC00000u, inf = 0x7F800000u, minus = 0xBF800000u, huge = 0x501502F9u;  // 1e10
+        P32(x, 0x1C, one);
+        for (uint32_t i = 0; i < kCount; ++i) {
+            P32(x, kBodies + i * kBody + 0x28, one);
+            P32(x, kBodies + i * kBody + 0x1C, nan);   // not read without the flag: the game's own files have such
+            P32(x, kJoints + i * kJoint + 0x20, 8 + i % 4);
+            P32(x, kJoints + i * kJoint + 0x3C, minus);  // a limit of -1 degree
+            P32(x, kLinks + i * kJoint + 0x20, 0x40B75C42u);  // a free slot's leftovers
+            P32(x, kLinks + i * kJoint + 0x30, nan);
+        }
+        P32(x, kLinks + 3 * kJoint + 0x70, 1), P32(x, kLinks + 3 * kJoint + 0x20, 11), P32(x, kLinks + 3 * kJoint + 0x30, one);
+        auto verdict = [](const Bytes& b) {
+            uint8_t* d = new uint8_t[b.size() ? b.size() : 1];
+            if (!b.empty()) memcpy(d, b.data(), b.size());
+            const char* r = XnvProblem(d, (uint32_t)b.size());
+            delete[] d;
+            return r;
+        };
+        const char* v0 = verdict(x);
+        if (v0) printf("the made-up physics file is refused: %s\n", v0);
+        CHECK(v0 == nullptr);
+        CHECK(XnvProblem(nullptr, 0) != nullptr);
+        const uint32_t b7 = kBodies + 7 * kBody, j9 = kJoints + 9 * kJoint, l3 = kLinks + 3 * kJoint, jLast = kJoints + 219 * kJoint, l199 = kLinks + 199 * kJoint;
+        const std::vector<Rule> xr = {
+            {"not the size of the game's physics files", [](Bytes& b) { b.resize(kSize - 1); }},
+            {"not the size of the game's physics files", [](Bytes& b) { b.resize(kSize + 1); }},
+            {"the record count is not the game's", [](Bytes& b) { P32(b, 0x20, 221); }},
+            {"the record count is not the game's", [](Bytes& b) { P32(b, 0x20, 219); }},
+            {"the record count is not the game's", [](Bytes& b) { P32(b, 0x20, 0); }},
+            {"the record count is not the game's", [](Bytes& b) { P32(b, 0x20, 0x7FFFFFFF); }},
+            {"the inertia scale in the header is not a sane number", [=](Bytes& b) { P32(b, 0x1C, nan); }},
+            {"the inertia scale in the header is not a sane number", [=](Bytes& b) { P32(b, 0x1C, minus); }},
+            {"a body's density is not a sane number", [=](Bytes& b) { P32(b, b7 + 0x28, inf); }},
+            {"a body's density is not a sane number", [=](Bytes& b) { P32(b, b7 + 0x28, minus); }},
+            {"a body's density is not a sane number", [=](Bytes& b) { P32(b, kBodies + 219 * kBody + 0x28, huge); }},
+            {"a body's inertia scale is not a sane number", [=](Bytes& b) { P32(b, b7 + 0x20, 0x12000); }},
+            {"a joint of a type the game's files do not use", [=](Bytes& b) { P32(b, j9 + 0x20, 7); }},
+            {"a joint of a type the game's files do not use", [=](Bytes& b) { P32(b, jLast + 0x20, 12); }},
+            {"a joint's value is not a sane number", [=](Bytes& b) { P32(b, j9 + 0x38, nan); }},
+            {"a joint's value is not a sane number", [=](Bytes& b) { P32(b, j9 + 0x60, inf); }},
+            {"a joint's value is not a sane number", [=](Bytes& b) { P32(b, jLast + 0x74, huge | 0x80000000u); }},
+            {"a link of a type the game's files do not use", [=](Bytes& b) { P32(b, l3 + 0x20, 0); }},
+            {"a link's value is not a sane number", [=](Bytes& b) { P32(b, l3 + 0x30, nan); }},
+            {"a link's value is not a sane number", [=](Bytes& b) { P32(b, l3 + 0x60, inf); }},
+            {"a link's value is not a sane number", [=](Bytes& b) { P32(b, l3 + 0x74, nan); }},
+            {"a link of a type the game's files do not use", [=](Bytes& b) { P32(b, l199 + 0x70, 1); }},
+        };
+        for (const Rule& r : xr) {
+            Bytes b = x;
+            r.damage(b);
+            const char* got = verdict(b);
+            if (!got || strcmp(got, r.want)) {
+                ++g_failed;
+                printf("FAIL: wanted \"%s\", got \"%s\"\n", r.want, got ? got : "(passed)");
+            }
+        }
+        // What the game does not read may hold anything: a joint's first three floats, a link the game skips or never reaches,
+        // an inertia scale without its flag.
+        {
+            Bytes b = x;
+            P32(b, j9 + 0x2C, nan), P32(b, j9 + 0x30, inf), P32(b, j9 + 0x34, nan);
+            P32(b, kLinks + 200 * kJoint + 0x70, 1), P32(b, kLinks + 200 * kJoint + 0x30, nan);
+            P32(b, b7 + 0x1C, inf);
+            P32(b, 0x1C, 0x80000000u);  // minus zero is zero
+            CHECK(verdict(b) == nullptr);
+        }
+        for (uint32_t cut = 0; cut < kSize; cut += 997) {
+            Bytes b(x.begin(), x.begin() + cut);
+            CHECK(verdict(b) != nullptr);
+        }
+        for (uint32_t o = 0; o < kSize; o += 3) {
+            Bytes b = x;
+            b[o] = 0xFF;
+            (void)verdict(b);
+        }
+    }
     printf("test_xmdcheck: %d checks failed\n", g_failed);
     return g_failed ? 1 : 0;
 }

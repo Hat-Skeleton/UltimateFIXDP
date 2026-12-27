@@ -18,7 +18,8 @@ libraries, scripts and archives are never used, and an update that contains any 
 
 A game file is given **unpacked**, under the game's own name. A 3D model (`.xmd`) is looked over before the game gets it: if
 anything in it is out of range, the log says what and the game uses its own model. `tools/xmd.py` turns a model into an OBJ
-file for Blender and puts the changed shape back; see [technical/14-models.md](technical/14-models.md).
+file for Blender and puts the changed shape back; see [technical/14-models.md](technical/14-models.md). The file beside a
+model that holds the physics of its coat tails, tie and hair (`.xnv`) is looked over too; `tools/xnv.py` shows and changes it.
 
 Pictures may also be `.bmp`. Nothing else is accepted.
 

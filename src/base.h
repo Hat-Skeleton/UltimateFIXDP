@@ -282,6 +282,7 @@ struct Config {
     int expCarSideGrip;    // the player's car: the scale of the sideways tyre force alone, % of the game's (100 = the game's)
     int expCarStability;   // the player's car: the body may not turn much faster than its path does (0 = off, 1 = mild, 2 = strong)
     int expCarLog;         // the player's car: what the body and each wheel do around a sudden turn goes into the log; reads only
+    int expClothTiming;    // the figures' physics scenes (coat, tie, hair) step by the frame's real length, not one fixed step a frame (clothstep.h)
     int expRoutineNames;   // a resident's timetable action with a misspelt name is looked up once more under the name meant (routinefix.h)
     int expScriptFixes;    // slips in the game's own event scripts corrected in memory when a script is loaded (scriptfix.h)
     int expConsoleSpray;   // the shadows' spray as on the Xbox 360: five effect descriptions and two pictures rebuilt from the game's own files (issue 41)

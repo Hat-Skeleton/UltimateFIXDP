@@ -268,6 +268,7 @@ The keys of 0.8.2:
 | `TwoSidedModels` | 0 | 0 or 1 (a check, in the file only) | at once |
 | `SceneFloor` | 0 | 0 or 1 | at once |
 | `ConsoleShadowSpray` | 0 | 0 or 1 (the shadows' spray effects and pictures rebuilt as on the console) | after a restart |
+| `ClothTiming` | 0 | 0 or 1 (the physics of coat tails, tie and hair steps by the frame's real length and not one fixed step a frame, [14, section 13](14-models.md#13-the-step-of-the-cloth-physics-and-clothtiming)) | after a restart |
 | `RoutineNames` | 0 | 0 or 1 (a resident's timetable action with a misspelt name is looked up under the name meant, [12, section 14](12-event-scripts.md#14-a-cross-check-of-all-scripts-and-the-slips-it-found)) | after a restart |
 | `ScriptFixes` | 0 | 0 or 1 (four slips in the game's own event scripts corrected in memory, [12, section 14](12-event-scripts.md#14-a-cross-check-of-all-scripts-and-the-slips-it-found)) | after a restart |
 | `ConsoleBlur` | 0 | 0 or 1 | at once |
