@@ -257,6 +257,15 @@ test-xmd: $(OUT)/test_xmdcheck
 	python3 tests/test_xmd.py $(OUT)/synthetic.XMD
 	$(OUT)/test_xmdcheck $(OUT)/synthetic.XMD $(OUT)/synthetic_rigid.XMD
 
+# The corrections of the game's scripts. SCRIPTS=<folder UPDATA/EVENT of the unpacked game> also checks the table against the
+# game's own files (they are not in the repository).
+$(OUT)/test_scriptfix: tests/test_scriptfix.cpp src/scriptfix.h
+	@mkdir -p $(OUT)
+	$(HOSTCXX) -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ tests/test_scriptfix.cpp
+test: test-scriptfix
+test-scriptfix: $(OUT)/test_scriptfix
+	$(OUT)/test_scriptfix $(SCRIPTS)
+
 test: test-pairtable
 test-pairtable: $(OUT)/test_pairtable
 	$(OUT)/test_pairtable

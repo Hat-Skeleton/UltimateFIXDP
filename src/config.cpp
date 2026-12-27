@@ -604,6 +604,13 @@ static const char kDefaultIni[] =
     "; downloaded) into UltimateFix\\cache\\spray and loaded in place of the game's. A mod's own file of the same name wins.\r\n"
     "; Takes effect after a restart. Not seen in the game yet.\r\n"
     "ConsoleShadowSpray=0\r\n"
+    "; Slips in the game's own event scripts, corrected in memory when the game loads a script (the files are not changed):\r\n"
+    "; side mission 2 gives its trading card also when the last talk is held on a sofa; the destination marks the game takes\r\n"
+    "; off the map with the message about the destination come back by the timer; three paintings of the gallery show the\r\n"
+    "; common remark of one chapter like the six beside them; six residents' angry gesture in a car is found by its name.\r\n"
+    "; Made only when a script is exactly the game's own (number, size and checksum). Takes effect after a restart. Found\r\n"
+    "; by reading the scripts, not seen in the game yet.\r\n"
+    "ScriptFixes=0\r\n"
     "; The full trace of the car you drive, for reports about its handling: 1 = on. It changes nothing in the game. While the car\r\n"
     "; moves, every call of its control becomes one line of UltimateFix\\car_trace.csv: time, speed, steering, the body's place,\r\n"
     "; orientation, velocity and turn rate, the mass centre, and for every wheel its load, the point and directions of its\r\n"
@@ -1043,6 +1050,7 @@ void LoadConfig(const wchar_t* ini) {
         g_cfg.expCarTrace = ranged(L"CarTrace", 0, 0, 1);
         g_cfg.expFullWeight = ranged(L"PhysicsFullWeight", 0, 0, 1);
         g_cfg.expConsoleSpray = ranged(L"ConsoleShadowSpray", 0, 0, 1);
+        g_cfg.expScriptFixes = ranged(L"ScriptFixes", 0, 0, 1);
         g_cfg.expCarTwoWheelGrip = ranged(L"CarTwoWheelGrip", 0, 0, 3);
         g_cfg.expCarMassCentre = ranged(L"CarMassCentre", 0, 0, 3);
         g_cfg.expCarDownforce = ranged(L"CarDownforce", 0, 0, 3);

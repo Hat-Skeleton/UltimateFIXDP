@@ -21,6 +21,7 @@ No game script is in this repository. `tools/dsc.py` makes the text from your ow
 11. [All commands](#11-all-commands)
 12. [The sub-commands of 8F](#12-the-sub-commands-of-8f)
 13. [Open questions](#13-open-questions)
+14. [A cross-check of all scripts, and the slips it found](#14-a-cross-check-of-all-scripts-and-the-slips-it-found)
 
 ## 1. The decompiler and compiler
 
@@ -480,3 +481,52 @@ The numbers are hexadecimal. "Partly": the layout is certain, the meaning of som
 - Attribute `0x400000` of an event record (two events in all).
 - Whether any map data reads flags of the four groups named in section 9.
 - What a player sees when a save's resume event does not exist.
+
+## 14. A cross-check of all scripts, and the slips it found
+
+On 2026-12-27 a program read all 617 scripts as data (8,919 events, 203,905 commands, none left undecoded) and checked them against each other, against the text file, the parameter tables and the places in `DP.exe` that start an event by number. Everything here is static: **nothing of it was run in the game.** The program and its lists hold game data and are not in the repository; the corrections below are.
+
+What was counted: 6,878 events can be reached from a native start, 2,041 cannot (906 of them the empty life-cycle events of a script). 1,117 flags are used, 17 are asked and never set, 404 set and never asked. 10,214 texts are used; one number has no text.
+
+One correction to section 5: a call of `0x43C140` is often reached by several branches that push different numbers before one shared call. Counting branches, not calls, gives 30 more native starts (fishing, the storage puzzle, script 333). Without them three side missions looked broken; they are not.
+
+### 14.1 Corrected by the mod (`[Experimental] ScriptFixes`, off by default)
+
+Each is a slip where one copy of an event differs from its sisters. The mod changes a few bytes of the script in memory when the game loads it (`src/scriptfix.h`, the hook on the one call of the script loader `0x70DD40` at `0x408711`); the size of nothing changes. A script is touched only if its number, its size and the checksum of the whole file are the game's, so a script from a mod is left alone. `tests/test_scriptfix.cpp` checks the table, and against the game's own files when given them.
+
+| Script, event | What is wrong | The correction | Read by hand |
+|---|---|---|---|
+| 76, event 19 | The end of side mission 2 exists in four copies, picked by how the resident is placed (standing, on a chair, on a sofa, in a car). After the line about a small gift three of them give trading card 240; the sofa copy has `SystemCommand(2009)` there, which the PC game has no code for (index 8 of the jump table at `0x446808` is the common exit). Nothing else in the scripts gives that card | the command becomes the sisters' `Item(give, 240, 1)`: 12 bytes at `2CDD` | the four copies, the jump table |
+| 656, event 3 | Event 7 takes the three destination marks off the map, shows "Now, my priority is to get to the destination" and starts a timer of 600 frames for event 3, which is to put them back. Event 3 asks flags common[212..214], which no script sets; the area's start-up (14, event 30001) asks common2[8..10] for the same three calls | event 3 asks common2[8], [9], [10]: 2 bytes each | both events. That nothing sets the three flags is the program's finding: no script, and no native call with a constant number |
+| 60, start-up | Nine pictures have a remark of their own and a common one for one chapter (mask 2048). Six leave that chapter out of the first remark's mask (134215679); three have "always", and since the game takes the first row that fits (`0x439C60`), the common remark never shows for them | the three masks become 134215679: 3 bytes each | the rows, the lookup |
+| 114, 116, 126, 130, 131, 135 | The gesture event of an angry answer in a car is named `@talk_drive_angly`. The game builds the name from the word "angry" (`0x780DC8`), and ten other talks spell it so | one letter in each | the names in the scripts and in the executable |
+
+Whether the sofa copy is ever chosen in a real game, and whether the card has another source in native code, is not known; if it has, the correction gives a second one.
+
+### 14.2 Found, not corrected
+
+Reported by the program; only what the table says was looked at by hand.
+
+| Where | What | Why it waits |
+|---|---|---|
+| Residents' timetables (`TB_*.PRM`) | 51 pairs of a resident and an action name have no event of that name; 16 are typing slips (`idirng`, `idring`, `ilding`, `idlig` for `idling`; `shoping`; `relaxr` for `relax.r`; a stray space or full stop). The lookup then fails and the resident stands with no routine for that hour | the names are in a parameter table, not in a script; the effect in the game is unseen |
+| Talk gestures | `@talk_*_suprise` (4 events) and `@talk_drive_normal` (1): the game asks for `surprise`, `normal0`, `normal1` | the right name is longer: the event table would have to be rebuilt |
+| 14, start-up | two places use text 14441, which does not exist; the two places beside them use 14440 | which text was meant is a guess |
+| 328, event 0 | `Bgm(-1, play)` with a fade, where every other use of -1 is a stop: the music before is probably not faded out | what "play -1" does natively is not read |
+| 41, 389, 12 start-ups | remarks that can never show because an unconditional row for the same thing stands before them | changing the order moves commands |
+| 87, event 25 | holds the only trigger of one side mission's object and nothing calls it | either a native path was not found, or a call is missing: unsettled |
+
+### 14.3 What the scripts hold and the game never asks for
+
+The program's counts; the three numbers of the first two points were counted again by hand.
+
+- **Shop keepers' reactions.** `0x62E8C0` builds `@shop_<posture>_<kind>` for six kinds and is called for two only (leaving and trying again). 70 events for "not enough money", "pockets full", "too many of this" and "the second one" have no caller; 57 of them have a line and a gesture, for 14 keepers.
+- **A speed of time.** Sub-command 21 of 8F has no code. It is used 32 times: 50 on entering 21 interiors and at one chase, 100 on coming back to the open world. Its test event is named "time speed test", so it seems the authors meant the clock to run at half speed indoors; whether something else does that today was not looked at.
+- **Events switched off by an `Exit` in their first line** (three), scenes with lines no live event shows (123 texts in 89 events), 173 routine events of residents that no timetable names, 369 events of test areas.
+- **Notes of the authors**: 244 `Comment` commands and 831 events with a mark in the name (kept copy, old, provisional, unused, dates of 2009).
+
+### 14.4 For the quest editor
+
+- A `place` number of a remark or a trigger is a field of the area's object file (XOP, category 4); for other categories the same field is the actor number.
+- `PlaySound` numbers below 30000 are voices by text number, not effect numbers.
+- `HoldItem` numbers from 379 up are model numbers of `ITM_LIST`, not items.

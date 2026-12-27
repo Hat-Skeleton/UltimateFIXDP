@@ -972,6 +972,9 @@ constexpr uint32_t kMouseDxVa = 0x14B0040, kMouseDyVa = 0x14B0044;
 // the requested id, [ebp-38h] the id after the language redirect, [ebp-40h] the CAddon path or 0, [ebp-14h] the size out,
 // [ebp-1Ch] the data. The branch `cmp [ebp-40h],0 / je 006B3502` is replaced: with no CAddon path our worker may hand over the
 // data of a file from a mod, stored where both readers store theirs, then the code goes on at the common check 006B367F.
+// The one call that hands a script (DSB) just read to the event system: `call 0x70DD40` (core in ecx, the data, a tag) in the
+// resource type callback 0x408310. ScriptFixes puts a function of the same shape in between (scriptfix.h).
+constexpr SiteDef kSiteScriptLoadCall = {"events: script load call", 0x408711, 5, {0xE8, 0x2A, 0x56, 0x30, 0x00}};
 constexpr SiteDef kSiteGameFileBranch = {"loader: CAddon branch", 0x6B34E0, 6, {0x83, 0x7D, 0xC0, 0x00, 0x74, 0x1C}};
 constexpr SiteDef kSiteGameFileAddon = {"loader: CAddon read", 0x6B34E6, 3, {0x8B, 0x45, 0xBC}};
 constexpr SiteDef kSiteGameFileArchive = {"loader: archive or language branch", 0x6B3502, 6, {0x8B, 0x45, 0xC8, 0x3B, 0x45, 0x08}};
@@ -1271,7 +1274,7 @@ constexpr const SiteDef* kAllSites[] = {
     &kSiteToolboxHold, &kSiteMenuHold, &kSiteToolboxHoldAround, &kSiteMenuHoldAround, &kSiteSideListClose, &kSiteSideListResume,
     &kSiteMissionViewClose, &kSiteMissionViewClosed, &kSiteMapPageExit,
     &kSiteMouseX, &kSiteMouseY, &kSiteLoaderSleep, &kSiteRouteCall1, &kSiteRouteCall2, &kSiteQteGauge, &kSitePlayerPhysicsCall, &kSiteReflectionChoice, &kSiteMaterialSlot, &kSiteLockOnDrop, &kSiteLockOnHeight, &kSiteFullQuad[0], &kSiteFullQuad[1], &kSiteFullQuad[2], &kSiteSetThreadWake, &kSiteRouteFlush1, &kSiteRouteFlush2, &kSiteRouteFlushFn, &kSiteLevelClear1, &kSiteLevelClear2, &kSiteSaveCommand1, &kSiteSaveCommand2,
-    &kSiteGameFileBranch, &kSiteGameFileAddon, &kSiteGameFileArchive, &kSiteGameFileStore, &kSiteGameFileHave,
+    &kSiteScriptLoadCall, &kSiteGameFileBranch, &kSiteGameFileAddon, &kSiteGameFileArchive, &kSiteGameFileStore, &kSiteGameFileHave,
     &kSiteTargetShown, &kSiteBeaconCall, &kSiteBeaconDraw, &kSiteBeaconMove, &kStorySites[0], &kStorySites[1], &kStorySites[2], &kStorySites[3], &kStorySites[4],
     &kStorySites[5], &kStorySites[6], &kStorySites[7], &kStorySites[8], &kStorySites[9], &kStorySites[10],
     &kSiteZeroDelta, &kSiteHouseListFormat, &kSiteExtraJoyPoll, &kSiteSkipIntro,

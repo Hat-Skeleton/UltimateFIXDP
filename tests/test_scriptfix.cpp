@@ -1,0 +1,150 @@
+// The corrections of the game's scripts (src/scriptfix.h): the table is sound, the function changes a script only when it is
+// exactly the one a correction was made for, and nothing outside the places named.
+//
+//     test_scriptfix [FOLDER]     FOLDER: the game's own scripts (UPDATA/EVENT as tools/dpserial.py extracts it), not in the
+//                                 repository; with it the table is checked against the real files as well
+#include "scriptfix.h"
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
+using namespace ufx;
+
+static int g_failed = 0;
+#define CHECK(x) do { if (!(x)) { ++g_failed; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
+
+typedef std::vector<uint8_t> Bytes;
+static void P32(Bytes& b, size_t o, uint32_t v) { for (int i = 0; i < 4; ++i) b.at(o + i) = (uint8_t)(v >> (8 * i)); }
+
+// A made-up script: the header the function reads, one section with the script's number, and filler.
+static Bytes MadeUp(uint32_t number, uint32_t size) {
+    Bytes b(size);
+    for (uint32_t i = 0; i < size; ++i) b[i] = (uint8_t)(i * 7 + 3);
+    memcpy(b.data(), "6BSD", 4);
+    P32(b, 8, 11), P32(b, 0x10, size), P32(b, 0x14, 0x80), P32(b, 0x20, 1), P32(b, 0x80, number);
+    return b;
+}
+// The function on an exact-size heap copy (the address sanitizer then sees any step outside).
+static int Run(Bytes& b, uint32_t room, int groups, int* script, const ScriptOrigin* o, int no, const ScriptFix* f, int nf) {
+    uint8_t* d = new uint8_t[b.size() ? b.size() : 1];
+    if (!b.empty()) memcpy(d, b.data(), b.size());
+    const int r = ApplyScriptFixesWith(d, room, groups, script, o, no, f, nf);
+    if (!b.empty()) memcpy(b.data(), d, b.size());
+    delete[] d;
+    return r;
+}
+
+int main(int argc, char** argv) {
+    const int nOrg = (int)(sizeof kScriptOrigins / sizeof kScriptOrigins[0]), nFix = (int)(sizeof kScriptFixes / sizeof kScriptFixes[0]);
+    // 1. the real table is sound
+    for (int i = 0; i < nFix; ++i) {
+        const ScriptFix& f = kScriptFixes[i];
+        CHECK(f.len >= 1 && f.len <= sizeof f.was);
+        CHECK(memcmp(f.was, f.now, f.len) != 0);
+        CHECK(f.group != 0 && (f.group & kScriptFixGroups) == f.group && (f.group & (f.group - 1)) == 0);
+        const ScriptOrigin* org = nullptr;
+        for (int k = 0; k < nOrg; ++k)
+            if (kScriptOrigins[k].script == f.script) org = &kScriptOrigins[k];
+        CHECK(org != nullptr);
+        if (org) CHECK(f.offset >= 0x84 && f.offset + f.len <= org->size);
+        for (int k = 0; k < i; ++k) {  // no two corrections touch the same bytes
+            const ScriptFix& g = kScriptFixes[k];
+            CHECK(g.script != f.script || g.offset + g.len <= f.offset || f.offset + f.len <= g.offset);
+        }
+    }
+    for (int i = 0; i < nOrg; ++i)
+        for (int k = 0; k < i; ++k) CHECK(kScriptOrigins[i].script != kScriptOrigins[k].script);
+
+    // 2. the function on a made-up script with a table of its own
+    const Bytes good = MadeUp(321, 0x400);
+    const ScriptOrigin org[] = {{321, 0x400, scriptfix::Fnv(good.data(), 0x400)}};
+    ScriptFix fix[] = {
+        {321, 1, 3, 0x100, {good[0x100], good[0x101], good[0x102]}, {1, 2, 3}},
+        {321, 2, 2, 0x3FE, {good[0x3FE], good[0x3FF]}, {9, 8}},  // the last two bytes of the file
+        {555, 1, 1, 0x100, {good[0x100]}, {0x55}},               // another script's
+    };
+    int script = 0;
+    {
+        Bytes b = good;
+        CHECK(Run(b, 0x400, 3, &script, org, 1, fix, 3) == 2 && script == 321);
+        Bytes want = good;
+        want[0x100] = 1, want[0x101] = 2, want[0x102] = 3, want[0x3FE] = 9, want[0x3FF] = 8;
+        CHECK(b == want);
+        CHECK(Run(b, 0x400, 3, &script, org, 1, fix, 3) == kSfDiffers);  // a second time: no longer the original
+        CHECK(b == want);
+    }
+    {   // one group only
+        Bytes b = good;
+        CHECK(Run(b, 0x400, 2, &script, org, 1, fix, 3) == 1);
+        CHECK(b[0x100] == good[0x100] && b[0x3FE] == 9);
+    }
+    {   // one byte of the file is different (a mod's script): nothing is changed
+        Bytes b = good;
+        b[0x200] ^= 1;
+        const Bytes before = b;
+        CHECK(Run(b, 0x400, 3, &script, org, 1, fix, 3) == kSfDiffers && script == 321);
+        CHECK(b == before);
+    }
+    {   // another script, another format, another version, too little room, no address
+        Bytes b = MadeUp(322, 0x400);
+        Bytes before = b;
+        CHECK(Run(b, 0x400, 3, &script, org, 1, fix, 3) == kSfNotOurs && script == -1 && b == before);
+        b = good, b[0] = 'X', before = b;
+        CHECK(Run(b, 0x400, 3, &script, org, 1, fix, 3) == kSfNotOurs && b == before);
+        b = good, P32(b, 8, 10), before = b;
+        CHECK(Run(b, 0x400, 3, &script, org, 1, fix, 3) == kSfNotOurs && b == before);
+        b = good;
+        CHECK(Run(b, 0x3FF, 3, &script, org, 1, fix, 3) == kSfNotOurs && b == good);
+        CHECK(ApplyScriptFixesWith(nullptr, 0x400, 3, &script, org, 1, fix, 3) == kSfNotOurs);
+    }
+    {   // header fields that point outside: every value of the size and of the section offset, on short buffers
+        for (uint32_t n : {0u, 4u, 0x20u, 0x83u, 0x84u, 0x90u}) {
+            Bytes b(n, 0);
+            if (n >= 4) memcpy(b.data(), "6BSD", 4);
+            if (n >= 0x24) P32(b, 8, 11), P32(b, 0x20, 1);
+            for (uint32_t size : {0u, 0x84u, 0x90u, 0x400u, 0xFFFFFFFFu})
+                for (uint32_t sec : {0u, 0x80u, 0x8Cu, 0x8Du, 0x90u, 0xFFFFFFFCu, 0xFFFFFFFFu}) {
+                    if (n >= 0x24) P32(b, 0x10, size), P32(b, 0x14, sec);
+                    (void)Run(b, n, 3, &script, org, 1, fix, 3);
+                }
+        }
+    }
+    {   // a correction whose old bytes are not there is skipped even when the checksum agrees (a wrong table changes nothing)
+        ScriptFix wrong[] = {{321, 1, 2, 0x100, {(uint8_t)(good[0x100] + 1), good[0x101]}, {7, 7}}};
+        Bytes b = good;
+        CHECK(Run(b, 0x400, 3, &script, org, 1, wrong, 1) == 0 && b == good);
+        ScriptFix outside[] = {{321, 1, 2, 0x3FF, {good[0x3FF], 0}, {7, 7}}};
+        CHECK(Run(b, 0x400, 3, &script, org, 1, outside, 1) == 0 && b == good);
+    }
+
+    // 3. with the game's scripts: the real table fits the real files
+    if (argc > 1) {
+        const char* where[] = {"SUBEVENT/0_0076.DSB", "COMMON/0_0656.DSB", "04/0_0060.DSB", "TALK/0_0114.DSB", "TALK/0_0116.DSB",
+                               "TALK/0_0126.DSB", "TALK/0_0130.DSB", "TALK/0_0131.DSB", "TALK/0_0135.DSB"};
+        const int number[] = {76, 656, 60, 114, 116, 126, 130, 131, 135};
+        CHECK(nOrg == 9);  // a new script in the table needs its file named here
+        for (int i = 0; i < 9; ++i) {
+            std::ifstream in(std::string(argv[1]) + "/" + where[i], std::ios::binary);
+            Bytes b((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            CHECK(!b.empty());
+            if (b.empty()) continue;
+            const Bytes before = b;
+            int want = 0;
+            for (int k = 0; k < nFix; ++k) want += kScriptFixes[k].script == number[i];
+            const int r = Run(b, (uint32_t)b.size(), kScriptFixGroups, &script, kScriptOrigins, nOrg, kScriptFixes, nFix);
+            if (r != want) printf("script %d: %d places changed, %d wanted\n", number[i], r, want);
+            CHECK(r == want && script == number[i]);
+            size_t differ = 0;
+            for (size_t k = 0; k < b.size(); ++k) differ += b[k] != before[k];
+            size_t meant = 0;
+            for (int k = 0; k < nFix; ++k)
+                if (kScriptFixes[k].script == number[i])
+                    for (int j = 0; j < kScriptFixes[k].len; ++j) meant += kScriptFixes[k].was[j] != kScriptFixes[k].now[j];
+            CHECK(differ == meant);
+        }
+        printf("test_scriptfix: the table fits the game's nine scripts\n");
+    }
+    printf("test_scriptfix: %d checks failed\n", g_failed);
+    return g_failed ? 1 : 0;
+}

@@ -2,6 +2,7 @@
 // code. None of it has been run in the game yet; everything is off (or the game's own value) until the player asks for it.
 #include "../base.h"
 #include "../carstab.h"
+#include "../scriptfix.h"
 #include "../shadow_fit.h"
 #include "../sites.h"
 #include "../stubs.h"
@@ -1120,8 +1121,39 @@ bool InstallEventFade() {
     return g_fadeReady;
 }
 
+// ---- ScriptFixes: slips in the game's own scripts, corrected when a script is handed to the event system (scriptfix.h).
+// The function stands in the place of the game's 0x70DD40 at its one call and has its shape: core in ecx, two arguments that
+// the callee takes off the stack. It runs on the loading thread; the data is not in use by anybody yet.
+typedef u32(__attribute__((thiscall)) * ScriptLoadFn)(void* core, void* buffer, u32 tag);
+constexpr u32 kScriptLoadFn = 0x70DD40;
+volatile long g_scriptFixLines = 0;
+u32 __attribute__((thiscall)) ScriptLoadHook(void* core, void* buffer, u32 tag) {
+    MEMORY_BASIC_INFORMATION mi;
+    if (buffer && VirtualQuery(buffer, &mi, sizeof mi) == sizeof mi && mi.State == MEM_COMMIT && mi.Protect == PAGE_READWRITE) {
+        const u32 room = (u32)((uintptr_t)mi.BaseAddress + mi.RegionSize - (uintptr_t)buffer);
+        int script = -1;
+        const int r = ApplyScriptFixes((u8*)buffer, room, kScriptFixGroups, &script);
+        if ((r > 0 || r == kSfDiffers) && InterlockedIncrement(&g_scriptFixLines) <= 40) {
+            if (r > 0) Log("script fixes: script %d: %d place(s) corrected", script, r);
+            else Log("script fixes: script %d is not the game's own file (a mod's?), left as it is", script);
+        }
+    }
+    return ((ScriptLoadFn)(uintptr_t)kScriptLoadFn)(core, buffer, tag);
+}
+bool InstallScriptFixes() {
+    static const u8 kLoad[8] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0x89, 0x4D};
+    if (!Matches(kSiteScriptLoadCall) || !BytesMatch(kScriptLoadFn, kLoad, 8)) {
+        Log("script fixes: the script loader differs from DP.exe 1.01b, nothing done");
+        return false;
+    }
+    if (!PatchCall(kSiteScriptLoadCall.va, kSiteScriptLoadCall.bytes, kSiteScriptLoadCall.len, (const void*)ScriptLoadHook)) return false;
+    Log("script fixes: on (side mission 2's card on the sofa, the destination marks' timer, three gallery remarks, the angry gesture in a car)");
+    return true;
+}
+
 bool InstallExperimental() {
     int on = 0;
+    if (g_cfg.expScriptFixes && InstallScriptFixes()) ++on;
     {   // lamp lights: all six operands or none
         bool ok = true;
         for (const SiteDef& s : kSiteLampLight) ok = ok && Matches(s);
