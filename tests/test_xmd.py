@@ -6,8 +6,8 @@
 
 Checks: the made-up model is rebuilt to the same bytes; its triangles survive OBJ export and import; a changed OBJ (moved
 points, more triangles) is imported with bones, weights and colours taken from the nearest original vertex, new strips, new
-boxes and counts; the strip builder returns exactly the triangles it was given; every rule of the validator refuses the
-damage aimed at it. With OUT.XMD the made-up model is also written there (tests/test_xmdcheck.cpp reads it).
+boxes and counts; the strip builder returns exactly the triangles it was given; `smooth` makes four triangles of one, keeps
+the old vertices, keeps a closed thing closed and joins the weights; every rule of the validator refuses the damage aimed at it. With OUT.XMD the made-up model is also written there (tests/test_xmdcheck.cpp reads it).
 """
 import contextlib, io, math, os, random, shutil, struct, sys, tempfile
 
@@ -306,6 +306,102 @@ def run(tmp, quiet):
         got = damaged(edit)
         check(got == want, "the damage for [%s] gave [%s]" % (want, got))
     check(damaged(lambda b, s: None) is None, "the undamaged model passes")
+    # 6. smooth: four triangles for one, the old vertices where they were, closed stays closed, weights whole
+    def edge_use(mm):
+        use = {}
+        xx = mm.meshes[0]
+        ps = mm.positions(xx)
+        for t in xx.triangles():
+            for u, v in ((0, 1), (1, 2), (2, 0)):
+                e = tuple(sorted((ps[t[u]], ps[t[v]])))
+                use[e] = use.get(e, 0) + 1
+        return use
+    for skin in (0, 1, 2, 3):
+        for halves in (False, True):
+            src2 = os.path.join(tmp, "S%d.XMD" % skin)
+            with open(src2, "wb") as f:
+                f.write(made_up(skin).build())
+            dst = os.path.join(tmp, "S%d_out.XMD" % skin)
+            xmd.cmd_smooth(src2, dst, 1, None, None, False, halves)
+            with open(dst, "rb") as f:
+                rd = f.read()
+            a0, b0 = xmd.load(src2), xmd.Model.parse(rd)
+            xa, xb = a0.meshes[0], b0.meshes[0]
+            check(xmd.problem(rd) is None, "the smoothed model (skin %d) is refused: %s" % (skin, xmd.problem(rd)))
+            check(b0.build() == rd, "the smoothed model changes when rebuilt")
+            check(b0.stride0 == (24 if skin and not halves else 20), "skin %d halves %s: stride %d" % (skin, halves, b0.stride0))
+            check(len(xb.triangles()) == 48, "smooth makes four triangles of one, got %d" % len(xb.triangles()))
+            check(b0.positions(xb)[:24] == a0.positions(xa) and b0.uvs(xb)[:24] == a0.uvs(xa), "smooth moves an original vertex")
+            check(b0.bones(xb)[:24] == a0.bones(xa) and xb.verts1[:24] == xa.verts1, "smooth changes an original vertex")
+            check(all(n == 2 for n in edge_use(b0).values()), "the closed box is no longer closed after smooth")
+            # the box's corners are hard (three normals a place): every new point lies on a straight edge of the box
+            lo, hi = (-1.0, 0.0, -1.0), (1.0, 4.0, 1.0)
+            check(all(all(lo[i] - 1e-6 <= pp[i] <= hi[i] + 1e-6 for i in range(3)) and any(abs(pp[i] - lo[i]) < 1e-6 or abs(pp[i] - hi[i]) < 1e-6 for i in range(3))
+                      for pp in b0.positions(xb)), "a point of the hard box left its faces")
+            if skin:
+                k = 5 if b0.stride0 == 24 else 6
+                check(all(sum(v[k + 4:k + 8]) == 100 for v in xb.verts0), "weights of a new vertex do not add up to 100")
+                check(all(v[k + i] < 2 for v in xb.verts0 for i in range(4) if v[k + 4 + i]), "a new vertex names a bone outside the palette")
+                check(all(sum(1 for w in v[k + 4:k + 8] if w) <= skin for v in xb.verts0), "a new vertex has more weights than the mesh")
+            check(all(abs(math.sqrt(sum(c * c for c in v[:3])) - 1) < 2e-3 for v in xb.verts1), "a new normal is not unit")
+            check(all(v[8:12] in [(200 - 5 * j,) * 3 + (255,) for j in range(8)] for v in xb.verts1), "colours of new vertices are means")
+    # a round thing: the same box with normals that point away from its middle. The new points go outwards, never past
+    # the corners, and the two triangles on an edge still meet
+    rm = made_up(3)
+    rx = rm.meshes[0]
+    mid = (0.0, 2.0, 0.0)
+    rx.verts1 = [tuple(xmd.half(c) for c in xmd.normalize(xmd.sub(v0[:3], mid))) + v1[3:] for v0, v1 in zip(rx.verts0, rx.verts1)]
+    src3 = os.path.join(tmp, "R.XMD")
+    with open(src3, "wb") as f:
+        f.write(rm.build())
+    for flat in (False, True):
+        dst = os.path.join(tmp, "R_out.XMD")
+        xmd.cmd_smooth(src3, dst, 2, None, None, flat, False)
+        rb = xmd.load(dst)
+        ps = rb.positions(rb.meshes[0])
+        far = [math.sqrt(sum((pp[i] - mid[i]) ** 2 for i in range(3))) for pp in ps]
+        corner = math.sqrt(1 + 4 + 1)
+        check(len(rb.meshes[0].triangles()) == 192, "two levels make sixteen triangles of one")
+        check(all(n == 2 for n in edge_use(rb).values()), "the round box is no longer closed (flat %s)" % flat)
+        check(max(far) <= corner + 1e-4, "a new point lies further out than the corners (flat %s)" % flat)
+        on_faces = all(any(abs(abs(pp[i] - mid[i]) - (2.0 if i == 1 else 1.0)) < 1e-5 for i in range(3)) for pp in ps)
+        check(on_faces == flat, "flat %s: the new points %s the box's faces" % (flat, "left" if flat else "stayed on"))
+        # every triangle still looks outwards
+        tri_out = 0
+        for t in rb.meshes[0].triangles():
+            pa, pb, pc = (ps[i] for i in t)
+            nrm = xmd.cross(xmd.sub(pb, pa), xmd.sub(pc, pa))
+            cen = tuple((pa[i] + pb[i] + pc[i]) / 3 - mid[i] for i in range(3))
+            tri_out += xmd.dot(nrm, cen) * xmd.FRONT > 0
+        check(tri_out == 192, "smooth turned %d triangles inside out (flat %s)" % (192 - tri_out, flat))
+        if not flat:
+            centre_of_face = min(far[24:])
+            check(centre_of_face > 1.0 + 0.05, "the round box did not swell (nearest new point %.3f from the middle)" % centre_of_face)
+    # an open thing: the round box without its top. The edges round the hole have one triangle each, and their new points
+    # stay on the straight edge, while the edges below still swell
+    om = xmd.load(src3)
+    ox = om.meshes[0]
+    keep = [t for t in ox.triangles() if not all(ox.verts0[i][1] > 3.9 for i in t)]
+    check(len(keep) == 10, "the box without its top has ten triangles")
+    ox.strip = xmd.stripify(keep)
+    src4 = os.path.join(tmp, "OPEN.XMD")
+    with open(src4, "wb") as f:
+        f.write(om.build())
+    dst = os.path.join(tmp, "OPEN_out.XMD")
+    xmd.cmd_smooth(src4, dst, 1, None, None, False, False)
+    ob = xmd.load(dst)
+    ops = ob.positions(ob.meshes[0])
+    rim = [pp for pp in ops[24:] if abs(pp[1] - 4.0) < 1e-6]
+    check(len(rim) >= 4 and all(abs(abs(pp[0]) - 1.0) < 1e-6 or abs(abs(pp[2]) - 1.0) < 1e-6 for pp in rim), "a point on an open edge left the edge: %s" % (rim,))
+    check(any(abs(pp[1]) < 1e-6 and (abs(pp[0]) > 1.0 + 1e-3 or abs(pp[2]) > 1.0 + 1e-3) for pp in ops[24:]) or
+          any(pp[1] < -1e-3 for pp in ops[24:]), "the closed part of the open box did not swell")
+    # weights of a middle
+    check(xmd.join_weights((1, 2, 9, 7, 60, 40, 0, 0), (2, 9, 9, 7, 100, 0, 0, 0), 3, 9) == (2, 1, 9, 7, 70, 30, 0, 0), "two sets of weights joined")
+    check(xmd.join_weights((1, 2, 9, 7, 60, 40, 0, 0), (2, 9, 9, 7, 100, 0, 0, 0), 1, 9) == (2, 9, 9, 7, 100, 0, 0, 0), "no room: the heaviest bone alone")
+    j3 = xmd.join_weights((1, 2, 3, 7, 34, 33, 33, 0), (4, 9, 9, 7, 100, 0, 0, 0), 3, 9)
+    check(sum(j3[4:]) == 100 and j3[0] == 4 and len(set(j3[:3])) == 3 and all(j3[4:7]), "four bones into three: %s" % (j3,))
+    check(xmd.join_weights((5, 9, 9, 7, 100, 0, 0, 0), (5, 9, 9, 7, 100, 0, 0, 0), 3, 9) == (5, 9, 9, 7, 100, 0, 0, 0), "the same bone at both ends")
+
     # the old kind (no palettes): bone bytes are node numbers
     b = bytearray(made_up(skin=1, colour=False, uv2=False, collision=False).build())
     check(xmd.problem(bytes(b)) is None, "a model without collision passes")

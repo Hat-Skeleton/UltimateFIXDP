@@ -7,6 +7,8 @@
                                                        the meshes as Wavefront OBJ (Blender: File > Import > Wavefront)
     python3 xmd.py gltf FILE.XMD OUT.gltf [--lod N]    the meshes with the skeleton and the vertex weights, as glTF 2.0
     python3 xmd.py import FILE.XMD EDITED.obj OUT.XMD  put the geometry of an edited OBJ back into the model
+    python3 xmd.py smooth FILE.XMD OUT.XMD [--levels N] [--lod N] [--only TEXT[,TEXT]] [--flat] [--halves]
+                                                       every triangle becomes four and the shape is rounded
     python3 xmd.py check DIR_OR_FILE [...]             parse and rebuild every model: the bytes must be identical
     python3 xmd.py validate DIR_OR_FILE [...]          would the mod give this model to the game? (the rules of src/xmdcheck.h)
 
@@ -19,6 +21,18 @@ positions, texture coordinates, normals, triangles. What it works out itself: ta
 triangle strips, the boxes and radii of the meshes and of the model, every count. What it keeps from the original: the bone
 of each vertex and its weights (every new vertex takes them from the nearest vertex of the same mesh in the original), the
 vertex colours and second texture coordinates (same rule), materials, flags, nodes, collision, physics shapes.
+
+`smooth` refines the meshes of one level of detail (0, the nearest, unless --lod says otherwise; --only keeps to the
+meshes whose names hold one of the texts). Every triangle is cut into four at the middles of its edges, and a middle is
+moved off the straight edge onto the curve that the normals at the two ends describe (the edge curve of a PN triangle),
+so outlines get rounder while every original vertex stays where it was. A middle is left on the straight edge where
+the surface ends (an edge with one triangle) and next to a vertex whose normals disagree (a hard edge); --flat leaves
+all of them there. A new vertex gets the mean of its two ends for texture coordinates, normal, tangent and colour, and
+the two ends' bones with their weights joined (the heaviest ones the mesh has room for, made to add up to 100). Two
+meshes that meet stay closed: a middle is worked out from the place alone, the same for every mesh.
+A skinned model that keeps its positions as 16-bit numbers (kind C of the format; a figure's head then lies on a grid
+of 1/64 of a unit, more than the refinement moves a point) is first rewritten with 32-bit positions (kind B, which the
+game's own models of the same sort also use); --halves keeps the 16-bit positions.
 
 Coordinates: the game is left-handed (X right, Y up, Z forward); the OBJ and glTF files are right-handed with Z negated,
 which is what Blender expects (-Z forward, Y up). Texture V is flipped (the game counts from the top). A model's units are
@@ -963,6 +977,189 @@ def cmd_import(path, objpath, out):
     print("%s: %d meshes replaced, %d bytes" % (out, done, len(data)))
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# smooth: every triangle into four, the new points on the curve the normals describe
+# ---------------------------------------------------------------------------------------------------------------------
+HARD_COS = math.cos(math.radians(30.0))     # normals at one place further apart than this make it a hard vertex
+
+
+def join_weights(ta, tb, room, filler):
+    """Bones and weights (b0..b3, w0..w3) of a point halfway between two vertices: the two sets joined, the `room`
+    heaviest kept, as whole numbers that add up to 100."""
+    acc = {}
+    for t in (ta, tb):
+        for i in range(4):
+            if t[4 + i]:
+                acc[t[i]] = acc.get(t[i], 0) + t[4 + i]
+    top = sorted(acc.items(), key=lambda kv: (-kv[1], kv[0]))[:max(1, min(room, 3))]
+    if not top:
+        return ta
+    total = sum(w for _, w in top)
+    ws = [w * 100 // total for _, w in top]
+    for i in range(100 - sum(ws)):
+        ws[i % len(ws)] += 1
+    bones = [b for b, _ in top] + [filler] * (3 - len(top)) + [ta[3]]
+    return tuple(bones) + tuple(ws + [0] * (3 - len(ws))) + (ta[7],)
+
+
+def to_float_positions(m):
+    """A skinned model of kind C (positions as four halves) becomes kind B (three floats): the same values, the first
+    stream four bytes a vertex longer. Nothing else of the model depends on the kind."""
+    if not (m.skin and m.stride0 == 20):
+        return False
+    for x in m.meshes:
+        if any(st == 0 for st, _ in x.asis):
+            raise XmdError("mesh %s has vertices this tool keeps as raw bytes; use --halves" % x.name)
+        x.verts0 = [v[:3] + v[4:] for v in x.verts0]
+    head = bytearray(m.head)
+    head[0x39] = 24
+    m.head = bytes(head)
+    return True
+
+
+def smooth_once(m, ks, flat=False):
+    """One refinement of the meshes numbered ks. Original vertices keep their numbers and values."""
+    skinned = bool(m.skin)
+    halfpos = bool(skinned and m.stride0 == 20)
+    uvk = 4 if halfpos else 3
+    rest = uvk + 2
+    store = half if halfpos else f32
+    # places: vertices of all the meshes that lie at one point are one place
+    place, ppos, pnormals, vplace = {}, [], [], {}
+    for k in ks:
+        x = m.meshes[k]
+        got = []
+        for i, v in enumerate(x.verts0):
+            key = v[:3]
+            g = place.get(key)
+            if g is None:
+                g = place[key] = len(ppos)
+                ppos.append(key)
+                pnormals.append([])
+            if x.verts1 and all(math.isfinite(c) for c in x.verts1[i][:3]):
+                pnormals[g].append(x.verts1[i][:3])
+            got.append(g)
+        vplace[k] = got
+    pn = []
+    for ns in pnormals:
+        n = None
+        if ns:
+            tot = (sum(q[0] for q in ns), sum(q[1] for q in ns), sum(q[2] for q in ns))
+            if dot(tot, tot) > 1e-12:
+                n = normalize(tot)
+                if min(dot(n, normalize(q)) for q in ns) < HARD_COS:
+                    n = None
+        pn.append(n)
+    tris = {k: m.meshes[k].triangles() for k in ks}
+    use = {}
+    for k in ks:
+        g = vplace[k]
+        for a, b, c in tris[k]:
+            for u, v in ((a, b), (b, c), (c, a)):
+                e = (g[u], g[v]) if g[u] < g[v] else (g[v], g[u])
+                use[e] = use.get(e, 0) + 1
+    middle = {}
+
+    def mid_place(ga, gb):
+        e = (ga, gb) if ga < gb else (gb, ga)
+        p = middle.get(e)
+        if p is None:
+            p1, p2 = ppos[e[0]], ppos[e[1]]
+            p = [(p1[i] + p2[i]) / 2 for i in range(3)]
+            if not flat and use.get(e, 0) >= 2:
+                d = sub(p2, p1)
+                off = [0.0, 0.0, 0.0]
+                for n, w in ((pn[e[0]], dot(d, pn[e[0]]) if pn[e[0]] else 0.0),
+                             (pn[e[1]], -dot(d, pn[e[1]]) if pn[e[1]] else 0.0)):
+                    if n:
+                        for i in range(3):
+                            off[i] -= w * n[i] / 8
+                # (unit normals cannot move a middle by more than an eighth of the edge's length)
+                p = [p[i] + off[i] for i in range(3)]
+            p = middle[e] = tuple(store(c) for c in p)
+        return p
+
+    for k in ks:
+        x = m.meshes[k]
+        g = vplace[k]
+        v0, v1 = list(x.verts0), list(x.verts1)
+        extra = len(x.extra1) // len(x.verts0) if x.verts0 and x.extra1 else 0
+        tails = [x.extra1]
+        idle = {}
+        for v in x.verts0:
+            if skinned:
+                for i in range(3):
+                    if not v[rest + 4 + i]:
+                        idle[v[rest + i]] = idle.get(v[rest + i], 0) + 1
+        filler = max(idle, key=idle.get) if idle else 0
+        made = {}
+
+        def mid(a, b):
+            e = (a, b) if a < b else (b, a)
+            i = made.get(e)
+            if i is not None:
+                return i
+            va, vb = v0[e[0]], v0[e[1]]
+            p = mid_place(g[e[0]], g[e[1]])
+            uv = (half((va[uvk] + vb[uvk]) / 2), half((va[uvk + 1] + vb[uvk + 1]) / 2))
+            tail = join_weights(va[rest:], vb[rest:], x.weights, filler) if skinned else va[rest:]
+            i = made[e] = len(v0)
+            v0.append(p + ((0.0,) if halfpos else ()) + uv + tail)
+            if v1:
+                wa, wb = v1[e[0]], v1[e[1]]
+                n = (wa[0] + wb[0], wa[1] + wb[1], wa[2] + wb[2])
+                n = normalize(n) if dot(n, n) > 1e-8 else wa[:3]
+                t = (wa[3] + wb[3], wa[4] + wb[4], wa[5] + wb[5])     # as the model has them: not made square to the normal
+                t = normalize(t) if dot(t, t) > 1e-8 else wa[3:6]
+                more = tuple(half((p_ + q_) / 2) if isinstance(p_, float) else (p_ + q_ + 1) // 2 for p_, q_ in zip(wa[6:], wb[6:]))
+                v1.append(tuple(half(c) for c in n + t) + more)
+            if extra:
+                tails.append(x.extra1[e[0] * extra:(e[0] + 1) * extra])
+            return i
+
+        out = []
+        for a, b, c in tris[k]:
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            out += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+        if len(v0) >= RESTART:
+            raise XmdError("mesh %s: %d vertices after the refinement, a mesh holds at most 65534" % (x.name, len(v0)))
+        x.verts0, x.verts1, x.extra1 = v0, v1, b"".join(tails)
+        x.strip = stripify(out)
+        m.set_bounds(x)
+
+
+def cmd_smooth(path, out, levels=1, lod=None, only=None, flat=False, halves=False):
+    m = load(path)
+    if not halves and to_float_positions(m):
+        print("  positions rewritten as 32-bit numbers (first stream 20 -> 24 bytes a vertex)")
+    lod = 0 if lod is None else lod
+    texts = [t.upper() for t in only.split(",") if t] if only else None
+    ks = [k for k, x in enumerate(m.meshes) if x.lod == lod and x.verts0 and x.triangles()
+          and (texts is None or any(t in x.name.upper() for t in texts))]
+    if not ks:
+        raise XmdError("no mesh of level of detail %d%s" % (lod, " with such a name" if texts else ""))
+    if not 1 <= levels <= 3:
+        raise XmdError("--levels is 1, 2 or 3")
+    exact = m.box_is_union()
+    before = {k: (len(m.meshes[k].verts0), len(m.meshes[k].triangles())) for k in ks}
+    for _ in range(levels):
+        smooth_once(m, ks, flat)
+    for k in ks:
+        x = m.meshes[k]
+        print("  %-20s vertices %5d -> %5d, triangles %5d -> %5d, indices %d" %
+              (obj_name(k, x), before[k][0], len(x.verts0), before[k][1], len(x.triangles()), len(x.strip)))
+    m.set_model_bounds(exact)
+    data = m.build()
+    Model.parse(data)          # what was written must read back
+    bad = problem(data)
+    if bad:
+        raise XmdError("the result would be refused by the mod (%s); nothing written" % bad)
+    with open(out, "wb") as f:
+        f.write(data)
+    print("%s: %d meshes refined, %d -> %d triangles, %d bytes" %
+          (out, len(ks), sum(b[1] for b in before.values()), sum(len(m.meshes[k].triangles()) for k in ks), len(data)))
+
+
 # ---- glTF ----
 def mat_mul(a, b):
     return [sum(a[r * 4 + k] * b[k * 4 + c] for k in range(4)) for r in range(4) for c in range(4)]
@@ -1101,6 +1298,10 @@ def main(a):
     lod = opt("--lod")
     lod = int(lod) if lod is not None else None
     collision = bool(opt("--collision", False))
+    levels = opt("--levels")
+    only = opt("--only")
+    flat = bool(opt("--flat", False))
+    halves = bool(opt("--halves", False))
     try:
         if len(a) == 2 and a[0] == "info":
             cmd_info(a[1])
@@ -1110,6 +1311,8 @@ def main(a):
             cmd_gltf(a[1], a[2], lod)
         elif len(a) == 4 and a[0] == "import":
             cmd_import(a[1], a[2], a[3])
+        elif len(a) == 3 and a[0] == "smooth":
+            cmd_smooth(a[1], a[2], int(levels) if levels else 1, lod, only, flat, halves)
         elif len(a) >= 2 and a[0] == "check":
             return cmd_check(a[1:])
         elif len(a) >= 2 and a[0] == "validate":

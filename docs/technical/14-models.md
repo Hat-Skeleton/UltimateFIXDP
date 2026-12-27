@@ -213,6 +213,18 @@ and `out/OCA20111.XMD` goes into `UltimateFix\mods\<your mod>\`.
 - `gltf` writes the meshes with the skeleton and the weights (glTF 2.0) for looking at a figure with its bones. It is an export only.
 - The OBJ and glTF files are right-handed: Z is negated and the winding turned, which is what Blender expects.
 
+**More triangles without an editor: `smooth`.**
+
+```
+python3 tools/xmd.py smooth CPL0111.XMD out/CPL0111.XMD [--levels N] [--lod N] [--only TEXT] [--flat] [--halves]
+```
+
+Every triangle of the nearest level of detail becomes four, cut at the middles of its edges, and each middle is moved off the straight edge onto the curve that the normals at the two ends describe (the edge curve of a PN triangle). Outlines get rounder; every original vertex stays where it was, so the figure keeps its shape, its seams and its texture layout. A middle stays on the straight edge where the surface ends (an edge with one triangle) and beside a vertex whose normals disagree (a hard edge). A new vertex gets the mean of its two ends for texture coordinates, normal, tangent and colour, and the two ends' bones with their weights joined (the heaviest the mesh has room for, made to add up to 100), so it bends with the figure like the edge it lies on. Meshes that meet stay closed, because a middle is worked out from the place alone.
+
+Positions. A skinned model of kind C keeps positions as 16-bit numbers: at the height of a figure's head (16 to 32 units) they lie on a grid of 1/64 of a unit, which is more than the refinement moves a point (a median of 0.003 units on the hero's model), and the new points near the eyes came out as steps. So `smooth` first rewrites such a model with 32-bit positions (kind B: `+39h` becomes 24 and the first stream four bytes a vertex longer). The game picks the vertex declaration by that byte alone (`0x6DFF70`), and six of its own figures of the same body type are of kind B. `--halves` keeps kind C.
+
+On the hero's first suit: 13,431 triangles become 53,724 and the file grows from 0.57 to 1.63 MB; the largest move of a point is 0.1 units. Run over all 3026 models of the game: 3010 results pass the mod's check and are rebuilt to the same bytes; 12 (trees and one area) are turned down by the tool because a mesh would pass 65534 vertices, 4 have no mesh of the nearest level. **No smoothed model has run in the game yet.** What it cannot do: add detail that the model does not have (it rounds, it does not sculpt), and the textures stay as they are.
+
 What this does not do yet: new meshes, nodes or texture sets; weights painted in the editor (they come from the nearest original vertex, which is right for a reshaped figure and wrong for a limb moved far away); a new collision (`obj --collision` only writes it out); the strips it builds are 16 to 20 percent longer than the game's own.
 
 `tests/test_xmd.py` runs the tool on a made-up model (the game's own are not in the repository): rebuild to the same bytes in every vertex layout, export and import with no change, an edited OBJ.
