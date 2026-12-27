@@ -1,6 +1,6 @@
 //! DPQuest Studio: a quest editor for UltimateFIXDP. Blocks on a canvas, the game's map and a step's properties at the right,
 //! the game's log under the canvas. Opens and saves `.dpquest`; "Run in the game" sends the quest to the mod and starts it.
-//! The look follows the approved mockup (artboard "StudioApp" of the project's design canvas).
+//! The look is that of the mod's F10 menu: its colours, its letters, square rows, white for what is chosen.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod game;
@@ -14,23 +14,25 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 
 // The colours of the mod's panel (src/ui/theme.h).
-const BG: Color32 = Color32::from_rgb(0x0B, 0x0B, 0x0C);
-const CANVAS: Color32 = Color32::from_rgb(0x0E, 0x0E, 0x10);
-const PANEL: Color32 = Color32::from_rgb(0x11, 0x11, 0x13);
-const RAISED: Color32 = Color32::from_rgb(0x15, 0x15, 0x17);
-const HAIR: Color32 = Color32::from_rgb(0x1E, 0x1E, 0x21);
-const SELECTED: Color32 = Color32::from_rgb(0x1F, 0x1F, 0x23);
-const HOVER: Color32 = Color32::from_rgb(0x26, 0x26, 0x2A);
-const LINE: Color32 = Color32::from_rgb(0x2A, 0x2A, 0x2E);
-const TEXT: Color32 = Color32::from_rgb(0xED, 0xED, 0xEE);
-const MUTED: Color32 = Color32::from_rgb(0xA1, 0xA1, 0xA8);
-const FAINT: Color32 = Color32::from_rgb(0x8A, 0x8A, 0x92);
-const ACCENT: Color32 = Color32::from_rgb(0xC4, 0x19, 0x2B);
-const ACCENT_TEXT: Color32 = Color32::from_rgb(0xF0, 0x60, 0x6C);
-const CONDITION: Color32 = Color32::from_rgb(0x7A, 0x15, 0x20);
-const GREEN: Color32 = Color32::from_rgb(0x3F, 0xB5, 0x6B);
+const BG: Color32 = Color32::from_rgb(0x08, 0x08, 0x0A);
+const CANVAS: Color32 = Color32::from_rgb(0x0D, 0x0D, 0x0F);
+const PANEL: Color32 = Color32::from_rgb(0x0D, 0x0D, 0x0F);
+const RAISED: Color32 = Color32::from_rgb(0x22, 0x22, 0x27);
+const HAIR: Color32 = Color32::from_rgb(0x2A, 0x2A, 0x2F);
+const BUTTON: Color32 = Color32::from_rgb(0x2A, 0x2A, 0x2F);
+const HOVER: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x3F);
+const LINE: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x3F);
+const FIELD: Color32 = Color32::from_rgb(0x11, 0x11, 0x14);
+const LIGHT: Color32 = Color32::from_rgb(0xF4, 0xF4, 0xF2);
+const INK: Color32 = Color32::from_rgb(0x0B, 0x0B, 0x0C);
+const INK_MUTED: Color32 = Color32::from_rgb(0x4A, 0x4A, 0x50);
+const TEXT: Color32 = Color32::from_rgb(0xF4, 0xF4, 0xF2);
+const MUTED: Color32 = Color32::from_rgb(0xC2, 0xC2, 0xC6);
+const FAINT: Color32 = Color32::from_rgb(0x9C, 0x9C, 0xA2);
+const ACCENT: Color32 = Color32::from_rgb(0xC8, 0x20, 0x3A);
+const ACCENT_TEXT: Color32 = Color32::from_rgb(0xE5, 0x40, 0x5A);
 const CORAL: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x80);
-const AMBER: Color32 = Color32::from_rgb(0xE5, 0xA8, 0x3A);
+const AMBER: Color32 = Color32::from_rgb(0xF2, 0xB8, 0x4B);
 
 const NODE: Vec2 = vec2(184.0, 84.0);
 const STUDIO_SLOT: u32 = 9; // the mod's quest slot this program runs its quest in
@@ -80,6 +82,16 @@ fn fonts(ctx: &egui::Context) {
     ];
     let mut defs = egui::FontDefinitions::default();
     let mut names = Vec::new();
+    // the letters of the F10 menu first, the system's behind them for what they do not hold
+    let own: [(&str, &'static [u8]); 3] = [
+        ("menu", include_bytes!("../../assets/fonts/FiraSans-Medium.ttf")),
+        ("bold", include_bytes!("../../assets/fonts/FiraSans-SemiBold.ttf")),
+        ("title", include_bytes!("../../assets/fonts/FiraSansExtraCondensed-ExtraBold.ttf")),
+    ];
+    for (name, bytes) in own {
+        defs.font_data.insert(name.into(), std::sync::Arc::new(egui::FontData::from_static(bytes)));
+    }
+    names.push("menu".to_string());
     for path in candidates {
         if let Ok(bytes) = std::fs::read(path) {
             let name = format!("system{}", names.len());
@@ -93,39 +105,52 @@ fn fonts(ctx: &egui::Context) {
             list.insert(i, name.clone());
         }
     }
+    for own in ["bold", "title"] {
+        let mut list = vec![own.to_string()];
+        list.extend(defs.families[&egui::FontFamily::Proportional].iter().cloned());
+        defs.families.insert(egui::FontFamily::Name(own.into()), list);
+    }
     ctx.set_fonts(defs);
+}
+
+fn bold(size: f32) -> FontId {
+    FontId::new(size, egui::FontFamily::Name("bold".into()))
+}
+fn title(size: f32) -> FontId {
+    FontId::new(size, egui::FontFamily::Name("title".into()))
 }
 
 fn style(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
     v.panel_fill = PANEL;
-    v.window_fill = RAISED;
+    v.window_fill = Color32::from_rgb(0x15, 0x15, 0x18);
+    v.window_corner_radius = CornerRadius::ZERO;
+    v.menu_corner_radius = CornerRadius::ZERO;
     v.window_stroke = Stroke::new(1.0_f32, LINE);
-    v.extreme_bg_color = BG; // the fields
+    v.extreme_bg_color = FIELD; // the fields
     v.faint_bg_color = RAISED;
-    v.override_text_color = Some(TEXT);
-    v.selection.bg_fill = ACCENT;
-    v.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
-    v.text_cursor.stroke = Stroke::new(2.0_f32, ACCENT_TEXT);
+        v.selection.bg_fill = LIGHT;
+    v.selection.stroke = Stroke::new(1.0_f32, INK);
+    v.text_cursor.stroke = Stroke::new(2.0_f32, LIGHT);
     v.widgets.noninteractive.bg_fill = PANEL;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, HAIR);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     v.widgets.inactive.bg_fill = LINE; // the box of a checkbox
-    v.widgets.inactive.weak_bg_fill = BG;
-    v.widgets.inactive.bg_stroke = Stroke::NONE;
+    v.widgets.inactive.weak_bg_fill = FIELD;
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, LINE);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     v.widgets.hovered.bg_fill = HOVER;
     v.widgets.hovered.weak_bg_fill = HOVER;
     v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, LINE);
     v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
-    v.widgets.active.bg_fill = SELECTED;
-    v.widgets.active.weak_bg_fill = SELECTED;
-    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, ACCENT);
+    v.widgets.active.bg_fill = HOVER;
+    v.widgets.active.weak_bg_fill = HOVER;
+    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, LIGHT);
     v.widgets.active.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
-    v.widgets.open.bg_fill = SELECTED;
-    v.widgets.open.weak_bg_fill = SELECTED;
+    v.widgets.open.bg_fill = HOVER;
+    v.widgets.open.weak_bg_fill = HOVER;
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.noninteractive, &mut v.widgets.open] {
-        w.corner_radius = CornerRadius::same(5);
+        w.corner_radius = CornerRadius::ZERO;
     }
     // always the dark look of the mod, whatever theme the system has
     ctx.set_theme(egui::Theme::Dark);
@@ -135,7 +160,7 @@ fn style(ctx: &egui::Context) {
         s.spacing.item_spacing = vec2(6.0, 6.0);
         s.spacing.button_padding = vec2(9.0, 4.0);
         s.spacing.interact_size.y = 26.0;
-        for (style, size) in [(egui::TextStyle::Body, 13.0), (egui::TextStyle::Button, 13.0), (egui::TextStyle::Small, 11.5), (egui::TextStyle::Monospace, 12.5)] {
+        for (style, size) in [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 12.5), (egui::TextStyle::Monospace, 13.0)] {
             s.text_styles.insert(style, FontId::proportional(size));
         }
     });
@@ -353,25 +378,22 @@ impl Studio {
 
     fn heading(ui: &mut egui::Ui, text: &str) {
         ui.add_space(6.0);
-        ui.label(RichText::new(text).color(ACCENT_TEXT).strong());
+        ui.label(RichText::new(text).font(title(21.0)).color(LIGHT));
     }
 
-    /// A flat row of a list: dark, no frame, a red bar when chosen.
+    /// A flat row of a list, white with dark letters when chosen.
     fn list_row(ui: &mut egui::Ui, text: &str, chosen: bool, raised: bool) -> egui::Response {
-        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-        let fill = if chosen { SELECTED } else if response.hovered() { HOVER } else if raised { RAISED } else { PANEL };
-        ui.painter().rect_filled(rect, 5.0, fill);
-        if chosen {
-            ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, ACCENT);
-        }
-        let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), if chosen { Color32::WHITE } else { TEXT });
+        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), Sense::click());
+        let fill = if chosen { LIGHT } else if response.hovered() { HOVER } else if raised { RAISED } else { PANEL };
+        ui.painter().rect_filled(rect, 0.0, fill);
+        let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(14.0), if chosen { INK } else { TEXT });
         ui.painter().with_clip_rect(rect.shrink2(vec2(8.0, 0.0))).galley(pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0), galley, TEXT);
         response
     }
 
-    /// An outlined button of the top bar and the cards.
+    /// A quiet button of the top bar and the cards.
     fn outline(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response {
-        ui.add_enabled(enabled, egui::Button::new(RichText::new(text).color(if enabled { TEXT } else { FAINT })).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE)).min_size(vec2(0.0, 28.0)))
+        ui.add_enabled(enabled, egui::Button::new(RichText::new(text).font(bold(14.0)).color(if enabled { TEXT } else { FAINT })).fill(BUTTON).stroke(Stroke::NONE).min_size(vec2(0.0, 32.0)))
     }
 
     /// One line of the properties: the name at the left, the field at the right.
@@ -404,8 +426,8 @@ impl Studio {
     /// A closed or open section: its name, a summary of what it holds, a chevron.
     fn section(ui: &mut egui::Ui, name: &str, summary: &str, open: &mut bool) {
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
-        ui.painter().rect_filled(rect, 6.0, if response.hovered() { HOVER } else { RAISED });
-        ui.painter().text(rect.left_center() + vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, name, FontId::proportional(13.0), TEXT);
+        ui.painter().rect_filled(rect, 0.0, if response.hovered() { HOVER } else { RAISED });
+        ui.painter().text(rect.left_center() + vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, name, bold(14.0), TEXT);
         let tail = format!("{summary}   {}", if *open { "⌄" } else { "›" });
         ui.painter().text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, tail, FontId::proportional(12.5), FAINT);
         if response.clicked() {
@@ -441,12 +463,13 @@ impl Studio {
     // ---- the bar ---------------------------------------------------------------------------------------------
 
     fn top_bar(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("top").exact_height(48.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(16, 0)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| {
+        egui::TopBottomPanel::top("top").exact_height(60.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(16, 0)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(RichText::new("DPQuest Studio").size(15.0).strong());
+                ui.label(RichText::new("DPQuest Studio").font(title(28.0)).color(LIGHT));
                 ui.add_space(8.0);
                 ui.scope(|ui| {
                     ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                    ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::NONE;
                     ui.visuals_mut().widgets.inactive.fg_stroke = Stroke::new(1.0_f32, MUTED);
                     ui.menu_button(self.t("Файл", "File"), |ui| {
                         if ui.button(self.t("Новий", "New")).clicked() {
@@ -510,11 +533,11 @@ impl Studio {
                 });
                 let name = self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| self.t("новий квест", "new quest").to_string());
                 let changed = self.quest != self.saved;
-                ui.label(RichText::new(format!("{name}{}", if changed { self.t(" · не збережено", " · not saved") } else { "" })).color(FAINT));
+                ui.label(RichText::new(format!("{name}{}", if changed { self.t(" · не збережено", " · not saved") } else { "" })).color(if changed { AMBER } else { FAINT }));
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let online = self.game.is_some();
-                    let run = egui::Button::new(RichText::new(self.t("Запустити в грі", "Run in the game")).color(if online { Color32::WHITE } else { FAINT }).strong()).fill(if online { ACCENT } else { SELECTED }).min_size(vec2(128.0, 30.0));
+                    let run = egui::Button::new(RichText::new(self.t("Запустити в грі", "Run in the game")).font(bold(14.0)).color(if online { Color32::WHITE } else { FAINT })).fill(if online { ACCENT } else { BUTTON }).stroke(Stroke::NONE).min_size(vec2(136.0, 32.0));
                     if ui.add_enabled(online, run).clicked() {
                         self.run();
                     }
@@ -529,7 +552,7 @@ impl Studio {
                     }
                     ui.add_space(8.0);
                     let (dot, text) = match &self.game {
-                        Some(g) if g.in_game => (GREEN, self.t("Гру підключено", "Game connected")),
+                        Some(g) if g.in_game => (LIGHT, self.t("Гру підключено", "Game connected")),
                         Some(_) => (AMBER, self.t("Гра в меню", "Game in a menu")),
                         None => (FAINT, self.t("Гру не знайдено", "No game")),
                     };
@@ -548,7 +571,7 @@ impl Studio {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 let hint = self.t("Пошук блоків", "Search blocks").to_string();
-                egui::Frame::new().stroke(Stroke::new(1.0_f32, LINE)).corner_radius(6).show(ui, |ui| {
+                egui::Frame::new().stroke(Stroke::new(1.0_f32, LINE)).corner_radius(0).show(ui, |ui| {
                     ui.add(egui::TextEdit::singleline(&mut self.search).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(9.0, 5.0)).frame(false));
                 });
                 let needle = self.search.to_lowercase();
@@ -578,7 +601,7 @@ impl Studio {
                     }
                 }
                 ui.add_space(2.0);
-                ui.label(RichText::new(self.t("Клік додає блок на полотно. У квесті до 16 кроків.", "A click adds the block to the canvas. A quest holds up to 16 steps.")).color(FAINT).size(12.0));
+                ui.label(RichText::new(self.t("Клік додає блок на полотно. У квесті до 16 кроків.", "A click adds the block to the canvas. A quest holds up to 16 steps.")).color(FAINT).size(13.0));
                 ui.add_space(6.0);
                 Self::heading(ui, self.t("Об'єкти квесту", "Quest objects"));
                 if Self::list_row(ui, self.t("Квест · властивості", "Quest · properties"), self.selected.is_none(), false).clicked() {
@@ -629,7 +652,7 @@ impl Studio {
 
     fn map(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(self.t("Мапа Ґрінвейла", "Map of Greenvale")).strong());
+            ui.label(RichText::new(self.t("Мапа Ґрінвейла", "Map of Greenvale")).font(title(21.0)).color(LIGHT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let york = self.game.as_ref().filter(|g| g.in_game).map(|g| [g.x, g.z]);
@@ -646,7 +669,7 @@ impl Studio {
         });
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 200.0), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 6.0, BG);
+        painter.rect_filled(rect, 0.0, BG);
         if response.hovered() {
             let scroll = ui.ctx().input(|i| i.smooth_scroll_delta.y);
             if scroll != 0.0 {
@@ -737,19 +760,20 @@ impl Studio {
             if !rect.expand(30.0).contains(at) {
                 continue;
             }
-            let colour = match which {
-                0 => ACCENT,
-                1 => AMBER,
-                _ => MUTED,
-            };
+            let colour = if self.selected == Some(step) { LIGHT } else { LINE };
             if radius > 0.0 {
-                painter.circle(at, (radius * scale).max(6.0), Color32::from_rgba_unmultiplied(0xE5, 0xA8, 0x3A, 50), Stroke::new(1.5_f32, AMBER));
+                painter.circle(at, (radius * scale).max(6.0), Color32::from_rgba_unmultiplied(0xF4, 0xF4, 0xF2, 26), Stroke::new(1.5_f32, if self.selected == Some(step) { LIGHT } else { FAINT }));
             }
             // a pin: a drop with the step's number
             let head = at - vec2(0.0, 14.0);
             painter.add(egui::Shape::convex_polygon(vec![at, head + vec2(-7.0, 3.0), head + vec2(7.0, 3.0)], colour, Stroke::NONE));
-            painter.circle(head, 9.0, colour, Stroke::new(if self.selected == Some(step) { 2.0_f32 } else { 1.0_f32 }, Color32::WHITE));
-            painter.text(head, egui::Align2::CENTER_CENTER, (step + 1).to_string(), FontId::proportional(11.0), if which == 1 { BG } else { Color32::WHITE });
+            let edge = Stroke::new(if self.selected == Some(step) { 2.0_f32 } else { 1.0_f32 }, Color32::WHITE);
+            if which == 2 { // where York is put: a square, as on the editor page
+                painter.rect(Rect::from_center_size(head, Vec2::splat(18.0)), 0.0, colour, edge, egui::StrokeKind::Middle);
+            } else {
+                painter.circle(head, 9.0, colour, edge);
+            }
+            painter.text(head, egui::Align2::CENTER_CENTER, (step + 1).to_string(), FontId::proportional(11.0), if self.selected == Some(step) { INK } else { Color32::WHITE });
         }
         if let Some(g) = self.game.as_ref().filter(|g| g.in_game) {
             let at = to_screen(g.x, g.z);
@@ -758,12 +782,12 @@ impl Studio {
             let side = vec2(-ahead.y, ahead.x);
             painter.add(egui::Shape::convex_polygon(vec![at + ahead * 11.0, at - ahead * 7.0 + side * 7.0, at - ahead * 3.0, at - ahead * 7.0 - side * 7.0], Color32::WHITE, Stroke::new(1.5_f32, PANEL)));
             let quest = if g.running { format!("{} {} / {} · {:02}:{:02}", self.t("квест: крок", "quest: step"), g.step, g.steps, g.hour, g.minute) } else { format!("{:02}:{:02}", g.hour, g.minute) };
-            let galley = painter.layout_no_wrap(quest, FontId::proportional(11.0), if g.running { GREEN } else { MUTED });
+            let galley = painter.layout_no_wrap(quest, FontId::proportional(11.0), if g.running { LIGHT } else { MUTED });
             let tag = Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - galley.size().y - 4.0), galley.size() + vec2(16.0, 4.0));
-            painter.rect_filled(tag, 4.0, Color32::from_rgba_unmultiplied(11, 11, 12, 205));
+            painter.rect_filled(tag, 0.0, Color32::from_rgba_unmultiplied(11, 11, 12, 205));
             painter.galley(tag.min + vec2(8.0, 2.0), galley, MUTED);
         }
-        ui.label(RichText::new(self.t("Біла стрілка — Йорк. Клацніть на мапі, щоб поставити туди вибраний крок; мітку можна перетягнути.", "The white arrow is York. Click the map to put the chosen step there; a mark can be dragged.")).color(FAINT).size(12.0));
+        ui.label(RichText::new(self.t("Біла стрілка — Йорк. Клацніть на мапі, щоб поставити туди вибраний крок; мітку можна перетягнути.", "The white arrow is York. Click the map to put the chosen step there; a mark can be dragged.")).color(FAINT).size(13.0));
     }
 
     // ---- the properties ----------------------------------------------------------------------------------
@@ -804,9 +828,9 @@ impl Studio {
                 let step = &mut self.quest.steps[index];
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{} · {} {}", t("Властивості", "Properties"), t("крок", "step"), index + 1)).color(ACCENT_TEXT).strong());
+                    ui.label(RichText::new(format!("{} · {} {}", t("Властивості", "Properties"), t("крок", "step"), index + 1)).font(title(21.0)).color(LIGHT));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        remove = ui.add(egui::Label::new(RichText::new(t("Видалити", "Delete")).color(FAINT).size(12.0)).sense(Sense::click())).clicked();
+                        remove = ui.add(egui::Label::new(RichText::new(t("Видалити", "Delete")).color(FAINT).size(13.0)).sense(Sense::click())).clicked();
                     });
                 });
                 let kinds = [(Kind::Talk, t("Розмова з вибором", "Talk with a choice")), (Kind::Line, t("Репліка й анімація", "A line and a motion")), (Kind::Reach, t("Гравець у зоні", "The player in a zone")), (Kind::Wait, t("Настала година", "The hour has come")),
@@ -914,7 +938,7 @@ impl Studio {
                     Self::prop(ui, t("Радіус, метрів", "Radius, metres"), |ui| Self::number(ui, &mut step.radius, 1..=500));
                     Self::prop(ui, t("Зона", "Zone"), |ui| {
                         Self::number(ui, &mut step.zone, -1..=200);
-                        ui.label(RichText::new(t("−1 = будь-яка", "-1 = any")).color(FAINT).size(12.0));
+                        ui.label(RichText::new(t("−1 = будь-яка", "-1 = any")).color(FAINT).size(13.0));
                     });
                 }
                 if step.kind == Kind::Wait {
@@ -941,7 +965,7 @@ impl Studio {
                     Self::prop(ui, t("Предмет", "Item"), |ui| {
                         Self::number(ui, &mut step.goal_item, 1..=365);
                         let name = items.as_ref().and_then(|l| l.iter().find(|e| e.0 == step.goal_item)).map(|e| e.1.clone()).unwrap_or_default();
-                        ui.label(RichText::new(name).color(FAINT).size(12.0));
+                        ui.label(RichText::new(name).color(FAINT).size(13.0));
                     });
                 }
                 if step.kind.counts() {
@@ -967,7 +991,7 @@ impl Studio {
                         if step.limit > 0 && !had && step.next_no == 0 {
                             step.next_no = -1; // out of time: the quest fails
                         }
-                        ui.label(RichText::new(t("0 = немає", "0 = none")).color(FAINT).size(12.0));
+                        ui.label(RichText::new(t("0 = немає", "0 = none")).color(FAINT).size(13.0));
                     });
                 }
 
@@ -1005,7 +1029,7 @@ impl Studio {
                     }
                     Self::prop(ui, t("Година", "Hour"), |ui| {
                         Self::number(ui, &mut step.set_hour, -1..=23);
-                        ui.label(RichText::new(t("−1 = не міняти", "-1 = leave")).color(FAINT).size(12.0));
+                        ui.label(RichText::new(t("−1 = не міняти", "-1 = leave")).color(FAINT).size(13.0));
                     });
                     Self::prop(ui, t("Погода", "Weather"), |ui| {
                         egui::ComboBox::from_id_salt("weather").selected_text(weather[step.weather.clamp(0, 3) as usize]).width(ui.available_width()).show_ui(ui, |ui| {
@@ -1064,7 +1088,7 @@ impl Studio {
                         ui.label(RichText::new("×").color(FAINT));
                         Self::number(ui, &mut step.give_count, 1..=99);
                         let name = items.as_ref().and_then(|l| l.iter().find(|e| e.0 == step.give_item)).map(|e| e.1.clone()).unwrap_or_else(|| if step.give_item == 0 { t("немає", "none").to_string() } else { String::new() });
-                        ui.label(RichText::new(name).color(FAINT).size(12.0));
+                        ui.label(RichText::new(name).color(FAINT).size(13.0));
                     });
                     Self::prop(ui, t("Гроші", "Money"), |ui| Self::number(ui, &mut step.money, 0..=99999));
                     Self::prop(ui, if talk { t("Після «так»", "After \"yes\"") } else { t("Далі", "Then") }, |ui| Self::next_combo(ui, "nextyes", &mut step.next_yes, count, english));
@@ -1132,7 +1156,7 @@ impl Studio {
             ui.push_id(("shot", k), |ui| {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{} {}", t("Кадр", "Shot"), k + 1)).color(ACCENT_TEXT).strong());
+                    ui.label(RichText::new(format!("{} {}", t("Кадр", "Shot"), k + 1)).font(bold(14.0)).color(LIGHT));
                     if ui.add_enabled(view.is_some(), button(t("Перезняти", "Catch again"))).clicked() {
                         catch(shot);
                     }
@@ -1190,7 +1214,7 @@ impl Studio {
             catch(&mut shot);
             step.shots.push(shot);
         }
-        ui.label(RichText::new(t("Поставте камеру у фоторежимі гри (F5) і натисніть «Додати кадр»: кадр бере те, що видно зараз. Затемнення мод додає сам.", "Put the camera in the game's photo mode (F5) and press \"Add a shot\": it takes what is seen now. The mod adds the fades.")).color(FAINT).size(12.0));
+        ui.label(RichText::new(t("Поставте камеру у фоторежимі гри (F5) і натисніть «Додати кадр»: кадр бере те, що видно зараз. Затемнення мод додає сам.", "Put the camera in the game's photo mode (F5) and press \"Add a shot\": it takes what is seen now. The mod adds the fades.")).color(FAINT).size(13.0));
     }
 
     // ---- the log -----------------------------------------------------------------------------------------------
@@ -1202,10 +1226,10 @@ impl Studio {
                 let names = [self.t("Журнал гри", "Game log").to_string(), format!("{} ({})", self.t("Помилки", "Problems"), problems.len()), self.t("Тексти", "Texts").to_string()];
                 for (i, name) in names.iter().enumerate() {
                     let chosen = self.tab == i;
-                    let response = ui.add(egui::Label::new(RichText::new(name).strong().color(if chosen { Color32::WHITE } else { FAINT })).sense(Sense::click()));
+                    let response = ui.add(egui::Label::new(RichText::new(name).font(bold(15.0)).color(if chosen { Color32::WHITE } else { FAINT })).sense(Sense::click()));
                     if chosen {
                         let r = response.rect;
-                        ui.painter().rect_filled(Rect::from_min_max(pos2(r.left(), r.bottom() + 3.0), pos2(r.right(), r.bottom() + 6.0)), 0.0, ACCENT);
+                        ui.painter().rect_filled(Rect::from_min_max(pos2(r.left(), r.bottom() + 3.0), pos2(r.right(), r.bottom() + 6.0)), 0.0, ACCENT_TEXT);
                     }
                     if response.clicked() {
                         self.tab = i;
@@ -1224,7 +1248,7 @@ impl Studio {
                     }
                     1 => {
                         if problems.is_empty() {
-                            ui.label(RichText::new(self.t("Зауважень немає.", "Nothing to remark.")).color(GREEN));
+                            ui.label(RichText::new(self.t("Зауважень немає.", "Nothing to remark.")).color(TEXT));
                         }
                         for p in problems {
                             let text = match p.step {
@@ -1290,7 +1314,7 @@ impl Studio {
                         continue;
                     }
                     let from = Self::port_position(rects[i], s.branches(), yes, zoom);
-                    let color = if !s.branches() { TEXT } else if yes { GREEN } else { CORAL };
+                    let color = if yes { LIGHT } else { FAINT };
                     match self.quest.target_of(i, yes) {
                         Some(to) => {
                             painter.add(curve(from, pos2(rects[to].left(), rects[to].top() + 14.0 * zoom), color));
@@ -1317,10 +1341,10 @@ impl Studio {
                 let s = self.quest.steps[i].clone();
                 let selected = self.selected == Some(i);
                 let now = running == Some(i + 1);
-                painter.rect_filled(rect, 8.0, RAISED);
+                painter.rect_filled(rect, 0.0, if selected { LIGHT } else { RAISED });
                 let head = Rect::from_min_size(rect.min, vec2(rect.width(), 28.0 * zoom));
-                painter.rect_filled(head, CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, if s.kind.has_character() { HOVER } else { CONDITION });
-                painter.rect_stroke(rect, 8.0, Stroke::new(1.0_f32, if now { GREEN } else if selected { ACCENT } else { LINE }), egui::StrokeKind::Inside);
+                painter.rect_stroke(rect, 0.0, Stroke::new(if now { 3.0_f32 } else { 1.0_f32 }, if now { ACCENT } else { LINE }), egui::StrokeKind::Inside);
+                let (ink, second) = if selected { (INK, INK_MUTED) } else { (TEXT, MUTED) };
                 let kind = match s.kind {
                     Kind::Talk => self.t("Розмова", "Talk"),
                     Kind::Line => self.t("Репліка", "Line"),
@@ -1334,9 +1358,9 @@ impl Studio {
                     Kind::Defeat => self.t("Здолати ворогів", "Defeat enemies"),
                     Kind::Scene => self.t("Заставка", "A scene"),
                 };
-                painter.text(head.left_center() + vec2(10.0 * zoom, 0.0), egui::Align2::LEFT_CENTER, format!("{}. {kind}", i + 1), font(13.0), Color32::WHITE);
+                painter.text(head.left_center() + vec2(10.0 * zoom, 0.0), egui::Align2::LEFT_CENTER, format!("{}. {kind}", i + 1), FontId::new(14.0 * zoom, egui::FontFamily::Name("bold".into())), ink);
                 if now {
-                    painter.text(head.right_center() - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, self.t("іде зараз", "running"), font(11.0), GREEN);
+                    painter.text(head.right_center() - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, self.t("іде зараз", "running"), font(12.0), ACCENT_TEXT);
                 }
                 let summary = match s.kind {
                     Kind::Talk => if s.question.is_empty() { s.line.clone() } else { s.question.clone() },
@@ -1353,9 +1377,9 @@ impl Studio {
                     Kind::Fish | Kind::Darts | Kind::Defeat => format!("× {}", s.goal_count),
                 };
                 let room = rect.width() - (if s.branches() { 54.0 } else { 20.0 }) * zoom;
-                let galley = painter.layout(summary, font(12.5), MUTED, room);
+                let galley = painter.layout(summary, font(13.0), second, room);
                 let clip = Rect::from_min_max(rect.min + vec2(10.0, 35.0) * zoom, pos2(rect.min.x + 10.0 * zoom + room, rect.bottom() - 6.0 * zoom));
-                painter.with_clip_rect(clip).galley(clip.min, galley, MUTED);
+                painter.with_clip_rect(clip).galley(clip.min, galley, second);
                 painter.circle_filled(pos2(rect.left(), rect.top() + 14.0 * zoom), 4.0 * zoom, MUTED);
 
                 for yes in [true, false] {
@@ -1363,7 +1387,7 @@ impl Studio {
                         continue;
                     }
                     let at = Self::port_position(rect, s.branches(), yes, zoom);
-                    let color = if !s.branches() { MUTED } else if yes { GREEN } else { CORAL };
+                    let color = if selected { INK_MUTED } else if yes { LIGHT } else { FAINT };
                     if s.kind == Kind::Talk {
                         painter.text(at - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, if yes { self.t("так", "yes") } else { self.t("ні", "no") }, font(11.0), color);
                     } else if !yes {
@@ -1400,7 +1424,7 @@ impl Studio {
                 let w = if label.is_empty() { 56.0 } else { 28.0 };
                 let rect = Rect::from_min_size(pos2(x - w, area.bottom() - 34.0), vec2(w, 24.0));
                 let response = ui.interact(rect, ui.id().with(("zoom", label)), Sense::click());
-                painter.rect(rect, 5.0, if response.hovered() { HOVER } else { CANVAS }, Stroke::new(1.0_f32, LINE), egui::StrokeKind::Inside);
+                painter.rect(rect, 0.0, if response.hovered() { HOVER } else { CANVAS }, Stroke::new(1.0_f32, LINE), egui::StrokeKind::Inside);
                 painter.text(rect.center(), egui::Align2::CENTER_CENTER, text, FontId::proportional(12.0), MUTED);
                 if response.clicked() {
                     self.zoom = if change == 0.0 { 1.0 } else { (self.zoom * change).clamp(0.5, 1.6) };
@@ -1412,11 +1436,11 @@ impl Studio {
             if self.help {
                 let card = Rect::from_min_size(pos2(area.left() + 14.0, area.bottom() - 46.0 - 122.0), vec2(430.0_f32.min(area.width() - 28.0), 122.0));
                 ui.allocate_new_ui(egui::UiBuilder::new().max_rect(card), |ui| {
-                    egui::Frame::new().fill(RAISED).stroke(Stroke::new(1.0_f32, LINE)).corner_radius(8).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+                    egui::Frame::new().fill(RAISED).stroke(Stroke::new(1.0_f32, LINE)).corner_radius(0).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
                         ui.set_width(card.width() - 28.0);
                         ui.spacing_mut().item_spacing.y = 3.0;
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(self.t("Як зробити квест", "How to make a quest")).strong());
+                            ui.label(RichText::new(self.t("Як зробити квест", "How to make a quest")).font(title(21.0)).color(LIGHT));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if ui.add(egui::Label::new(RichText::new(self.t("сховати ✕", "hide ✕")).color(FAINT)).sense(Sense::click())).clicked() {
                                     self.help = false;

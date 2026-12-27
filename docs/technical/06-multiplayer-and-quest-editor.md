@@ -534,6 +534,7 @@ Progress is kept in `missions\progress.ini`, never in the game's save. One chara
 | Request | Answer or effect |
 |---|---|
 | `GET /` | The page |
+| `GET /ui/NAME` | The letters and the background of the menu for the page: five files by fixed names, nothing else of the folder |
 | `GET /api/state` | JSON: mod version, whether a game world is played, whether it is free play, the player's place and heading (thousandths), zone, hour and minute, the quest slot, whether a quest runs, the step and step count, the menu language, the runner's state text; `cam`: the camera as integers, eye x y z, target x y z (thousandths) and field of view (thousandths of a radian); `photo`: whether the photo mode is open |
 | `GET /api/lists` | JSON: the 49 residents by name, the items by name with how many the game lets the player own, the 16 cars of the spawner |
 | `GET /api/maptile?n=0..63` | One tile of the game's own map as a DDS file (section 21) |
@@ -547,7 +548,8 @@ Progress is kept in `missions\progress.ini`, never in the game's save. One chara
 - *Nodes* workspace: the steps as boxes; a link is made by dragging from an answer to another step.
 - *Check*: a pass over the quest that reports steps no link leads to, links to missing steps and similar faults.
 - Buttons that fill a field from the game: "take the player's place", "go there" (teleport), put a car.
-- Three themes (light by default, dark, and one in the game's colours) and the menu's language (Ukrainian or English); settings live in the browser's local storage.
+- The look is that of the F10 menu (since test59): the colours of `src/ui/theme.h`, the same Fira letters, square rows, white for the chosen row, red for the main button, the running step and a switch that is on. There are no themes to choose; the map can be dark, as in the game, or a bare grid. The menu's language (Ukrainian or English); choices live in the browser's local storage.
+- Keys: Q and E change the workspace, the arrows the step, Ctrl+S saves, Ctrl+Enter runs, Del deletes the step.
 
 The page parses and writes the same ini format as section 19, so a quest can still be edited in a text editor.
 

@@ -5,197 +5,231 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UltimateFIXDP · Quest editor</title>
 <style>
+/* The look of the mod's F10 menu: its colours (src/ui/theme.h), its letters and its square rows. White = chosen, red = the main button and what is on. */
+@font-face{font-family:UFX;font-weight:400;src:url(/ui/FiraSans-Regular.ttf)}
+@font-face{font-family:UFX;font-weight:500;src:url(/ui/FiraSans-Medium.ttf)}
+@font-face{font-family:UFX;font-weight:600;src:url(/ui/FiraSans-SemiBold.ttf)}
+@font-face{font-family:UFXTitle;font-weight:800;src:url(/ui/FiraSansExtraCondensed-ExtraBold.ttf)}
 :root{
-  --bg:#d9dade; --panel:#f7f7f9; --panel2:#f0f0f3; --head:#e6e7ec; --line:#c9cbd2; --field:#ffffff; --edge:#c3c5cc;
-  --text:#1c1d22; --dim:#5c5f6a; --accent:#2f6fdb; --accent2:var(--accent); --ok:#2e9a48; --bad:#c9442e; --warn:#a56a00;
-  --btn-edge:#c3c5cc; --btn-hover:#d9dbe2; --btn-active:#cdcfd7; --canvas:#e9ebee; --grid:#d3d6dd; --grid0:#aeb2bc; --grid-text:#5f6370;
-  --node:#ffffff; --node-end:#e4e5ea; --mark-edge:#1c1d22; --toast:#ffffff;
-  --r:4px; --font:13px/1.35 "Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
-}
-:root[data-theme=dark]{
-  --bg:#1d1d1f; --panel:#2a2a2d; --panel2:#323236; --head:#3a3a3f; --line:#18181a; --field:#1b1b1d; --edge:#111113;
-  --text:#dcdcde; --dim:#9a9aa1; --accent:#5b8fd6; --ok:#6cc24a; --bad:#e0685f; --warn:#e0b341;
-  --btn-edge:#1f1f22; --btn-hover:#4a4a50; --btn-active:#2f2f33; --canvas:#232326; --grid:#2c2c30; --grid0:#4a4a50; --grid-text:#8a8a90;
-  --node:#34343a; --node-end:#2f2f33; --mark-edge:#111113; --toast:#101012;
-}
-:root[data-theme=game]{
-  --bg:#120d0e; --panel:#211819; --panel2:#281c1e; --head:#33242a; --line:#0a0607; --field:#160f10; --edge:#0a0607;
-  --text:#efe6d8; --dim:#b5a595; --accent:#e5484d; --ok:#7fd28a; --bad:#f0a08a; --warn:#f0b35a;
-  --btn-edge:#0a0607; --btn-hover:#4a3438; --btn-active:#2c1f21; --canvas:#191213; --grid:#261b1d; --grid0:#4a383a; --grid-text:#a39384;
-  --node:#2c1f21; --node-end:#211819; --mark-edge:#0a0607; --toast:#0c0808;
+  color-scheme:dark;
+  --bg:#08080a; --panel:rgba(8,8,10,.78); --raised:#151518; --tile:#222227; --button:#2a2a2f; --button-hi:#3a3a3f; --input:#111114; --cap:#3a3a3f;
+  --light:#f4f4f2; --well:rgba(255,255,255,.07); --well-hi:rgba(255,255,255,.13); --hair:rgba(255,255,255,.165); --line2:#3a3a3f; --input-line:#6a6a70; --off:#56565c;
+  --text:#f4f4f2; --muted:#c2c2c6; --faint:#9c9ca2; --ink:#0b0b0c; --ink-muted:#4a4a50;
+  --accent:#c8203a; --accent-hi:#da2f4a; --accent-text:#e5405a; --warn:#f2b84b; --bad:#ff8a80;
+  --next:#f4f4f2; --alt:#9c9ca2; --canvas:#0d0d0f; --grid:#1c1c20; --grid0:#3a3a3f; --grid-text:#9c9ca2;
+  --title:UFXTitle,"Fira Sans Extra Condensed","Arial Narrow",Impact,sans-serif;
+  --body:UFX,"Fira Sans","Segoe UI",system-ui,-apple-system,Arial,sans-serif;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--text);font:var(--font);overflow:hidden;user-select:none}
+body{background:var(--bg);color:var(--text);font:400 15px/1.35 var(--body);overflow:hidden;user-select:none}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(8,8,10,.62),rgba(8,8,10,.86)),url(/ui/lot.jpg) center/cover}
 button,input,select,textarea{font:inherit;color:inherit}
-#app{display:grid;width:100vw;height:100vh;grid-template-rows:34px minmax(0,1fr) 26px;grid-template-columns:260px minmax(0,1fr) 340px;gap:2px;background:var(--line)}
-#top{grid-column:1/4;background:var(--panel);display:flex;align-items:center;gap:6px;padding:0 8px;white-space:nowrap;overflow:hidden}
-#top .brand{font-weight:600;letter-spacing:.2px;margin-right:6px}
-#top .brand b{color:var(--accent)}
-#top .sp{flex:1}
-#top select,#top .tabs,#top .btn{flex:none}
-.btn{background:var(--head);border:1px solid var(--btn-edge);border-radius:var(--r);padding:3px 10px;cursor:pointer;min-height:24px}
-.btn:hover{background:var(--btn-hover)}
-.btn:active{background:var(--btn-active)}
-.btn.pri{background:var(--accent2);border-color:transparent;color:#fff}
-.btn.pri:hover{background:var(--accent2);filter:brightness(1.12)}
-.btn.go{background:#3f6d2f;border-color:#2c4d21;color:#fff}
-.btn.go:hover{background:#4d8539}
-.btn.stop{background:#7a3330;border-color:#572422;color:#fff}
-.btn.stop:hover{background:#934039}
-.btn.sm{padding:1px 7px;min-height:20px;font-size:12px}
-.btn[disabled]{opacity:.45;cursor:default}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--bad);margin-right:5px;vertical-align:-1px}
-.dot.on{background:var(--ok)} .dot.half{background:var(--warn)}
+button{border:0;background:none;padding:0;cursor:pointer}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--light);outline-offset:2px}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--off)}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+#app{display:grid;width:100vw;height:100vh;padding:0 32px;grid-template-rows:60px 72px minmax(0,1fr) 56px;grid-template-columns:300px minmax(0,1fr) 400px;column-gap:20px}
+/* sections on top, with the red line under the open one */
+#top{grid-column:1/4;display:flex;align-items:center;gap:26px;white-space:nowrap}
+.cap{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:3px;background:var(--cap);color:var(--light);font-size:13px;font-weight:600}
+#top .tabs{display:flex;gap:28px}
+#top .tabs button{height:36px;padding-top:3px;font-size:18px;font-weight:500;color:var(--muted);border-bottom:3px solid transparent}
+#top .tabs button:hover{color:var(--text)}
+#top .tabs button.on{color:#fff;border-color:var(--accent-text)}
+.sp{flex:1}
+.quiet{color:var(--muted);font-weight:500}
+.quiet:hover{color:#fff}
+/* the quest's name and what is done with it */
+#head{grid-column:1/4;display:flex;align-items:center;gap:10px;min-width:0;padding-bottom:12px}
+#head h1{margin:0;font:800 42px/1.1 var(--title);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:60px}
+#head select{width:190px;flex:none;margin-left:14px}
+#dirty{color:var(--warn);font-weight:500;white-space:nowrap;margin-left:6px}
+.btn{background:var(--button);color:var(--light);font-weight:600;padding:0 18px;height:40px;white-space:nowrap;flex:none}
+.btn:hover{background:var(--light);color:var(--ink)}
+.btn.main{background:var(--accent);color:#fff}
+.btn.main:hover{background:var(--accent-hi);color:#fff}
+.btn.sm{height:32px;padding:0 12px;font-size:14px}
+.btn[disabled]{color:var(--faint);background:var(--button);opacity:.55;cursor:default}
 .pane{background:var(--panel);display:flex;flex-direction:column;min-width:0;min-height:0}
-.phead{background:var(--head);padding:5px 8px;font-weight:600;display:flex;align-items:center;gap:6px;flex:none}
-.phead .sp{flex:1}
+.phead{display:flex;align-items:center;gap:12px;padding:14px 16px 10px;flex:none;min-width:0}
+.phead h2,.cardh h2{margin:0;font:800 26px/1.1 var(--title)}
 .pbody{overflow:auto;flex:1;min-height:0}
-#center{display:grid;grid-template-rows:minmax(0,1fr) 2px 190px;grid-template-columns:minmax(0,1fr);background:var(--line);min-width:0;min-height:0}
-#steps{list-style:none;margin:0;padding:4px}
-#steps li{display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:var(--r);cursor:pointer}
-#steps li:hover{background:var(--panel2)}
-#steps li.sel{background:var(--accent2);color:#fff}
-#steps li.run{box-shadow:inset 3px 0 0 var(--ok)}
-#steps .n{color:var(--dim);width:18px;text-align:right;font-variant-numeric:tabular-nums}
-#steps li.sel .n{color:#eef3fc}
+.words{display:flex;gap:16px;font-size:14px}
+.words button{color:var(--faint);font-weight:500;white-space:nowrap}
+.words button:hover{color:var(--text)}
+.words button.on{color:#fff}
+#center{display:grid;grid-template-rows:minmax(0,1fr) 236px;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;min-height:0}
+/* rows: the chosen one is white with dark letters */
+#steps{list-style:none;margin:0;padding:0 0 12px}
+#steps li{display:flex;align-items:center;gap:10px;min-height:46px;padding:4px 14px 4px 16px;cursor:pointer;font-weight:500}
+#steps li:hover{background:var(--well)}
+#steps li.sel{background:var(--light);color:var(--ink)}
+#steps li.run{box-shadow:inset 4px 0 0 var(--accent)}
+#steps .n{color:var(--faint);width:16px;text-align:right;font-variant-numeric:tabular-nums}
+#steps li.sel .n{color:var(--ink-muted)}
 #steps .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ico{width:18px;height:18px;flex:none;border-radius:3px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#111}
-.k0{background:#e8a33d}.k1{background:#d9c85a}.k2{background:#5fb0e8}.k3{background:#b58ae6}.k4{background:#4fb3a5}.k5{background:#d9705a}.k6{background:#8fae4f}.k7{background:#c9a24a}.k8{background:#7d93b8}.k9{background:#b8566a}.k10{background:#a4639c}.kq{background:#9a9aa0}
-canvas{display:block;width:100%;height:100%;background:var(--canvas);cursor:grab}
+.ico{width:20px;height:20px;flex:none}
+.ico svg{display:block;width:20px;height:20px}
+.gl{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.acts{display:flex;flex:none;margin:-6px -6px 0 auto}
+.acts button{width:32px;height:32px;display:grid;place-items:center;color:var(--muted)}
+.acts svg{width:17px;height:17px}
+.acts button:hover{background:var(--light);color:var(--ink)}
+.acts button[disabled]{opacity:.3;cursor:default;background:none;color:var(--muted)}
+#steps li.grp{cursor:default;color:var(--faint);font-size:14px;min-height:0;padding:20px 16px 6px}
+#steps li.grp:hover{background:none}
+#steps li.ent{min-height:36px;font-weight:400;color:var(--muted)}
+#steps li.ent .who{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#steps li.ent .at{color:var(--faint);font-size:13px;flex:none}
+.empty{color:var(--muted);padding:14px 16px;line-height:1.5}
+canvas{display:block;width:100%;height:100%;cursor:grab}
 canvas.drag{cursor:grabbing}
 #mapwrap{position:relative;flex:1;min-height:0}
-#maphint{position:absolute;left:8px;bottom:6px;color:var(--dim);font-size:12px;pointer-events:none}
-#flow{width:100%;height:100%;display:block;background:var(--canvas)}
-#flowwrap{overflow:auto;flex:1;min-height:0}
-.sec{border-bottom:1px solid var(--line)}
-.sec>h4{margin:0;padding:6px 8px;background:var(--panel2);font-size:12px;font-weight:600;cursor:pointer;display:flex;gap:6px;align-items:center}
-.sec>h4:before{content:"▾";color:var(--dim);font-size:10px}
-.sec.shut>h4:before{content:"▸"}
-.sec.shut>.rows{display:none}
-.rows{padding:6px 8px 8px;display:grid;grid-template-columns:118px 1fr;gap:5px 8px;align-items:center}
-.rows label{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rows .wide{grid-column:1/3}
-.rows .note{grid-column:1/3;color:var(--dim);font-size:12px;line-height:1.35;user-select:text}
-input[type=text],input[type=number],select,textarea{background:var(--field);border:1px solid var(--edge);border-radius:var(--r);padding:3px 6px;width:100%;min-width:0;user-select:text}
-#maphint{background:var(--panel);padding:2px 7px;border-radius:var(--r);opacity:.9}
-#settings{position:fixed;right:8px;top:40px;width:320px;background:var(--panel);border:1px solid var(--edge);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:20;display:none}
-#settings.open{display:block}
-#settings h4{margin:0;padding:8px 10px;background:var(--head);border-radius:6px 6px 0 0;font-size:13px}
-#settings .rows{grid-template-columns:110px 1fr}
-input[type=color]{width:44px;height:26px;padding:1px;background:var(--field);border:1px solid var(--edge);border-radius:var(--r)}
-input:focus,select:focus,textarea:focus{outline:1px solid var(--accent2);outline-offset:0}
-textarea{resize:vertical;min-height:44px;line-height:1.35}
-.xyz{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-.hrow{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
-.cnt{color:var(--dim);font-size:11px;text-align:right}
-.cnt.over{color:var(--bad)}
-#status{grid-column:1/4;background:var(--panel);display:flex;align-items:center;gap:14px;padding:0 8px;color:var(--dim);white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
-#status b{color:var(--text);font-weight:500}
-#status .sp{flex:1}
-#toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:var(--toast);border:1px solid var(--edge);box-shadow:0 6px 18px rgba(0,0,0,.25);border-radius:6px;padding:8px 14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:70vw}
-#toast.show{opacity:1}
-#toast.bad{border-color:var(--bad)}
-.empty{color:var(--dim);padding:18px 12px;line-height:1.5}
-.tools{display:flex;gap:4px;flex-wrap:wrap;padding:6px 8px;border-top:1px solid var(--line);flex:none}
-.legend{display:flex;gap:12px;color:var(--dim);font-size:12px;font-weight:400}
-.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
-.tabs{display:flex;gap:2px;background:var(--field);border:1px solid var(--btn-edge);border-radius:6px;padding:2px;margin-right:6px}
-.tabs button{border:0;background:transparent;border-radius:4px;padding:3px 12px;cursor:pointer}
-.tabs button.on{background:var(--accent2);color:#fff}
-body.nodes #center{grid-template-rows:minmax(0,1fr)}
-body.nodes #center>:nth-child(1),body.nodes #center>:nth-child(2){display:none}
-#steps li.grp{cursor:default;color:var(--dim);font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding-top:12px}
-#steps li.grp:hover{background:none}
-#steps li.ent{padding-left:28px}
-#steps li.ent .who{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#steps li.ent .at{color:var(--dim);font-size:12px}
-#steps i.pt{width:9px;height:9px;border-radius:50%;flex:none}
-.chk{grid-column:1/3;display:flex;gap:8px;align-items:flex-start;padding:3px 4px;border-radius:var(--r);cursor:pointer;line-height:1.35;user-select:text}
-.chk:hover{background:var(--panel2)}
-.chk i{width:9px;height:9px;border-radius:50%;flex:none;margin-top:4px;background:var(--ok)}
-.chk.bad i{background:var(--bad)} .chk.warn i{background:var(--warn);border-radius:2px;transform:rotate(45deg)}
+#maphint{position:absolute;left:0;right:0;bottom:0;padding:22px 16px 8px;color:var(--muted);font-size:13px;pointer-events:none;background:linear-gradient(transparent,rgba(8,8,10,.85))}
+.facts{display:flex;gap:14px;color:var(--faint);font-size:14px;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+.facts b{color:var(--text);font-weight:500}
+#flow{width:100%;height:100%;display:block}
+#flow text{font-family:var(--body)}
 #flow .port{cursor:crosshair}
-#addmenu{position:fixed;width:270px;background:var(--panel);border:1px solid var(--edge);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:20;display:none;padding:4px;max-height:calc(100vh - 60px);overflow-y:auto}
+#flowwrap{overflow:auto;flex:1;min-height:0}
+.legend{display:flex;gap:16px;color:var(--faint);font-size:13px}
+.legend i{display:inline-block;width:20px;height:0;border-top:2px solid var(--next);vertical-align:middle;margin-right:7px}
+.legend i.two{border-top:2px dashed var(--alt)}
+/* the card of the chosen step */
+.cardh{padding:18px 20px 12px}
+.cardh>div{display:flex;align-items:flex-start;gap:8px}
+.cardh small{color:var(--muted);font-size:14px;font-weight:500;margin-bottom:2px}
+.cardh h2{font-size:32px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sec{border-top:1px solid var(--hair);margin:0 20px}
+.sec>h4{margin:0;padding:13px 0;font-size:16px;font-weight:600;cursor:pointer;display:flex;align-items:center}
+.sec>h4:after{content:"";margin-left:auto;margin-right:4px;width:7px;height:7px;border:solid var(--faint);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.sec.shut>h4:after{transform:rotate(-45deg)}
+.sec>h4:hover:after{border-color:#fff}
+.sec.shut>.rows{display:none}
+.rows{padding:0 0 18px;display:grid;grid-template-columns:124px minmax(0,1fr);gap:8px 12px;align-items:center}
+.rows label{color:var(--muted);line-height:1.25;overflow-wrap:anywhere}
+.rows .wide,.rows .note{grid-column:1/3}
+.rows .note{color:var(--faint);font-size:14px;line-height:1.4;user-select:text}
+input[type=text],input[type=number],select,textarea{background:var(--input);border:1px solid var(--line2);border-radius:0;padding:6px 10px;min-height:36px;width:100%;min-width:0;user-select:text}
+input:hover,select:hover,textarea:hover{border-color:var(--input-line)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--light)}
+select{appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(-45deg,transparent 50%,var(--muted) 50%);background-size:5px 5px;background-position:right 15px center,right 10px center;background-repeat:no-repeat}
+select option{background:var(--raised);color:var(--text)}
+textarea{resize:vertical;min-height:58px;line-height:1.35;display:block}
+.xyz{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.xyz input{padding:6px;text-align:center;appearance:textfield}
+.xyz input::-webkit-inner-spin-button{display:none}
+.hrow{display:flex;gap:8px;align-items:center}
+.hrow.wide{flex-wrap:wrap}
+.hrow>input,.hrow>select{flex:1}
+.hrow.shot{margin-top:10px;gap:4px}
+.hrow.shot b{font-size:15px;font-weight:600}
+.hrow.shot .btn{padding:0 9px}
+.cnt{color:var(--faint);font-size:12px;text-align:right;height:0;overflow:visible;transform:translateY(-19px);padding-right:7px;pointer-events:none;opacity:0}
+div:focus-within>.cnt,.cnt.over{opacity:1}
+.cnt.over{color:var(--bad)}
+.sw{display:flex;align-items:center;justify-content:flex-end;gap:12px;font-weight:600;min-height:36px;width:100%}
+.sw i{width:44px;height:22px;border-radius:11px;background:var(--off);position:relative;flex:none}
+.sw i:after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.sw.on i{background:var(--accent)}
+.sw.on i:after{left:25px}
+.chk{grid-column:1/3;display:flex;gap:12px;align-items:flex-start;padding:9px 12px;background:var(--well);line-height:1.35;user-select:text}
+.chk.bad,.chk.warn{cursor:pointer}
+.chk.bad:hover,.chk.warn:hover{background:var(--well-hi)}
+.chk i{width:4px;align-self:stretch;flex:none;background:var(--light)}
+.chk.bad i{background:var(--bad)} .chk.warn i{background:var(--warn)}
+/* the keys below, and what the game says */
+#status{grid-column:1/4;display:flex;align-items:center;gap:22px;color:var(--faint);white-space:nowrap;overflow:hidden;font-size:14px}
+#status .key{display:flex;align-items:center;gap:9px;color:#dadadc;font-size:15px;flex:none}
+#status b{color:var(--text);font-weight:500}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:8px;vertical-align:1px}
+.dot.on{background:var(--light)} .dot.half{background:var(--warn)}
+#toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);background:var(--raised);border:1px solid var(--line2);border-left:4px solid var(--light);padding:13px 20px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none;max-width:70vw;z-index:40}
+#toast.show{opacity:1}
+#toast.bad{border-left-color:var(--bad)}
+#addmenu{position:fixed;width:400px;background:var(--raised);border:1px solid var(--line2);z-index:20;display:none;max-height:calc(100vh - 246px);overflow-y:auto}
 #addmenu.open{display:block}
-#addmenu .it{display:flex;gap:9px;align-items:center;padding:7px 8px;border-radius:var(--r);cursor:pointer}
-#addmenu .it:hover{background:var(--panel2)}
+#addmenu .it{display:flex;gap:14px;align-items:center;padding:9px 16px;cursor:pointer;width:100%;text-align:left}
 #addmenu .it b{display:block;font-weight:600}
-#addmenu .it small{color:var(--dim);font-size:12px}
-#steps .acts{display:flex;gap:2px;flex:none}
-#steps .acts button{width:22px;height:22px;border:0;border-radius:4px;background:rgba(255,255,255,.18);color:#fff;cursor:pointer;padding:0;font-size:13px;line-height:1}
-#steps .acts button:hover{background:rgba(255,255,255,.34)}
-#steps .acts button[disabled]{opacity:.35;cursor:default}
-@media (max-width:1100px){#app{grid-template-columns:210px minmax(0,1fr) 300px}}
+#addmenu .it small{color:var(--muted);font-size:13px}
+#addmenu .it:hover,#addmenu .it:focus-visible{background:var(--light);color:var(--ink);outline:none}
+#addmenu .it:hover small,#addmenu .it:focus-visible small{color:var(--ink-muted)}
+#ask{position:fixed;inset:0;background:rgba(8,8,10,.7);display:none;place-items:center;z-index:30}
+#ask.open{display:grid}
+#ask>div{width:480px;background:var(--raised);border:1px solid var(--line2);padding:26px 28px}
+#ask h2{margin:0 0 8px;font:800 30px/1.1 var(--title)}
+#ask p{margin:0 0 22px;color:var(--muted)}
+#ask .hrow .btn{flex:1}
+body.nodes #center{grid-template-rows:minmax(0,1fr)}
+body.nodes #center>:nth-child(1){display:none}
+@media (max-width:1500px){#app{padding:0 20px;grid-template-columns:260px minmax(0,1fr) 360px;column-gap:14px}.rows{grid-template-columns:108px minmax(0,1fr)}.wideonly{display:none!important}#head h1{font-size:36px}}
+@media (max-width:1150px){#app{grid-template-columns:210px minmax(0,1fr) 320px}#head select{width:130px}.btn{padding:0 12px}#status .key{display:none}}
+@media (max-height:760px){#center{grid-template-rows:minmax(0,1fr) 200px}}
 </style>
 </head>
 <body>
 <div id="app">
   <div id="top">
-    <span class="brand">Ultimate<b>FIX</b>DP · <span data-t="Редактор квестів|Quest editor"></span></span>
+    <span class="cap">Q</span>
     <span class="tabs"><button id="wsScene" data-t="Сцена|Scene"></button><button id="wsNodes" data-t="Вузли|Nodes"></button></span>
-    <label data-t="Слот|Slot"></label>
-    <select id="slot" style="width:150px"></select>
-    <button class="btn pri" id="save" data-t="Зберегти|Save" title="Ctrl+S"></button>
-    <button class="btn" id="reload" data-t="Перечитати|Reload"></button>
-    <span style="width:10px"></span>
-    <button class="btn go" id="run" data-t="▶ Запустити|▶ Run"></button>
-    <button class="btn" id="restart" data-t="⟲ З першого кроку|⟲ From step 1"></button>
-    <button class="btn stop" id="stop" data-t="■ Зупинити|■ Stop"></button>
+    <span class="cap">E</span>
     <span class="sp"></span>
-    <button class="btn" id="import" data-t="Імпорт файлу|Import file"></button>
-    <button class="btn" id="export" data-t="Експорт файлу|Export file"></button>
-    <button class="btn" id="setbtn" data-t="Налаштування|Settings"></button>
-    <button class="btn" id="lang">EN</button>
+    <button class="quiet" id="reload" data-t="Перечитати з гри|Read again"></button>
+    <button class="quiet" id="import" data-t="Відкрити файл|Open a file"></button>
+    <button class="quiet" id="export" data-t="Зберегти у файл|Save to a file"></button>
+    <button class="quiet" id="lang"></button>
     <input type="file" id="file" accept=".ini,.txt" hidden>
+  </div>
+  <div id="head">
+    <h1 id="qname"></h1>
+    <select id="slot"></select>
+    <span id="dirty"></span>
+    <span class="sp"></span>
+    <button class="btn" id="save" data-t="Зберегти|Save"></button>
+    <button class="btn" id="stop" data-t="Зупинити|Stop"></button>
+    <button class="btn" id="restart" data-t="З першого кроку|From step 1"></button>
+    <button class="btn main" id="run" data-t="Запустити у грі|Run in the game"></button>
   </div>
 
   <div class="pane">
-    <div class="phead"><span data-t="Квест і кроки|Quest and steps"></span><span id="dirty" style="color:var(--warn);font-weight:400"></span><span class="sp"></span><button class="btn sm pri" id="addbtn" data-t="+ Крок|+ Step"></button></div>
+    <div class="phead"><h2 data-t="Кроки|Steps"></h2><span class="sp"></span><button class="btn sm" id="addbtn" data-t="Додати крок|Add a step"></button></div>
     <div class="pbody"><ul id="steps"></ul></div>
     <div id="addmenu"></div>
   </div>
 
   <div id="center">
     <div class="pane">
-      <div class="phead"><span data-t="Мапа (вид згори)|Map (top view)"></span><span class="sp"></span>
+      <div class="phead"><h2 data-t="Мапа|Map"></h2>
+        <span class="facts"><span><span data-t="Йорк|York"></span> <b id="pos">—</b></span><span class="wideonly"><span data-t="зона|zone"></span> <b id="zone">—</b></span><span><b id="clock">—</b></span></span>
+        <span class="sp"></span>
+        <span class="words" id="setMap"></span>
         <button class="btn sm" id="fit" data-t="Показати все|Fit all"></button>
         <button class="btn sm" id="follow" data-t="До Йорка|To York"></button></div>
-      <div id="mapwrap"><canvas id="map"></canvas><div id="maphint" data-t="Колесо — масштаб · тягнути мапу — рухати · тягнути мітку — пересунути її · подвійний клік — поставити вибраний крок|Wheel zooms · drag the map to pan · drag a marker to move it · double click puts the chosen step"></div></div>
+      <div id="mapwrap"><canvas id="map"></canvas><div id="maphint" data-t="Колесо змінює масштаб. Мапу й мітки можна тягнути. Подвійний клік ставить сюди вибраний крок.|The wheel zooms. The map and the marks can be dragged. A double click puts the chosen step here."></div></div>
     </div>
-    <div></div>
     <div class="pane">
-      <div class="phead"><span data-t="Хід квесту|Quest flow"></span><span class="sp"></span>
-        <span class="legend"><span><i style="background:var(--ok)"></i><span data-t="далі / перша відповідь|next / first answer"></span></span><span><i style="background:var(--bad)"></i><span data-t="друга відповідь / час вийшов|second answer / out of time"></span></span></span></div>
+      <div class="phead"><h2 data-t="Хід квесту|Quest flow"></h2><span class="sp"></span>
+        <span class="legend"><span><i></i><span data-t="далі або перша відповідь|next or the first answer"></span></span><span><i class="two"></i><span data-t="друга відповідь або час вийшов|second answer or out of time"></span></span></span></div>
       <div id="flowwrap"><svg id="flow"></svg></div>
     </div>
   </div>
 
-  <div class="pane">
-    <div class="phead"><span data-t="Властивості|Properties"></span></div>
-    <div class="pbody" id="props"></div>
-  </div>
+  <div class="pane"><div class="pbody" id="props"></div></div>
 
   <div id="status">
-    <span><span class="dot" id="dot"></span><b id="conn"></b></span>
-    <span><span data-t="Йорк|York"></span> <b id="pos">—</b></span>
-    <span><span data-t="зона|zone"></span> <b id="zone">—</b></span>
-    <span><span data-t="час|time"></span> <b id="clock">—</b></span>
-    <span><span data-t="квест|quest"></span> <b id="qstate">—</b></span>
-    <span><span data-t="перевірка|check"></span> <b id="chk">—</b></span>
+    <span class="key"><span class="cap">Ctrl S</span><span data-t="Зберегти|Save"></span></span>
+    <span class="key"><span class="cap">Ctrl Enter</span><span data-t="Запустити|Run"></span></span>
+    <span class="key"><span class="cap">↑ ↓</span><span data-t="Крок|Step"></span></span>
+    <span class="key"><span class="cap">Del</span><span data-t="Видалити крок|Delete the step"></span></span>
     <span class="sp"></span>
-    <span id="ver"></span>
+    <span><span data-t="Перевірка:|Check:"></span> <b id="chk">—</b></span>
+    <span class="wideonly"><span data-t="Квест:|Quest:"></span> <b id="qstate">—</b></span>
+    <span><span class="dot" id="dot"></span><b id="conn"></b></span>
+    <span class="wideonly" id="ver"></span>
   </div>
 </div>
-<div id="settings">
-  <h4 data-t="Налаштування редактора|Editor settings"></h4>
-  <div class="rows">
-    <label for="setTheme" data-t="Тема|Theme"></label><select id="setTheme"></select>
-    <label for="setAccent" data-t="Колір акценту|Accent colour"></label><div class="hrow"><input type="color" id="setAccent"><button class="btn sm" id="setAccentOff" data-t="Як у темі|As the theme"></button></div>
-    <label for="setMap" data-t="Мапа гри|Game map"></label><select id="setMap"></select>
-    <div class="note" data-t="Мапу Грінвейла редактор бере з файлів гри, поки гра запущена. Налаштування зберігаються в цьому браузері.|The editor takes the map of Greenvale from the game's files while the game runs. The settings are kept in this browser."></div>
-  </div>
-</div>
+<div id="ask" role="dialog"><div><h2 id="askh"></h2><p id="askp"></p><div class="hrow"><button class="btn" id="askno"></button><button class="btn main" id="askyes"></button></div></div></div>
 <div id="toast"></div>
 
 <script>
@@ -209,15 +243,20 @@ const T = (uk, en) => (EN ? en : uk);
 function applyLang() {
   document.documentElement.lang = EN ? "en" : "uk";
   document.querySelectorAll("[data-t]").forEach(e => { const [u, n] = e.dataset.t.split("|"); e.textContent = EN ? n : u; });
-  $("lang").textContent = EN ? "UA" : "EN";
+  $("lang").textContent = EN ? "Українською" : "English";
 }
 const $ = id => document.getElementById(id);
 
 // ---------- the quest ----------
 const KIND = () => [T("Розмова з вибором", "Talk with a choice"), T("Репліка", "A line"), T("Дійти до місця", "Reach a place"), T("Дочекатися години", "Wait for an hour"),
   T("Спіймати рибу", "Catch fish"), T("Очки в дартсі", "Score at darts"), T("Мати предмет", "Have an item"), T("Мати гроші", "Have money"), T("Сісти за кермо", "Drive a car"), T("Здолати ворогів", "Defeat enemies"), T("Заставка", "A scene")];
-const KLET = ["?", "“", "◎", "◷", "≈", "⊕", "◆", "$", "▣", "✕", "▶"];
-const KCOL = ["#e8a33d", "#d9c85a", "#5fb0e8", "#b58ae6", "#4fb3a5", "#d9705a", "#8fae4f", "#c9a24a", "#7d93b8", "#b8566a", "#a4639c"];
+// the picture of each kind, drawn with lines on 20 x 20
+const KPIC = ["M3 4h14v9h-7l-4 4v-4H3zM7 8.5h6", "M3 4h14v9h-7l-4 4v-4H3z", "M10 18s5.5-5.6 5.5-9.6a5.5 5.5 0 0 0-11 0C4.5 12.4 10 18 10 18zM10 10.3a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8z",
+  "M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM10 5.8V10l3 2", "M2.5 10c3-4.6 8-4.6 11.5 0-3.5 4.6-8.5 4.6-11.5 0zM14 10l3.5-3.3v6.6zM6.3 9.3v.1",
+  "M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM10 13.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM10 10v.1", "M3 7h14v10H3zM7 7V3.5h6V7M3 11h14", "M2.5 5h15v10h-15zM10 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM5.3 10v.1M14.7 10v.1",
+  "M2.5 11l2-5.5h11l2 5.5v4.5h-15zM2.5 11h15M5.8 13.3v.1M14.2 13.3v.1", "M4 4l12 12M16 4L4 16", "M2.5 4h15v12h-15zM8.3 7.5v5l4-2.5z"];
+const PIC = { quest: "M5 2.5h10v15l-5-3.5-5 3.5z", who: "M10 9.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6zM3.5 17.5c.6-4 3-5.7 6.5-5.7s5.9 1.7 6.5 5.7", up: "M10 16V4M5 9l5-5 5 5", down: "M10 4v12M5 11l5 5 5-5", copy: "M7 7h10v10H7zM13 7V3H3v10h4", del: "M5 5l10 10M15 5L5 15" };
+const pic = d => '<svg viewBox="0 0 20 20"><path class="gl" d="' + d + '"/></svg>';
 const FISH = () => [[0, T("будь-яка риба", "any fish")], [1, T("будь-який улов", "any catch")]].concat([117, 118, 119].map(id => { const c = lists.items.find(x => x.id === id); return [id, c ? c.name : "#" + id]; }));
 const STEP_NUM = ["Kind", "Resident", "Placed", "X", "Y", "Z", "Yaw", "MotionSet", "Motion", "Radius", "Zone", "Hour", "NextYes", "NextNo", "GiveItem", "GiveCount", "Money", "GoalItem", "GoalCount", "Take", "Limit", "Car", "SetHour", "Weather", "Teleport", "TX", "TY", "TZ", "TYaw", "CarPlace", "CarX", "CarY", "CarZ", "CarYaw"];
 const STEP_TXT = ["Title", "Line", "Question", "Yes", "No", "AfterYes", "AfterNo"];
@@ -310,6 +349,20 @@ async function api(path, opt) {
   return r;
 }
 function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.className = "show" + (bad ? " bad" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ""), bad ? 5000 : 2200); }
+// A question over the page, as the menu asks: the answer is true or false.
+function ask(head, body, yes) {
+  return new Promise(done => {
+    const was = document.activeElement, end = v => { $("ask").classList.remove("open"); document.removeEventListener("keydown", key, true); if (was && was.focus) was.focus(); done(v); };
+    const key = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(false); } else if (e.key !== "Tab" && e.key !== "Enter" && e.key !== " ") e.stopPropagation(); };
+    $("askh").textContent = head; $("askp").textContent = body; $("askyes").textContent = yes; $("askno").textContent = T("Скасувати", "Cancel");
+    $("askyes").onclick = () => end(true); $("askno").onclick = () => end(false);
+    document.addEventListener("keydown", key, true); $("ask").classList.add("open"); $("askno").focus();
+  });
+}
+function setTitles() {
+  const name = clean(Q.Name) || T("Новий квест", "New quest"); $("qname").textContent = name; $("qname").title = name;
+  const c = $("cardt"); if (c) c.textContent = sel < 0 ? name : stepName(Q.steps[sel], sel);
+}
 function setDirty(v) { dirty = v; $("dirty").textContent = v ? T("не збережено", "unsaved") : ""; }
 async function loadSlot(n) {
   slot = n; sel = -1;
@@ -330,7 +383,7 @@ async function cmd(q) { try { await api("/api/cmd?" + q, { method: "POST" }); re
 async function poll() {
   try { live = await (await api("/api/state")).json(); online = true; } catch (e) { online = false; live = null; }
   if (online && SET.map !== "grid") loadTiles();
-  if (online && !langPicked && typeof live.lang === "number" && EN !== (live.lang === 1)) { EN = live.lang === 1; applyLang(); renderAll(); setDirty(dirty); }
+  if (online && !langPicked && typeof live.lang === "number" && EN !== (live.lang === 1)) { EN = live.lang === 1; applyLang(); fillSettings(); renderAll(); setDirty(dirty); }
   const d = $("dot");
   d.className = "dot" + (online ? (live.inGame ? " on" : " half") : "");
   $("conn").textContent = !online ? T("гри немає", "no game") : live.inGame ? (live.free ? T("гра на зв'язку", "game connected") : T("у грі сцена або меню", "a scene or a menu in the game")) : T("гра в головному меню", "the game is in its main menu");
@@ -361,8 +414,8 @@ function renderSteps() {
   const ul = $("steps"); ul.innerHTML = "";
   const root = document.createElement("li");
   root.className = sel === -1 ? "sel" : "";
-  root.innerHTML = '<span class="ico kq">Q</span><span class="t"></span>';
-  root.querySelector(".t").textContent = Q.Name || T("(квест без назви)", "(unnamed quest)");
+  root.innerHTML = '<span class="ico">' + pic(PIC.quest) + '</span><span class="t"></span>';
+  root.querySelector(".t").textContent = T("Про квест", "About the quest");
   root.onclick = () => select(-1);
   ul.appendChild(root);
   Q.steps.forEach((s, i) => {
@@ -370,38 +423,30 @@ function renderSteps() {
     li.className = (sel === i ? "sel" : "");
     li.innerHTML = '<span class="n"></span><span class="ico"></span><span class="t"></span>';
     li.children[0].textContent = i + 1;
-    li.children[1].className = "ico k" + s.Kind; li.children[1].textContent = KLET[s.Kind];
+    li.children[1].innerHTML = pic(KPIC[s.Kind]);
     li.children[2].textContent = stepName(s, i);
     li.onclick = () => select(i);
-    if (sel === i) {  // what can be done with the chosen step, in its own row
-      const acts = document.createElement("span"); acts.className = "acts";
-      const act = (sign, tip, fn, off) => { const b = document.createElement("button"); b.textContent = sign; b.title = tip; b.disabled = !!off; b.onclick = e => { e.stopPropagation(); fn(); }; acts.appendChild(b); };
-      act("↑", T("Вище", "Move up"), () => moveStep(-1), i === 0);
-      act("↓", T("Нижче", "Move down"), () => moveStep(1), i === Q.steps.length - 1);
-      act("⧉", T("Дублювати", "Duplicate"), dupStep, Q.steps.length >= MAXSTEPS);
-      act("✕", T("Видалити крок", "Delete the step"), removeStep);
-      li.appendChild(acts);
-    }
     ul.appendChild(li);
   });
   const ents = [];
   Q.steps.forEach((s, i) => {
-    if (s.Kind <= 1 || (s.Kind === 10 && s.Resident)) { let e = ents.find(e => e.kind === "who" && e.id === s.Resident); if (!e) ents.push(e = { kind: "who", id: s.Resident, name: resName(s.Resident), col: "#5b8fd6", steps: [] }); e.steps.push(i); }
-    if (s.Car) { const c = lists.cars.find(c => c.id === s.Car); ents.push({ kind: "car", name: c ? c.name : T("машина", "car") + " " + s.Car, col: "#c98a4a", steps: [i] }); }
-    if (s.Kind === 2) ents.push({ kind: "place", name: s.Title || T("місце", "place"), col: "#5fb0e8", steps: [i] });
+    if (s.Kind <= 1 || (s.Kind === 10 && s.Resident)) { let e = ents.find(e => e.kind === "who" && e.id === s.Resident); if (!e) ents.push(e = { kind: "who", id: s.Resident, name: resName(s.Resident), pic: PIC.who, steps: [] }); e.steps.push(i); }
+    if (s.Car) { const c = lists.cars.find(c => c.id === s.Car); ents.push({ kind: "car", name: c ? c.name : T("машина", "car") + " " + s.Car, pic: KPIC[8], steps: [i] }); }
+    if (s.Kind === 2) ents.push({ kind: "place", name: s.Title || T("місце", "place"), pic: KPIC[2], steps: [i] });
   });
   if (ents.length) {
-    const h = document.createElement("li"); h.className = "grp"; h.textContent = T("У сцені", "In the scene"); ul.appendChild(h);
+    const h = document.createElement("li"); h.className = "grp"; h.textContent = T("Хто і що у квесті", "Who and what is in it"); ul.appendChild(h);
     for (const e of ents) {
-      const li = document.createElement("li"); li.className = "ent"; li.innerHTML = '<i class="pt"></i><span class="who"></span><span class="at"></span>';
-      li.children[0].style.background = e.col; li.children[1].textContent = e.name;
+      const li = document.createElement("li"); li.className = "ent"; li.innerHTML = '<span class="ico">' + pic(e.pic) + '</span><span class="who"></span><span class="at"></span>';
+      li.children[1].textContent = e.name;
       li.children[2].textContent = (e.steps.length > 1 ? T("кроки ", "steps ") : T("крок ", "step ")) + e.steps.map(i => i + 1).join(", ");
       li.onclick = () => select(e.steps[0]); ul.appendChild(li);
     }
   }
-  if (!Q.steps.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = T("Кроків ще немає. Додайте перший кнопками нижче.", "No steps yet. Add the first one with the buttons below."); ul.appendChild(e); }
+  setTitles();
+  if (!Q.steps.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = T("Кроків ще немає. Додайте перший кнопкою вгорі.", "No steps yet. Add the first one with the button above."); ul.appendChild(e); }
 }
-function select(i) { sel = i; renderAll(); }
+function select(i) { if (sel !== i) $("props").scrollTop = 0; sel = i; renderAll(); }
 function addStep(kind) {
   if (Q.steps.length >= MAXSTEPS) { toast(T("Не більше 16 кроків", "No more than 16 steps"), true); return; }
   const s = newStep(kind), at = sel < 0 ? Q.steps.length : sel + 1;
@@ -460,6 +505,11 @@ function pick(obj, key, options, heavy) {
   e.onchange = () => { obj[key] = parseInt(e.value); changed(!heavy); };
   return e;
 }
+function flip(obj, key, heavy) {  // a yes or no: the menu's switch
+  const b = document.createElement("button"); b.className = "sw"; b.setAttribute("role", "switch");
+  const show = () => { const on = !!obj[key]; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); b.innerHTML = "<span></span><i></i>"; b.firstChild.textContent = on ? T("Увімк.", "On") : T("Вимк.", "Off"); };
+  b.onclick = () => { obj[key] = obj[key] ? 0 : 1; show(); changed(!heavy); }; show(); return b;
+}
 function xyz(obj, kx, ky, kz) { const d = document.createElement("div"); d.className = "xyz"; for (const k of [kx, ky, kz]) d.appendChild(num(obj, k, null, null, 1000)); return d; }
 function button(label, fn, cls) { const b = document.createElement("button"); b.className = "btn sm " + (cls || ""); b.textContent = label; b.onclick = fn; return b; }
 function needGame() { if (live && live.inGame) return true; toast(T("Потрібна запущена гра з завантаженим збереженням", "It needs the running game with a save loaded"), true); return false; }
@@ -469,16 +519,26 @@ function nextOptions(i) {
   return o;
 }
 function renderProps() {
-  const P = $("props"); const keep = P.scrollTop; P.innerHTML = "";
+  const P = $("props"); const keep = P.scrollTop; P.innerHTML = '<div class="cardh"><div><small></small></div><h2 id="cardt"></h2></div>';
+  P.querySelector("small").textContent = sel < 0 ? T("Про квест", "About the quest") : T("Крок ", "Step ") + (sel + 1) + ". " + KIND()[Q.steps[sel].Kind]; setTitles();
+  if (sel >= 0) {  // what can be done with the chosen step
+    const acts = document.createElement("span"); acts.className = "acts";
+    const act = (sign, tip, fn, off) => { const b = document.createElement("button"); b.innerHTML = pic(PIC[sign]); b.title = tip; b.setAttribute("aria-label", tip); b.disabled = !!off; b.onclick = fn; acts.appendChild(b); };
+    act("up", T("Вище", "Move up"), () => moveStep(-1), sel === 0);
+    act("down", T("Нижче", "Move down"), () => moveStep(1), sel === Q.steps.length - 1);
+    act("copy", T("Дублювати", "Duplicate"), dupStep, Q.steps.length >= MAXSTEPS);
+    act("del", T("Видалити крок", "Delete the step"), removeStep);
+    P.querySelector(".cardh>div").appendChild(acts);
+  }
   if (sel < 0) {
-    const r = section("q", T("Квест", "Quest"));
+    const r = section("q", T("Тексти", "Texts"));
     row(r, T("Назва", "Name"), text(Q, "Name"));
     row(r, T("Автор", "Author"), text(Q, "Author"));
     row(r, T("Банер початку", "Start banner"), text(Q, "Banner"));
     row(r, T("Текст наприкінці", "End text"), text(Q, "EndText", true));
     note(r, T("Банер гра показує своїм вікном на початку квесту (порожньо = без банера). Українські літери в текстах потребують шрифту з українізатора: без нього гра не має для них клітинок.",
       "The game shows the banner in its own window when the quest starts (empty = none). Letters outside the game's font (Cyrillic without a translation's font) cannot be shown."));
-    const g = section("tools", T("Інструменти сцени (одразу в грі)", "Scene tools (in the game at once)"));
+    const g = section("tools", T("Підготувати гру до перевірки", "Prepare the game for a test"));
     const hr = { v: live && live.hour >= 0 ? live.hour : 12 }, we = { v: 1 }, car = { v: 1 }, it = { v: 100, n: 1 };
     const h1 = document.createElement("div"); h1.className = "hrow"; h1.append(num(hr, "v", 0, 23), button(T("Поставити годину", "Set the hour"), () => needGame() && cmd("do=hour&v=" + hr.v)));
     row(g, T("Година", "Hour"), h1);
@@ -495,7 +555,7 @@ function renderProps() {
     P.scrollTop = keep; return;
   }
   const s = Q.steps[sel], i = sel;
-  let r = section("s", T("Крок ", "Step ") + (i + 1));
+  let r = section("s", T("Основне", "Basics"));
   const kinds = pick(s, "Kind", KIND().map((n, k) => [k, n]), true), kindSet = kinds.onchange;
   kinds.onchange = () => { kindSet(); if (s.Kind !== 10 && !s.Resident) s.Resident = 6; if (s.Kind === 10 && s.Placed === 2) s.Placed = 0; changed(); };
   row(r, T("Вид", "Kind"), kinds);
@@ -512,7 +572,7 @@ function renderProps() {
       row(r, "X  Y  Z", xyz(s, "X", "Y", "Z"));
       row(r, T("Поворот", "Heading"), num(s, "Yaw", null, null, 1000));
       const h = document.createElement("div"); h.className = "hrow wide";
-      h.append(button(T("Поставити там, де зараз Йорк", "Put where York stands now"), () => { if (!needGame()) return; s.X = live.x; s.Y = live.y; s.Z = live.z; s.Yaw = live.yaw; changed(); }, "pri"),
+      h.append(button(T("Поставити там, де зараз Йорк", "Put where York stands now"), () => { if (!needGame()) return; s.X = live.x; s.Y = live.y; s.Z = live.z; s.Yaw = live.yaw; changed(); }),
         button(T("Йорка сюди", "York here"), () => needGame() && cmd(`do=tele&x=${s.X}&y=${s.Y}&z=${s.Z}&yaw=${s.Yaw}`)));
       r.appendChild(h);
     }
@@ -537,7 +597,7 @@ function renderProps() {
     row(r, T("Радіус, м", "Radius, m"), num(s, "Radius", 2, 500));
     row(r, T("Зона", "Zone"), num(s, "Zone", -1, 255));
     const h = document.createElement("div"); h.className = "hrow wide";
-    h.append(button(T("Місце там, де зараз Йорк", "The place where York stands now"), () => { if (!needGame()) return; s.X = live.x; s.Y = live.y; s.Z = live.z; s.Zone = live.zone; changed(); }, "pri"),
+    h.append(button(T("Місце там, де зараз Йорк", "The place where York stands now"), () => { if (!needGame()) return; s.X = live.x; s.Y = live.y; s.Z = live.z; s.Zone = live.zone; changed(); }),
       button(T("Йорка сюди", "York here"), () => needGame() && cmd(`do=tele&x=${s.X}&y=${s.Y}&z=${s.Z}&yaw=0`)));
     r.appendChild(h);
     note(r, T("Крок виконано, коли Йорк опиняється в колі. Зона: 0 = Грінвейл надворі, інші числа це приміщення; -1 = будь-де.", "The step is done when York is inside the circle. Zone: 0 = Greenvale outdoors, other numbers are interiors; -1 = anywhere."));
@@ -554,12 +614,12 @@ function renderProps() {
     r = section("goal", T("Предмет при собі", "An item carried"));
     row(r, T("Предмет", "Item"), pick(s, "GoalItem", itemOptions(s.GoalItem), true));
     row(r, T("Скільки", "How many"), num(s, "GoalCount", 1, 99));
-    if (s.GoalItem > 66) row(r, T("Забрати", "Take it away"), pick(s, "Take", [[0, T("ні, лишити гравцеві", "no, the player keeps it")], [1, T("так, коли крок виконано", "yes, when the step is done")]]));
+    if (s.GoalItem > 66) row(r, T("Забрати, коли виконано", "Take it when done"), flip(s, "Take"));
     note(r, T("Рахується те, що Йорк має при собі, а не у сховищі. Якщо предмет уже є, крок виконається одразу.", "Counts what York carries, not what lies in the storage. If he has it already, the step is done at once."));
   } else if (s.Kind === 7) {
     r = section("goal", T("Гроші", "Money"));
     row(r, T("Сума, $", "Sum, $"), num(s, "GoalCount", 1, 99999));
-    row(r, T("Забрати", "Take it away"), pick(s, "Take", [[0, T("ні, лишити гравцеві", "no, the player keeps it")], [1, T("так, коли крок виконано", "yes, when the step is done")]]));
+    row(r, T("Забрати, коли виконано", "Take it when done"), flip(s, "Take"));
     note(r, T("Крок виконано, коли в гаманці є ця сума.", "The step is done when the purse holds this sum."));
   } else if (s.Kind === 8) {
     r = section("goal", T("Машина", "Car"));
@@ -584,11 +644,11 @@ function renderProps() {
   }
 
   r = section("begin", T("Коли крок починається", "When the step begins"));
-  row(r, T("Перенести Йорка", "Move York"), pick(s, "Teleport", [[0, T("ні", "no")], [1, T("так, у задане місце", "yes, to a set place")]], true));
+  row(r, T("Перенести Йорка", "Move York"), flip(s, "Teleport", true));
   if (s.Teleport) {
     row(r, "X  Y  Z", xyz(s, "TX", "TY", "TZ"));
     const h = document.createElement("div"); h.className = "hrow wide";
-    h.append(button(T("Взяти місце Йорка", "Take York's place"), () => { if (!needGame()) return; s.TX = live.x; s.TY = live.y; s.TZ = live.z; s.TYaw = live.yaw; changed(); }, "pri"));
+    h.append(button(T("Взяти місце Йорка", "Take York's place"), () => { if (!needGame()) return; s.TX = live.x; s.TY = live.y; s.TZ = live.z; s.TYaw = live.yaw; changed(); }));
     r.appendChild(h);
     note(r, T("Експериментально: переносить лише в межах тієї самої зони (без завантаження локації).", "Experimental: moves York only inside the same zone (no location is loaded)."));
   }
@@ -600,7 +660,7 @@ function renderProps() {
     if (s.CarPlace === 2) {
       row(r, "X  Y  Z", xyz(s, "CarX", "CarY", "CarZ"));
       const h = document.createElement("div"); h.className = "hrow wide";
-      h.append(button(T("Взяти місце Йорка", "Take York's place"), () => { if (!needGame()) return; s.CarX = live.x; s.CarY = live.y; s.CarZ = live.z; s.CarYaw = live.yaw; changed(); }, "pri"));
+      h.append(button(T("Взяти місце Йорка", "Take York's place"), () => { if (!needGame()) return; s.CarX = live.x; s.CarY = live.y; s.CarZ = live.z; s.CarYaw = live.yaw; changed(); }));
       r.appendChild(h);
       note(r, T("Станьте там, де має стояти машина, натисніть кнопку, а тоді відійдіть: машина з'явиться на цьому місці.", "Stand where the car should be, press the button, then step away: the car appears at this place."));
     }
@@ -648,7 +708,7 @@ function renderScene(s) {
       row(r, "X  Y  Z", xyz(s, "X", "Y", "Z"));
       row(r, T("Поворот", "Heading"), num(s, "Yaw", null, null, 1000));
       const h = document.createElement("div"); h.className = "hrow wide";
-      h.append(button(T("Поставити там, де зараз Йорк", "Put where York stands now"), () => { if (!needGame()) return; s.X = live.x; s.Y = live.y; s.Z = live.z; s.Yaw = live.yaw; changed(); }, "pri"));
+      h.append(button(T("Поставити там, де зараз Йорк", "Put where York stands now"), () => { if (!needGame()) return; s.X = live.x; s.Y = live.y; s.Z = live.z; s.Yaw = live.yaw; changed(); }));
       r.appendChild(h);
     }
   }
@@ -677,7 +737,7 @@ function renderScene(s) {
     }
   });
   const add = document.createElement("div"); add.className = "hrow wide";
-  const plus = button(T("Додати кадр", "Add a shot"), () => { const h = newShot(); if (!catchView(h)) return; s.Shots.push(h); changed(); toast(T("Кадр додано: ", "Shot added: ") + s.Shots.length); }, "pri");
+  const plus = button(T("Додати кадр", "Add a shot"), () => { const h = newShot(); if (!catchView(h)) return; s.Shots.push(h); changed(); toast(T("Кадр додано: ", "Shot added: ") + s.Shots.length); });
   plus.disabled = s.Shots.length >= MAXSHOTS; add.append(plus); r.appendChild(add);
   note(r, T("«Їде сюди» 0 = різка зміна кадру, більше нуля = плавний рух камери від попереднього. Кадр із реплікою триває, доки гравець її не прочитає. Гравець може пропустити всю заставку, як у грі. Затемнення на початку й у кінці мод додає сам.",
     "0 seconds = a cut, more = the camera glides here from the shot before. A shot with a line lasts until the player has read it. The player can skip the whole scene, as in the game. The mod adds the fades at both ends."));
@@ -719,7 +779,7 @@ function drawNodes() {
   if (link) return;
   const svg = $("flow"), n = Q.steps.length, W = 214, GX = 76, SLOT = 104, X0 = 150, Y0 = 26;
   const ns = "http://www.w3.org/2000/svg", mk = (t, a, txt) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
-  const cOk = css("--ok"), cBad = css("--bad"), cEdge = css("--edge"), cText = css("--text"), cDim = css("--dim"), cNode = css("--node"), cEnd = css("--node-end"), cAcc = css("--accent");
+  const cOk = css("--next"), cBad = css("--alt"), cEdge = css("--line2"), cText = css("--text"), cDim = css("--faint"), cNode = css("--tile"), cEnd = css("--raised"), cAcc = css("--light"), cRun = css("--accent"), cInk = css("--ink"), cInk2 = css("--ink-muted");
   const dep = reach(), maxD = Math.max(0, ...dep), cols = [], pos = [], lost = [];
   dep.forEach((d, i) => { if (d < 0) lost.push(i); else (cols[d] = cols[d] || []).push(i); });
   const rows = Math.max(1, ...cols.map(c => (c || []).length));
@@ -734,24 +794,23 @@ function drawNodes() {
   const curve = (x1, y1, x2, y2) => { const b = Math.max(40, Math.abs(x2 - x1) / 2); return `M${x1},${y1} C${x1 + b},${y1} ${x2 - b},${y2} ${x2},${y2}`; };
   const inPort = t => (t >= n ? [end.x, end.y + 17] : [pos[t].x, pos[t].y + 34]);
   // start and end
-  const st = mk("g", {}); st.append(mk("rect", { x: 20, y: Y0 + 17, width: 96, height: 34, rx: 6, fill: "#3f6d2f", stroke: cEdge }), mk("text", { x: 34, y: Y0 + 39, fill: "#fff", "font-size": 13 }, T("Початок", "Start"))); nodes.appendChild(st);
+  const st = mk("g", {}); st.append(mk("rect", { x: 20, y: Y0 + 17, width: 96, height: 34, fill: cEnd, stroke: cEdge }), mk("text", { x: 34, y: Y0 + 39, fill: cText, "font-size": 14 }, T("Початок", "Start"))); nodes.appendChild(st);
   if (n) wires.appendChild(mk("path", { d: curve(116, Y0 + 34, pos[0].x, pos[0].y + 34), fill: "none", stroke: cOk, "stroke-width": 2 }));
-  const eg = mk("g", { "data-node": "end" }); eg.append(mk("rect", { x: end.x, y: end.y, width: 110, height: 34, rx: 6, fill: cEnd, stroke: cEdge }), mk("text", { x: end.x + 14, y: end.y + 22, fill: cText, "font-size": 13 }, T("Кінець", "The end"))); nodes.appendChild(eg);
-  if (lost.length) nodes.appendChild(mk("text", { x: X0, y: lostY - 12, fill: cDim, "font-size": 12 }, T("Недосяжні кроки: до них не веде жоден перехід", "Steps no link leads to")));
+  const eg = mk("g", { "data-node": "end" }); eg.append(mk("rect", { x: end.x, y: end.y, width: 110, height: 34, fill: cEnd, stroke: cEdge }), mk("text", { x: end.x + 14, y: end.y + 22, fill: cText, "font-size": 14 }, T("Кінець", "The end"))); nodes.appendChild(eg);
+  if (lost.length) nodes.appendChild(mk("text", { x: X0, y: lostY - 12, fill: cDim, "font-size": 14 }, T("Недосяжні кроки: до них не веде жоден перехід", "Steps no link leads to")));
   const cut = (t, m) => (t.length > m ? t.slice(0, m - 1) + "…" : t);
   Q.steps.forEach((s, i) => {
     const p = pos[i], two = outs(s).length > 1, H = two ? 92 : 70, run = live && live.running && live.slot === slot && live.step === i + 1;
     const g = mk("g", { "data-node": i, style: "cursor:pointer" });
-    g.append(mk("rect", { x: p.x, y: p.y, width: W, height: H, rx: 6, fill: cNode, stroke: i === sel ? cAcc : run ? cOk : cEdge, "stroke-width": i === sel || run ? 2.5 : 1, "stroke-dasharray": dep[i] < 0 ? "5 4" : "none" }),
-      mk("path", { d: `M${p.x + 1},${p.y + 22} v-15 a6,6 0 0 1 6,-6 h${W - 14} a6,6 0 0 1 6,6 v15 z`, fill: KCOL[s.Kind] }),
-      mk("text", { x: p.x + 10, y: p.y + 16, fill: "#111", "font-size": 12, "font-weight": 600 }, (i + 1) + " · " + KIND()[s.Kind]),
-      mk("text", { x: p.x + 10, y: p.y + 40, fill: cText, "font-size": 13 }, cut(stepName(s, i), 28)));
-    if (s.Kind <= 1) g.appendChild(mk("text", { x: p.x + W - 10, y: p.y + 16, fill: "#111", "font-size": 12, "text-anchor": "end" }, cut(resName(s.Resident), 12)));
+    const on = i === sel, head = on ? cInk2 : cDim;
+    g.append(mk("rect", { x: p.x, y: p.y, width: W, height: H, fill: on ? cAcc : cNode, stroke: run ? cRun : cEdge, "stroke-width": run ? 3 : 1, "stroke-dasharray": dep[i] < 0 ? "5 4" : "none" }),
+      mk("text", { x: p.x + 14, y: p.y + 20, fill: head, "font-size": 13 }, (i + 1) + ". " + KIND()[s.Kind]),
+      mk("text", { x: p.x + 14, y: p.y + 41, fill: on ? cInk : cText, "font-size": 15, "font-weight": 600 }, cut(stepName(s, i), 23)));
     g.appendChild(mk("circle", { cx: p.x, cy: p.y + 34, r: 5, fill: cDim, stroke: cEdge }));
     outs(s).forEach((k, o) => {
       const y = p.y + 60 + o * 22, t = Math.min(target(i, k), n), col = o ? cBad : cOk;
       const label = (!two ? "" : (s.Kind ? (o ? T("час вийшов", "out of time") : T("виконано", "done")) : cut((o ? s.No : s.Yes) || (o ? T("Ні", "No") : T("Так", "Yes")), 16)) + "  ") + "→ " + (t >= n ? (o && s.Kind ? T("невдача", "failed") : T("кінець", "end")) : t + 1);
-      g.appendChild(mk("text", { x: p.x + W - 12, y: y + 4, fill: col, "font-size": 12, "text-anchor": "end" }, label));
+      g.appendChild(mk("text", { x: p.x + W - 12, y: y + 4, fill: on ? cInk2 : col, "font-size": 13, "text-anchor": "end" }, label));
       const [tx, ty] = inPort(t);
       wires.appendChild(mk("path", { d: curve(p.x + W, y, tx, ty), fill: "none", stroke: col, "stroke-width": 2, "stroke-dasharray": o ? "7 5" : "none", opacity: .9 }));
       const port = mk("circle", { cx: p.x + W, cy: y, r: 6, fill: col, stroke: cEdge, class: "port" });
@@ -780,28 +839,28 @@ function drawFlow() {
   const found = checkQuest(), bad = found.filter(f => f.bad).length; $("chk").textContent = !found.length ? T("без зауважень", "nothing to note") : found.length + (bad ? T(" (помилок: ", " (errors: ") + bad + ")" : ""); $("chk").style.color = bad ? "var(--bad)" : "";
   if (WS === "nodes") return drawNodes();
   $("flow").style.width = ""; $("flow").style.height = ""; $("flow").style.minWidth = ""; $("flow").style.minHeight = ""; $("flow").onmousemove = null;
-  const svg = $("flow"), n = Q.steps.length, W = 150, H = 44, GAP = 34, X0 = 20, Y0 = 62;
+  const svg = $("flow"), n = Q.steps.length, W = 176, H = 50, GAP = 36, X0 = 16, Y0 = 56;
   const width = X0 * 2 + (n + 1) * (W + GAP);
-  svg.setAttribute("width", Math.max(width, $("flowwrap").clientWidth)); svg.setAttribute("height", 180);
+  svg.setAttribute("width", Math.max(width, $("flowwrap").clientWidth)); svg.setAttribute("height", 164);
   const ns = "http://www.w3.org/2000/svg", mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
-  svg.innerHTML = '<defs><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="' + css("--ok") + '"/></marker><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="' + css("--bad") + '"/></marker></defs>';
+  svg.innerHTML = '<defs><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="' + css("--next") + '"/></marker><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" fill="' + css("--alt") + '"/></marker></defs>';
   const x = i => X0 + i * (W + GAP);
   const edge = (a, b, red) => {
-    const col = red ? css("--bad") : css("--ok"), mid = red ? "ar" : "ag";
+    const col = red ? css("--alt") : css("--next"), mid = red ? "ar" : "ag";
     let d;
     if (b === a + 1 && !red) d = `M${x(a) + W},${Y0 + H / 2} L${x(b) - 2},${Y0 + H / 2}`;
     else { const up = !red, y = up ? Y0 : Y0 + H, lift = Math.min(52, 22 + Math.abs(b - a) * 9) * (up ? -1 : 1), x1 = x(a) + W / 2 + (red ? 14 : -14), x2 = x(b) + W / 2 + (b <= a ? (red ? -14 : 14) : (red ? -14 : -30));
       d = `M${x1},${y} C${x1},${y + lift} ${x2},${y + lift} ${x2},${y + (up ? -2 : 2)}`; }
-    svg.appendChild(mk("path", { d, fill: "none", stroke: col, "stroke-width": 1.6, "marker-end": `url(#${mid})`, opacity: .9 }));
+    svg.appendChild(mk("path", { d, fill: "none", stroke: col, "stroke-width": 1.6, "stroke-dasharray": red ? "6 4" : "none", "marker-end": `url(#${mid})`, opacity: .9 }));
   };
   for (let i = 0; i < n; ++i) { edge(i, Math.min(target(i, "NextYes"), n), false); if (outs(Q.steps[i]).length > 1) edge(i, Math.min(target(i, "NextNo"), n), true); }
   for (let i = 0; i <= n; ++i) {
     const end = i === n, g = mk("g", { style: end ? "" : "cursor:pointer" });
     const run = live && live.running && live.slot === slot && live.step === i + 1;
-    g.appendChild(mk("rect", { x: x(i), y: Y0, width: end ? 90 : W, height: H, rx: 5, fill: end ? css("--node-end") : css("--node"), stroke: !end && i === sel ? css("--accent") : run ? css("--ok") : css("--edge"), "stroke-width": !end && (i === sel || run) ? 2 : 1 }));
-    if (!end) g.appendChild(mk("rect", { x: x(i), y: Y0, width: 5, height: H, rx: 2, fill: KCOL[Q.steps[i].Kind] }));
-    const t1 = mk("text", { x: x(i) + 12, y: Y0 + 17, fill: css("--dim"), "font-size": 11 }); t1.textContent = end ? "" : (i + 1) + " · " + KIND()[Q.steps[i].Kind];
-    const t2 = mk("text", { x: x(i) + 12, y: Y0 + (end ? 27 : 34), fill: css("--text"), "font-size": 12 });
+    const on = !end && i === sel;
+    g.appendChild(mk("rect", { x: x(i), y: Y0, width: end ? 96 : W, height: H, fill: css(end ? "--raised" : on ? "--light" : "--tile"), stroke: css(run ? "--accent" : "--line2"), "stroke-width": run ? 3 : 1 }));
+    const t1 = mk("text", { x: x(i) + 12, y: Y0 + 19, fill: css(on ? "--ink-muted" : "--faint"), "font-size": 12 }); t1.textContent = end ? "" : (i + 1) + ". " + KIND()[Q.steps[i].Kind];
+    const t2 = mk("text", { x: x(i) + 12, y: Y0 + (end ? 30 : 38), fill: css(on ? "--ink" : "--text"), "font-size": 14, "font-weight": 600 });
     let name = end ? T("Кінець", "The end") : stepName(Q.steps[i], i); if (name.length > 20) name = name.slice(0, 19) + "…"; t2.textContent = name;
     g.appendChild(t1); g.appendChild(t2);
     if (!end) g.onclick = () => select(i);
@@ -812,21 +871,15 @@ function drawFlow() {
 // ---------- map ----------
 const view = { x: 0, z: 0, s: 0.05 };  // world units -> pixels
 const cv = $("map"), cx = cv.getContext("2d");
-// ---------- settings (kept in this browser) ----------
-const SET = { theme: "light", accent: "", map: "tone" };
-try { Object.assign(SET, JSON.parse(localStorage.getItem("ufx.set") || "{}")); } catch (e) {}
-function saveSet() { try { localStorage.setItem("ufx.set", JSON.stringify(SET)); } catch (e) {} }
-function applySet() {
-  const root = document.documentElement;
-  if (SET.theme === "light") delete root.dataset.theme; else root.dataset.theme = SET.theme;
-  if (SET.accent) root.style.setProperty("--accent", SET.accent); else root.style.removeProperty("--accent");
-  retint(); if (typeof drawFlow === "function" && Q) { drawFlow(); drawMap(); }
-}
+// ---------- the look of the map (kept in this browser) ----------
+const SET = { map: "tone" };
+try { const m = JSON.parse(localStorage.getItem("ufx.set") || "{}").map; if (["tone", "game", "grid"].includes(m)) SET.map = m; } catch (e) {}
 function fillSettings() {
-  const th = $("setTheme"), mp = $("setMap");
-  th.innerHTML = ""; [["light", T("Світла", "Light")], ["dark", T("Темна", "Dark")], ["game", T("Кольори гри", "Game colours")]].forEach(([v, t]) => th.add(new Option(t, v)));
-  mp.innerHTML = ""; [["tone", T("У тонах теми", "In the theme's tones")], ["game", T("Як у грі", "As in the game")], ["grid", T("Лише сітка", "Grid only")]].forEach(([v, t]) => mp.add(new Option(t, v)));
-  th.value = SET.theme; mp.value = SET.map; $("setAccent").value = SET.accent || css("--accent") || "#2f6fdb";
+  const box = $("setMap"); box.innerHTML = "";
+  for (const [v, t] of [["tone", T("Темна", "Dark")], ["game", T("Як у грі", "As in the game")], ["grid", T("Сітка", "Grid")]]) {
+    const b = document.createElement("button"); b.textContent = t; b.className = SET.map === v ? "on" : ""; box.appendChild(b);
+    b.onclick = () => { SET.map = v; try { localStorage.setItem("ufx.set", JSON.stringify(SET)); } catch (e) {} fillSettings(); if (v !== "grid" && online) loadTiles(); retint(); drawMap(); };
+  }
 }
 
 // ---------- the game's map: 64 tiles (DDS, DXT1, 1024 px) from the mod's server, drawn at half size into one picture ----------
@@ -855,7 +908,7 @@ function retint() {
     if (SET.map !== "tone") { TILES.out = null; drawMap(); return; }
     const out = TILES.out || document.createElement("canvas"); out.width = out.height = TILES.cv.width;
     const g = out.getContext("2d");
-    g.filter = SET.theme === "light" ? "grayscale(55%) brightness(122%) contrast(78%)" : SET.theme === "game" ? "grayscale(85%) sepia(40%) brightness(40%)" : "grayscale(70%) brightness(45%)";
+    g.filter = "grayscale(75%) brightness(42%)";
     g.drawImage(TILES.cv, 0, 0); TILES.out = out; drawMap();
   }, 200);
 }
@@ -903,7 +956,7 @@ function fit() {
 }
 function drawMap() {
   const d = devicePixelRatio || 1, w = cv.width, h = cv.height; if (!w) return;
-  const cGrid = css("--grid"), cGrid0 = css("--grid0"), cText = css("--text"), cOk = css("--ok"), cEdge = css("--mark-edge"), cAccent = css("--accent");
+  const cGrid = css("--grid"), cGrid0 = css("--grid0"), cText = css("--text"), cEdge = css("--bg"), cLight = css("--light"), cYork = css("--accent-text"), face = css("--body");
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = css("--canvas"); cx.fillRect(0, 0, w, h);
   if (TILES.ready && SET.map !== "grid") {  // the game's own map: 8 x 8 tiles of 10000 units; column = (x + 40000) / 10000, row = (z + 40000) / 10000 (FUN_005E16F0), so z grows down the screen
     const [mx, my] = toScr(-40000, -40000), size = 80000 * view.s * d;
@@ -912,26 +965,25 @@ function drawMap() {
   const onMap = TILES.ready && SET.map !== "grid";
   // grid
   let step = 10; while (step * view.s * d < 38) step *= step.toString()[0] === "2" ? 2.5 : 2;
-  cx.lineWidth = 1; cx.font = 11 * d + "px Segoe UI, sans-serif"; cx.fillStyle = css("--grid-text"); cx.globalAlpha = onMap ? 0.3 : 1;
+  cx.lineWidth = 1; cx.font = 12 * d + "px " + face; cx.fillStyle = css("--grid-text"); cx.globalAlpha = onMap ? 0.3 : 1;
   const halfW = w / 2 / (view.s * d), halfH = h / 2 / (view.s * d);
   for (let gx = Math.floor((view.x - halfW) / step) * step; gx < view.x + halfW; gx += step) { const [sx] = toScr(gx, 0); cx.strokeStyle = gx === 0 ? cGrid0 : cGrid; cx.beginPath(); cx.moveTo(sx + .5, 0); cx.lineTo(sx + .5, h); cx.stroke(); if (Math.round(gx / step) % 2 === 0) cx.fillText(Math.round(gx), sx + 3, 12 * d); }
   for (let gz = Math.floor((view.z - halfH) / step) * step; gz < view.z + halfH; gz += step) { const [, sy] = toScr(0, gz); cx.strokeStyle = gz === 0 ? cGrid0 : cGrid; cx.beginPath(); cx.moveTo(0, sy + .5); cx.lineTo(w, sy + .5); cx.stroke(); if (Math.round(gz / step) % 2 === 0) cx.fillText(Math.round(gz), 3, sy - 3); }
   cx.globalAlpha = 1;
-  const colors = { 0: "#e8a33d", 1: "#d9c85a", 2: "#5fb0e8", 8: "#c98a4a", 9: "#9a9aa0" };
-  for (const p of points()) {
-    const [sx, sy] = toScr(p.x, p.z), on = p.i === sel;
-    if (p.k === 2) { cx.beginPath(); cx.arc(sx, sy, Math.max(4 * d, p.r * view.s * d), 0, 7); cx.fillStyle = "rgba(95,176,232,.13)"; cx.fill(); cx.strokeStyle = colors[2]; cx.lineWidth = on ? 2.5 * d : 1.2 * d; cx.stroke(); }
-    cx.beginPath();
-    if (p.k >= 8) { cx.rect(sx - 5 * d, sy - 5 * d, 10 * d, 10 * d); } else cx.arc(sx, sy, 6 * d, 0, 7);
-    cx.fillStyle = colors[p.k]; cx.fill(); cx.lineWidth = on ? 3 * d : 1 * d; cx.strokeStyle = on ? cAccent : cEdge; cx.stroke();
-    if (p.yaw != null) { cx.beginPath(); cx.moveTo(sx, sy); cx.lineTo(sx + Math.sin(p.yaw) * 14 * d, sy + Math.cos(p.yaw) * 14 * d); cx.strokeStyle = colors[p.k]; cx.lineWidth = 2 * d; cx.stroke(); }
-    cx.fillStyle = cText; cx.font = (on ? "600 " : "") + 12 * d + "px Segoe UI, sans-serif"; cx.fillText((p.i + 1) + (p.k === 9 ? " ⇢" : p.k === 8 ? " " + T("авто", "car") : ""), sx + 9 * d, sy - 7 * d);
+  for (const p of points()) {  // a numbered mark: round = who or where, square = a car or where York is put; the chosen step's is white
+    const [sx, sy] = toScr(p.x, p.z), on = p.i === sel, line = on ? cLight : css("--faint"), R = 11 * d;
+    if (p.k === 2) { cx.beginPath(); cx.arc(sx, sy, Math.max(4 * d, p.r * view.s * d), 0, 7); cx.fillStyle = "rgba(244,244,242,.09)"; cx.fill(); cx.strokeStyle = line; cx.lineWidth = (on ? 2 : 1.2) * d; cx.stroke(); }
+    if (p.yaw != null) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw); cx.beginPath(); cx.moveTo(sx + s * R, sy + c * R); cx.lineTo(sx + s * 20 * d, sy + c * 20 * d); cx.strokeStyle = line; cx.lineWidth = 3 * d; cx.stroke(); }
+    cx.beginPath(); if (p.k >= 8) cx.rect(sx - R, sy - R, 2 * R, 2 * R); else cx.arc(sx, sy, R, 0, 7);
+    cx.fillStyle = on ? cLight : css("--button"); cx.fill(); cx.lineWidth = 1.5 * d; cx.strokeStyle = on ? cEdge : line; cx.stroke();
+    cx.fillStyle = on ? css("--ink") : cText; cx.font = "600 " + 13 * d + "px " + face; cx.textAlign = "center"; cx.fillText(p.i + 1, sx, sy + 4.5 * d); cx.textAlign = "left";
+    const what = p.k === 9 ? T("Йорка сюди", "York here") : p.k === 8 ? T("машина", "car") : ""; if (what) { cx.fillStyle = cText; cx.font = 13 * d + "px " + face; cx.fillText(what, sx + 16 * d, sy + 4.5 * d); }
   }
   if (live && live.inGame) {
     const [sx, sy] = toScr(live.x / 1000, live.z / 1000), a = live.yaw / 1000;
     cx.save(); cx.translate(sx, sy); cx.rotate(Math.PI - a); cx.beginPath(); cx.moveTo(0, -11 * d); cx.lineTo(7 * d, 8 * d); cx.lineTo(0, 4 * d); cx.lineTo(-7 * d, 8 * d); cx.closePath();
-    cx.fillStyle = cOk; cx.fill(); cx.strokeStyle = cEdge; cx.lineWidth = d; cx.stroke(); cx.restore();
-    cx.fillStyle = cOk; cx.font = "600 " + 12 * d + "px Segoe UI, sans-serif"; cx.fillText(T("Йорк", "York"), sx + 11 * d, sy + 4 * d);
+    cx.fillStyle = cYork; cx.fill(); cx.strokeStyle = cEdge; cx.lineWidth = d; cx.stroke(); cx.restore();
+    cx.fillStyle = cText; cx.font = "600 " + 14 * d + "px " + face; cx.fillText(T("Йорк", "York"), sx + 13 * d, sy + 5 * d);
   }
 }
 // The mouse on the map: a marker is dragged to a new place (its X and Z; the height stays as it was), the empty map is panned,
@@ -968,16 +1020,20 @@ cv.onwheel = e => { e.preventDefault(); const k = e.deltaY < 0 ? 1.2 : 1 / 1.2; 
 
 // ---------- wiring ----------
 function renderAll() { renderSteps(); renderProps(); drawFlow(); drawMap(); }
-$("lang").onclick = () => { EN = !EN; langPicked = EN ? "en" : "uk"; try { localStorage.setItem("ufx.lang", langPicked); } catch (e) {} applyLang(); renderAll(); setDirty(dirty); };
-$("slot").onchange = e => { if (dirty && !confirm(T("Є незбережені зміни. Перейти до іншого слота без збереження?", "There are unsaved changes. Go to another slot without saving?"))) { e.target.value = slot; return; } loadSlot(parseInt(e.target.value)).then(fillSlots); };
+$("lang").onclick = () => { EN = !EN; $("addmenu").classList.remove("open"); langPicked = EN ? "en" : "uk"; try { localStorage.setItem("ufx.lang", langPicked); } catch (e) {} applyLang(); fillSettings(); renderAll(); setDirty(dirty); };
+$("slot").onchange = async e => {
+  const to = parseInt(e.target.value);
+  if (dirty && !await ask(T("Перейти без збереження?", "Go without saving?"), T("Зміни в цьому квесті ще не збережено. У новому слоті вони зникнуть.", "The changes of this quest are not saved. They are lost in another slot."), T("Перейти", "Go"))) { e.target.value = slot; return; }
+  loadSlot(to).then(fillSlots);
+};
 $("save").onclick = save;
-$("reload").onclick = () => { if (!dirty || confirm(T("Відкинути незбережені зміни?", "Discard the unsaved changes?"))) loadSlot(slot).then(fillSlots); };
+$("reload").onclick = async () => { if (!dirty || await ask(T("Прочитати файл знову?", "Read the file again?"), T("Незбережені зміни зникнуть.", "The unsaved changes are lost."), T("Прочитати", "Read"))) loadSlot(slot).then(fillSlots); };
 $("run").onclick = async () => { if (needGame() && (!dirty || await save())) cmd("do=run&slot=" + slot); };
 $("restart").onclick = async () => { if (needGame() && (!dirty || await save())) cmd("do=restart&slot=" + slot); };
 $("stop").onclick = () => cmd("do=stop&slot=" + slot);
 function dupStep() { if (sel < 0 || Q.steps.length >= MAXSTEPS) return; shiftLinks(sel + 1, 1); Q.steps.splice(sel + 1, 0, JSON.parse(JSON.stringify(Q.steps[sel]))); sel++; setDirty(true); renderAll(); }
 $("addbtn").onclick = e => {
-  const m = $("addmenu"), r = e.currentTarget.getBoundingClientRect();
+  const m = $("addmenu"), r = e.currentTarget.closest(".pane").getBoundingClientRect(), under = e.currentTarget.getBoundingClientRect().bottom;
   const what = [T("Розмова з вибором|Персонаж говорить і питає, гравець обирає одну з двох відповідей", "Talk with a choice|A character speaks and asks, the player picks one of two answers"),
     T("Репліка|Персонаж каже одну фразу, без вибору", "A line|A character says one line, no choice"),
     T("Дійти до місця|Крок виконано, коли Йорк опиниться в колі на мапі", "Reach a place|Done when York is inside a circle on the map"),
@@ -990,29 +1046,33 @@ $("addbtn").onclick = e => {
     T("Здолати ворогів|Лічить тих, кого здолано під час кроку", "Defeat enemies|Counts those put down during the step"),
     T("Заставка|Кадри з камерою гри, репліками й рухами: сцена, як у самій грі", "A scene|Shots with the game's camera, lines and motions: a scene like the game's own")];
   m.innerHTML = "";
-  what.forEach((w, k) => { const [name, hint] = w.split("|"), d = document.createElement("div"); d.className = "it"; d.innerHTML = '<span class="ico k' + k + '"></span><span><b></b><small></small></span>';
-    d.children[0].textContent = KLET[k]; d.querySelector("b").textContent = name; d.querySelector("small").textContent = hint; d.onclick = () => { m.classList.remove("open"); addStep(k); }; m.appendChild(d); });
-  m.style.left = Math.max(4, r.right - 270) + "px"; m.style.top = r.bottom + 4 + "px"; m.classList.toggle("open");
+  what.forEach((w, k) => { const [name, hint] = w.split("|"), d = document.createElement("button"); d.className = "it"; d.innerHTML = '<span class="ico">' + pic(KPIC[k]) + "</span><span><b></b><small></small></span>";
+    d.querySelector("b").textContent = name; d.querySelector("small").textContent = hint; d.onclick = () => { m.classList.remove("open"); addStep(k); }; m.appendChild(d); });
+  m.style.left = r.left + "px"; m.style.top = under + 10 + "px"; m.classList.toggle("open");
 };
 document.addEventListener("mousedown", e => { if (!e.target.closest("#addmenu") && e.target.id !== "addbtn") $("addmenu").classList.remove("open"); });
-document.addEventListener("keydown", e => { if (e.key === "Delete" && sel >= 0 && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) removeStep(); });
+document.addEventListener("keydown", e => {  // the keys of the page; the letters by their place, so that they work in any layout
+  if ($("ask").classList.contains("open")) return;
+  if (e.key === "Escape") { $("addmenu").classList.remove("open"); if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) document.activeElement.blur(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") { e.preventDefault(); save(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); $("run").click(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (e.key === "Delete" && sel >= 0) removeStep();
+  else if (e.code === "KeyQ") setWs("scene"); else if (e.code === "KeyE") setWs("nodes");
+  else if (e.key === "ArrowDown" && sel < Q.steps.length - 1) { e.preventDefault(); select(sel + 1); }
+  else if (e.key === "ArrowUp" && sel >= 0) { e.preventDefault(); select(sel - 1); }
+});
 $("fit").onclick = fit;
 $("follow").onclick = () => { if (!needGame()) return; view.x = live.x / 1000; view.z = live.z / 1000; drawMap(); };
 $("export").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toIni(Q)], { type: "text/plain" })); a.download = "mission" + slot + ".ini"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
 $("import").onclick = () => $("file").click();
 $("file").onchange = async e => { const f = e.target.files[0]; if (!f) return; Q = parseIni(decode(await f.arrayBuffer())); sel = -1; setDirty(true); renderAll(); fit(); e.target.value = ""; toast(T("Файл відкрито в цьому слоті: збережіть, щоб записати його у гру", "The file is open in this slot: save to write it into the game")); };
-window.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
 window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 new ResizeObserver(() => { sizeMap(); drawFlow(); }).observe($("mapwrap"));
 
-$("setbtn").onclick = () => { fillSettings(); $("settings").classList.toggle("open"); };
-document.addEventListener("mousedown", e => { if (!e.target.closest("#settings") && e.target.id !== "setbtn") $("settings").classList.remove("open"); });
-$("setTheme").onchange = e => { SET.theme = e.target.value; saveSet(); applySet(); if (!SET.accent) $("setAccent").value = css("--accent"); };
-$("setAccent").oninput = e => { SET.accent = e.target.value; saveSet(); applySet(); };
-$("setAccentOff").onclick = () => { SET.accent = ""; saveSet(); applySet(); $("setAccent").value = css("--accent"); };
-$("setMap").onchange = e => { SET.map = e.target.value; saveSet(); if (SET.map !== "grid" && online) loadTiles(); retint(); drawMap(); };
 $("wsScene").onclick = () => setWs("scene"); $("wsNodes").onclick = () => setWs("nodes");
-applySet();
+fillSettings();
+if (document.fonts) document.fonts.addEventListener("loadingdone", () => { drawFlow(); drawMap(); });
 applyLang(); fillSlots(); renderAll(); setWs(WS);
 loadSlot(1).then(fillSlots);
 poll(); setInterval(poll, 500);

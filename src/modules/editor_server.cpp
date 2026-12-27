@@ -148,6 +148,33 @@ char* ReadWhole(const wchar_t* path, int* size) {
     return buf;
 }
 
+// The letters and the picture of the F10 menu, for the page. Only these files, by these names: the address is never made into a path.
+void MenuFile(SOCKET s, const char* name) {
+    static const struct {
+        const char* name;
+        const wchar_t* file;
+        const char* type;
+    } kFiles[] = {{"FiraSans-Regular.ttf", L"fonts\\FiraSans-Regular.ttf", "font/ttf"},
+                  {"FiraSans-Medium.ttf", L"fonts\\FiraSans-Medium.ttf", "font/ttf"},
+                  {"FiraSans-SemiBold.ttf", L"fonts\\FiraSans-SemiBold.ttf", "font/ttf"},
+                  {"FiraSansExtraCondensed-ExtraBold.ttf", L"fonts\\FiraSansExtraCondensed-ExtraBold.ttf", "font/ttf"},
+                  {"lot.jpg", L"menu\\lot.jpg", "image/jpeg"}};
+    for (const auto& f : kFiles) {
+        if (lstrcmpA(name, f.name) != 0) continue;
+        wchar_t path[MAX_PATH + 60];
+        lstrcpyW(path, g_paths.dataDir);
+        lstrcatW(path, f.file);
+        int size = 0;
+        if (char* file = ReadWhole(path, &size)) {
+            Reply(s, "200 OK", f.type, file, size);
+            VirtualFree(file, 0, MEM_RELEASE);
+            return;
+        }
+        break;
+    }
+    ReplyText(s, "404 Not Found", "no such file");
+}
+
 // The value of a query parameter as a number; `def` when it is not there
 int Query(const char* url, const char* name, int def) {
     char key[24];
@@ -319,6 +346,8 @@ void Handle(SOCKET s) {
         } else {
             ReplyText(s, "404 Not Found", "UltimateFix\\editor\\index.html is missing: copy the editor folder from the mod's archive.");
         }
+    } else if (get && Find(url, 4, "/ui/") == 0) {
+        MenuFile(s, url + 4);
     } else if (get && Find(url, 10, "/api/state") == 0) {
         State(s);
     } else if (get && Find(url, 10, "/api/lists") == 0) {
