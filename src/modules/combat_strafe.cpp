@@ -3124,6 +3124,11 @@ int ufx::SceneMotion(int who, int set, int no) {
     return id;
 }
 int ufx::SceneIdle() { return g_dollIdleId; }
+// A character without a voice takes the mouth's opening from +5B4h, which the game lets fall every frame (411560)
+void ufx::ActorMouth(int who, float open) {
+    u8* actor = who == 1 ? (u8*)(uintptr_t)g_playerObject : who == 2 && g_dollIdleId == (int)kNpcIdleMotion ? DollAlive() : nullptr;
+    if (actor && !IsBadReadPtr(actor, 0x5D4)) *(volatile float*)(actor + 0x5B4) = open;
+}
 
 // Once a frame (the player's update hardly runs while an event holds the game): the branch of the first answer shows as an
 // event thread of script 900, event 22 or 13 (00BDC960h, 80 x C4h, +18h in use, +14h -> u16 script, u16 event), or as the

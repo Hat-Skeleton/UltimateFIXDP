@@ -147,11 +147,19 @@ Since test58 (1.0.1) a quest can hold **a scene** (`src/scenebuild.h`). The mod 
 2. per shot: a camera ForkBlocks (27) with the eye, the target and the field of view; a Fork (1C) with PlayMotion (22) if somebody moves; ShowMessage (80) if there is a line; Wait; WaitFor 0;
 3. fade out, York and the character back to their standing motions, fade in, SetEventMode 0, End.
 
+Since test61 the people of a scene behave as in the game's own scenes:
+
+- the character is put where York has just walked (a place he stood on is clear of furniture), not blindly 8 units ahead of him: in the first scene seen in the game the guest stood in the hotel's counter. The two turn to each other (20) and York looks at the character (B2);
+- who speaks is taken from the name the line begins with ("Emily: ..."). While the line is shown he moves: York and most residents the head (3B, motion 2579h or 26A8h over the neck), the women the game's scenes give it to the hands (25B7h, 25BCh from the waist up);
+- the game opens a mouth by the voice, and a quest has none, so the mod moves it for as long as the line would take to say (`+5B4h` of the character).
+
 The room is rewritten only while none of the mod's events runs.
 
 Quests remain data. A script from a quest's author is not loaded: the mod supplies the script and fills in texts and choices.
 
-**Status.** Made by reading and covered by tests outside the game; not yet run in the game.
+With a shopkeeper (attribute `0x800000` of the resident's own talk event: Polly at the reception, the shops) the game does not begin a side mission's talk. It opens the shopkeeper's talk and keeps the mission for the answer "ask for information". Since test61 a quest's talk begins at once there too (the test at `0x44053B`); the game's own missions keep the game's way.
+
+**Status.** Confirmed in the game by the tester (test58): the sign over the resident. The talk with a shopkeeper opened the shopkeeper's own talk there, hence the change above. A scene has been played to its end and the quest finished ("Done"). What test61 changed has not been run yet.
 
 ## 11. All commands
 

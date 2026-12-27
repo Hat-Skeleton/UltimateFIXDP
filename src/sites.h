@@ -1200,6 +1200,10 @@ constexpr SiteDef kSiteStoryScripts = {"story: the scripts' step", 0x43C7D6, 5, 
 constexpr SiteDef kSiteQuestOffer = {"quest: a resident's side mission", 0x43B3F0, 8, {0x83, 0xEC, 0x68, 0xA1, 0xCC, 0x5E, 0xBD, 0x00}};
 // The number beside that icon: `push "No.%03d"` in the drawing of a resident's sign (004C8DE0), which asks the function above first.
 constexpr SiteDef kSiteQuestSign = {"quest: the sign over a resident", 0x4C93F9, 5, {0x68, 0x00, 0x51, 0x77, 0x00}};
+// The talk's choice (00440140): `test [record+8], 800000h`, is this resident's own talk a shopkeeper's. If it is, the side mission is
+// kept for the "ask for information" answer; the second place is where a side mission begins at once.
+constexpr SiteDef kSiteQuestShop = {"quest: is the talk a shopkeeper's", 0x44053B, 7, {0xF7, 0x45, 0x08, 0x00, 0x00, 0x80, 0x00}};
+constexpr SiteDef kSiteQuestBegin = {"quest: the side mission's talk begins", 0x4402C7, 4, {0x83, 0x4E, 0x44, 0x10}};
 constexpr SiteDef kSiteStoryStart = {"story: a script begins", 0x70E300, 6, {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08}};
 constexpr SiteDef kSiteStoryCommand = {"story: a script's command", 0x447B50, 6, {0x56, 0x8B, 0xF1, 0x8B, 0x46, 0x18}};
 constexpr SiteDef kSiteStoryChoice = {"story: the player's answer", 0x447B1B, 5, {0xE8, 0x30, 0xAE, 0xFE, 0xFF}};  // -> 432950
@@ -1250,6 +1254,8 @@ constexpr SiteDef kSiteDrawAsked = {"multiplayer: a thing draws by itself", 0x6D
 constexpr const SiteDef* kAllSites[] = {
     &kSiteQuestOffer,
     &kSiteQuestSign,
+    &kSiteQuestShop,
+    &kSiteQuestBegin,
     &kSiteDartBoard, &kSiteDrawAsked, &kSiteFoeMade, &kSiteFoeHit, &kSiteStoryDrop, &kSiteStoryPlace, &kSiteStoryGot, &kSiteStoryWindow, &kSiteStoryDoor, &kSiteStoryUpdate, &kSiteStoryScripts, &kSiteStoryStart, &kSiteStoryCommand, &kSiteStoryChoice, &kSiteStoryButtons, &kSiteStorySkip, &kSiteStorySkipEnter, &kSiteStorySceneSkip, &kSiteStoryMovieEnter, &kSiteStoryLoad, &kSiteStoryNew, &kSiteStoryReplay, &kSiteStoryRetry, &kSiteStoryShop, &kSiteTitleUpdate, &kSiteTitleDraw, &kSiteTitleConfirm, &kSiteTitleUp, &kSiteTitleDown, &kSiteTitleRow, &kSiteFoeStep, &kSiteStoryMovieSkip[0], &kSiteStoryMovieSkip[1], &kSiteStoryPage[0], &kSiteStoryPage[1], &kSiteStoryPage[2], &kSiteStoryPage[3], &kSiteStoryProfileSkip[0], &kSiteStoryProfileSkip[1], &kSiteStoryProfileSkip[2], &kSiteStoryProfileSkip[3],
     &kSiteCascadeFitCall, &kSiteCascadeFitCallWorld,
     &kSiteGetInCall, &kSiteGetOutCall, &kSiteGetInJump, &kSiteGetOutCall2,

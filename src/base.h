@@ -833,6 +833,7 @@ bool LabBusy();                       // one of the mod's events runs
 bool LabSceneSet(const u8* code, u32 size);  // the commands event kMsEvScene runs next (scenebuild.h)
 bool SceneActorReady(int number);     // the quest's character stands and answers to that number in a script
 int SceneMotion(int who, int set, int no);   // the game's number of a motion that fits York (1) or the character (2), else 0
+void ActorMouth(int who, float open);  // the mouth of York (1) or of the quest's character (2) for this frame, 0..1
 int SceneIdle();                      // what the character does when nothing is played on him
 bool CameraView(float eye[3], float target[3], float* fov);  // freecam.cpp: what the picture is taken from now
 void WorldStreamFrame();              // world_stream.cpp, once a frame: the queue of world objects to build, watched
@@ -846,6 +847,7 @@ int MissionSlotLast();
 void MissionOpenFile();               // the file in Notepad
 void MissionRequest(int what, int slot = 0);  // 2 = run (from the saved step), 3 = stop, 4 = run from the first step; slot 0 = the loaded one
 const wchar_t* MissionState();
+void MissionFrame();                  // once a frame, scenes included: the mouth of who speaks
 void MissionTick(void* player);       // from the player update
 u8* NetAngler();                      // combat_strafe.cpp: the copy of York that fishes (1470684h), or null
 bool MissionActive();

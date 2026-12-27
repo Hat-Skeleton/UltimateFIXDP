@@ -86,7 +86,7 @@ int main() {
                 else ended = true;
             }
         }
-        CHECK(ended && at == size && modes[0] == 1 && modes[1] == 1 && messages == 1 && motions == 4 && joins == 1 && eases == 1 && blocks == 7);
+        CHECK(ended && at == size && modes[0] == 1 && modes[1] == 1 && messages == 1 && motions == 4 && joins == 1 && eases == 1 && blocks == 9);  // (two of the blocks: York looks at him, and no longer)
         // without the character none of the script names him
         const unsigned alone = SceneBuild(sc.shots, 2, motion, false, 0x2557, code, sizeof code);
         bool named = false;
@@ -96,6 +96,66 @@ int main() {
             const unsigned n = SceneBuild(sc.shots, 2, motion, true, 0x2557, code, sizeof code);
             if (FILE* f = std::fopen(to, "wb")) std::fwrite(code, 1, n, f), std::fclose(f);
         }
+    }
+    {   // who speaks, and what the script does about it
+        CHECK(SceneSpeaker(L"\x419\x43E\x440\x43A: a") == 1 && SceneSpeaker(L"Agent York: a") == 1 && SceneSpeaker(L"Emily: York, a") == 2);
+        CHECK(SceneSpeaker(L"The next day") == 0 && SceneSpeaker(L": a") == 0 && SceneSpeaker(L"") == 0 && SceneSpeaker(L"A long line with its colon far away: a") == 0);
+        CHECK(Parse("{\"format\":\"dpquest\",\"version\":1,\"steps\":[{\"kind\":\"scene\",\"resident\":6,\"shots\":["
+                    "{\"line\":\"Emily: One\"},{\"line\":\"York: Two\"},{\"line\":\"Three\"},{\"line\":\"Emily: Four\",\"who\":2,\"motion\":3}]}]}", sc));
+        const int motion[kSceneShots] = {0, 0, 0, 0x2559};
+        static unsigned char code[0x2000];
+        auto count = [&](bool character, bool turn, unsigned op) {
+            const unsigned size = SceneBuild(sc.shots, 1, motion, character, 0x25AA, code, sizeof code, turn, true);
+            int found = 0;
+            for (unsigned at = 0; at + 8 <= size; at += 8 + (code[at + 2] | code[at + 3] << 8)) found += code[at + 4] == op;
+            return size ? found : -1;
+        };
+        CHECK(count(true, true, 0x3B) == 4 && count(true, true, 0x20) == 2 && count(true, true, 0xB2) == 2 && count(true, true, 0x01) >= 9);
+        CHECK(count(true, false, 0x20) == 0 && count(false, true, 0x20) == 0 && count(false, true, 0x3B) == 2 && count(false, true, 0xB2) == 0);
+        // the bytes the game's own scripts have for these commands
+        SceneCode c = {code, 0, sizeof code, false, -1};
+        static const unsigned char kLayer[] = {0x16, 0, 0x3B, 6, 0, 0, 0, 0, 0, 0, 0xB7, 0x25, 0, 0, 0xE2, 0xFF, 9, 0, 'P', 'M', '_', 'W', 'a', 'i', 's', 't', 0, 0};
+        static const unsigned char kTurn[] = {0x19, 0, 0x20, 7, 0, 0, 0, 0, 0, 0, 0x64, 0x7F, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        static const unsigned char kLook[] = {0x17, 0, 0xB2, 7, 0, 0, 1, 0x64, 0x7F, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0xBF, 0, 0, 0, 0};
+        c.Layer(kActorQuest, 0x25B7, "PM_Waist", false);
+        CHECK(!std::memcmp(code + 14, kLayer, sizeof kLayer) && c.size == 12 + 8 + 22 + 8);
+        c.size = 0, c.Face(kActorQuest, kActorYork);
+        CHECK(!std::memcmp(code + 14, kTurn, 29) && c.size == 12 + 8 + 25 + 8);
+        c.size = 0, c.Look(kActorQuest, kActorYork, true);
+        CHECK(!std::memcmp(code + 14, kLook, sizeof kLook) && c.size == 12 + 8 + 23 + 8);
+        float widest = 0.f;
+        for (unsigned ms = 0; ms < 6000; ms += 7) {
+            const float open = SceneMouth(ms, 40);
+            CHECK(open >= 0.f && open <= 0.8f && (ms < 2600 || open == 0.f));
+            if (open > widest) widest = open;
+        }
+        CHECK(widest > 0.6f);
+    }
+    {   // a place for the character: where York walked, never across what he walked round
+        static Trail t;
+        float out[3];
+        t.Clear();
+        const float desk[3] = {0.f, 5.f, 20.f};
+        CHECK(!t.Pick(desk, out));
+        for (int i = 0; i <= 40; ++i) t.Step(0.f, 5.f, (float)i / 2.f);
+        CHECK(t.Pick(desk, out) && out[0] == 0.f && out[1] == 5.f && out[2] <= 13.5f && out[2] >= 10.f);
+        for (int i = 0; i < 300; ++i) t.Step(i & 1 ? 1.5f : 0.f, 5.f, 20.f);  // he shuffles at the desk
+        CHECK(t.Pick(desk, out) && out[2] <= 13.5f);
+        t.Clear();
+        for (int i = 0; i <= 8; ++i) t.Step(0.f, 5.f, (float)i);
+        for (int i = 1; i <= 8; ++i) t.Step((float)i, 5.f, 8.f);
+        for (int i = 1; i <= 8; ++i) t.Step(8.f, 5.f, 8.f - (float)i);
+        const float round[3] = {8.f, 5.f, 0.f};
+        CHECK(t.Pick(round, out) && out[0] == 8.f && out[2] >= 6.5f);  // up his last leg, not across to the first one
+        t.Clear();
+        for (int i = 0; i <= 8; ++i) t.Step(0.f, 5.f, (float)i);
+        for (int i = 1; i <= 5; ++i) t.Step((float)i, 5.f, 8.f);
+        const float corner[3] = {5.f, 5.f, 8.f};
+        CHECK(!t.Pick(corner, out));  // near enough, but across the corner he walked round
+        t.Step(300.f, 5.f, 0.f);
+        CHECK(t.n == 1);  // a door
+        for (int i = 0; i < 200; ++i) t.Step(300.f + (float)i, 5.f, 0.f);
+        CHECK(t.n == Trail::kPoints);
     }
     {   // counted from York: he stands at 100, 5, 200 and looks along +x (a heading of 90 degrees), the camera 10 ahead of him and 3 to the side
         SceneShot s = {};

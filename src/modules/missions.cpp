@@ -51,6 +51,9 @@ CatchWatch g_catch;
 DownWatch g_down;
 StepClock g_clock;
 int g_sceneTicks = 0;        // a scene step: updates it has waited for its beginning, -1 = it runs
+Trail g_trail;                // where York has walked lately
+float g_scenePlace[4];       // where the scene's character was put
+struct { int resident; float place[4]; } g_lastPut;  // the character put before York last, and where
 int g_bannerWait = 0;        // player updates to wait for the start banner before the first step begins
 wchar_t g_state[2][40] = {L"не запущено", L"not running"};
 
@@ -367,6 +370,13 @@ void StepState() {
 }
 
 void CompleteStep(bool first);
+// The residents the game's scenes give the gestures of the hands (kGestureA, kGestureB); the others nod
+bool HasHands(int resident) {
+    static const u8 kWho[] = {3, 4, 6, 13, 17};
+    for (u8 who : kWho)
+        if (who == resident) return true;
+    return false;
+}
 // A step's scene: the lines into the game's texts, the motions looked up, the script written and begun. False = not now.
 bool SceneBegin(int index, bool character) {
     const Mission& m = g_mission;
@@ -386,12 +396,18 @@ bool SceneBegin(int index, bool character) {
     static SceneShot shots[kSceneShots];
     float york[4], sn, cs;
     if (!PlayerPlace(york)) return false;
+    const MissionStep& step = m.steps[index];
+    const bool turn = character && !step.placed;  // the two turn to each other, so "ahead of York" is where the character stands
+    if (turn) {
+        const float dx = g_scenePlace[0] - york[0], dz = g_scenePlace[2] - york[2];
+        if (dx * dx + dz * dz > 1.f) __asm__("fpatan" : "=t"(york[3]) : "0"(dz), "u"(dx) : "st(1)");
+    }
     __asm__("fsincos" : "=t"(cs), "=u"(sn) : "0"(york[3]));
     for (int i = 0; i < kSceneShots; ++i) {
         shots[i] = m.shots[i];
         SceneFromYork(shots[i], york, sn, cs);
     }
-    const u32 size = SceneBuild(shots, index + 1, motion, character, SceneIdle(), code, sizeof code);
+    const u32 size = SceneBuild(shots, index + 1, motion, character, SceneIdle(), code, sizeof code, turn, HasHands(step.resident));
     if (!size) {
         Log("scene: step %d has no shots", index + 1);
         CompleteStep(true);
@@ -404,13 +420,38 @@ bool SceneBegin(int index, bool character) {
 }
 
 // The step begins: what it changes in the world, its character, its objective
-void InFront(float place[4]) {  // of York, facing him
+// A place for the character beside York, facing him. Where York has just walked there is room; straight ahead of him may stand a desk
+// (the first scene seen in the game: the guest stood in the hotel's counter). Whoever stands near already stays where they are.
+void InFront(float place[4], int resident) {
+    float to[3] = {};
+    bool found = false;
+    if (DollStands() && g_lastPut.resident == resident) {
+        const float dx = g_lastPut.place[0] - place[0], dz = g_lastPut.place[2] - place[2];
+        found = dx * dx + dz * dz < 400.f;
+        for (int i = 0; i < 3; ++i) to[i] = g_lastPut.place[i];
+    }
+    const char* how = found ? "where they stood" : "on York's way here";
+    if (!found) found = g_trail.Pick(place, to);
+    if (found) {
+        const float dx = place[0] - to[0], dz = place[2] - to[2];
+        float yaw;
+        __asm__("fpatan" : "=t"(yaw) : "0"(dz), "u"(dx) : "st(1)");
+        for (int i = 0; i < 3; ++i) place[i] = to[i];
+        place[3] = yaw;
+        Log("mission: resident %d is put %s", resident, how);
+        return;
+    }
+    Log("mission: resident %d is put straight ahead of York (no clear way behind him is known)", resident);
     const float yaw = place[3];
     float sn, cs;
     __asm__("fsincos" : "=t"(cs), "=u"(sn) : "0"(yaw));
     place[0] += sn * 8.f;
     place[2] += cs * 8.f;
     place[3] = yaw + 3.14159265f;
+}
+void NotePut(int resident, const float place[4]) {
+    g_lastPut.resident = resident;
+    for (int i = 0; i < 4; ++i) g_lastPut.place[i] = place[i];
 }
 bool BeginStep(int index) {
     Mission& m = g_mission;
@@ -460,12 +501,14 @@ bool BeginStep(int index) {
             place[2] = (float)s.z / 1000.f;
             place[3] = (float)s.yaw / 1000.f;
         } else {
-            InFront(place);
+            InFront(place, s.resident);
         }
-        if (!OwnTalk(s)) DollPutAt(s.resident, place, s.motionSet, s.motion, s.kind == 0 ? kMsEvTalkGift : kMsEvSay);
+        if (!OwnTalk(s)) NotePut(s.resident, place), DollPutAt(s.resident, place, s.motionSet, s.motion, s.kind == 0 ? kMsEvTalkGift : kMsEvSay);
     } else if (s.kind == kMkScene && s.resident) {
         if (s.placed) for (int i = 0; i < 4; ++i) place[i] = (float)(i == 0 ? s.x : i == 1 ? s.y : i == 2 ? s.z : s.yaw) / 1000.f;
-        else InFront(place);
+        else InFront(place, s.resident);
+        for (int i = 0; i < 4; ++i) g_scenePlace[i] = place[i];
+        NotePut(s.resident, place);
         DollPutAt(s.resident, place, 0, 0, 0);  // (0: he is not to be talked to)
     } else {
         DollTalkDefault();
@@ -858,6 +901,25 @@ void MissionRequest(int what, int slot) {
     g_request = what;
     PhotoThaw(180);  // the game thread does it, and the model loads from disk
 }
+// A quest's talk begins at once with a shopkeeper too (Polly at the reception, the shops). The game would open the shopkeeper's own
+// talk and keep a side mission for the answer "ask for information", where nobody looks for a quest. Its own missions keep that way.
+void InstallShopTalk() {
+    const SiteDef &s = kSiteQuestShop, &begin = kSiteQuestBegin;
+    u8* stub = BytesMatch(s.va, s.bytes, s.len) && BytesMatch(begin.va, begin.bytes, begin.len) ? AllocStub(32) : nullptr;
+    bool in = false;
+    if (stub) {
+        static_assert(kOfferIcon < 128, "a byte in the compare below");
+        static const u8 kCompare[7] = {0x83, 0x7C, 0x24, 0x18, (u8)kOfferIcon, 0x0F, 0x84};  // cmp dword [esp+18h], kOfferIcon; je begin
+        for (int i = 0; i < 7; ++i) stub[i] = kCompare[i];
+        PutRel32(stub + 7, (u32)(uintptr_t)stub + 11, begin.va);
+        for (int i = 0; i < s.len; ++i) stub[11 + i] = s.bytes[i];
+        stub[11 + s.len] = 0xE9;
+        PutRel32(stub + 12 + s.len, (u32)(uintptr_t)stub + 16 + s.len, s.va + s.len);
+        in = PatchJump(s.va, s.bytes, s.len, stub);
+    }
+    Log("mission: a quest's talk with a shopkeeper %s", in ? "begins at once" : "waits for the answer \"ask for information\"");
+}
+
 void InstallMissions() {
     const SiteDef& s = kSiteQuestOffer;
     u8* stub = AllocStub(16);
@@ -873,6 +935,7 @@ void InstallMissions() {
     g_offerIn = PatchJump(s.va, s.bytes, s.len, (const void*)OfferHook);
     Log("mission: the residents' side mission question %s", g_offerIn ? "goes through the mod" : "could not be hooked");
     if (!g_offerIn) return;
+    InstallShopTalk();
     u8 push[5] = {0x68};
     const u32 text = (u32)(uintptr_t)g_sign;
     for (int i = 0; i < 4; ++i) push[1 + i] = (u8)(text >> (8 * i));
@@ -883,7 +946,41 @@ int MissionStepNow() { return g_active ? g_step + 1 : 0; }
 const wchar_t* MissionState() { return g_state[g_cfg.language == 1 ? 1 : 0]; }
 void MissionTalkOver(bool firstAnswer) { g_talkDone = firstAnswer ? 2 : 1; }
 
+// Lines of a quest have no voice, and the game moves a mouth by the voice.
+void MissionFrame() {
+    if (!g_active || g_phase != 1 || g_step >= g_mission.stepCount) return;
+    const u8* msg = *(const u8* volatile*)(uintptr_t)0xBDA000;
+    if (!msg) return;
+    static int shown = -1;
+    static DWORD since = 0;
+    const int id = *(volatile const int*)(msg + 0x120A8);
+    if (id != shown) {
+        shown = id;
+        since = GetTickCount();
+    }
+    const MissionStep& s = g_mission.steps[g_step];
+    const wchar_t* line = nullptr;
+    int who = 0;
+    if (s.kind == kMkScene && id >= kSceneMsgFirst && id < kSceneMsgFirst + kStepShots) {
+        int k = id - kSceneMsgFirst;
+        for (const SceneShot& shot : g_mission.shots)
+            if (shot.step == g_step + 1 && !k--) {
+                line = shot.line;
+                who = SceneSpeaker(line);
+                break;
+            }
+    } else if (s.kind <= 1 && !OwnTalk(s)) {
+        line = id == (int)kMsMsgLine ? s.line : id == (int)kMsMsgQuestion ? s.question : id == (int)kMsMsgAfterYes ? s.afterYes : id == (int)kMsMsgAfterNo ? s.afterNo : nullptr;
+        who = 2;
+    }
+    if (line && who) ActorMouth(who, SceneMouth(GetTickCount() - since, lstrlenW(line)));
+}
+
 void MissionTick(void* player) {
+    float here[4];
+    const u32 doing = player ? *(volatile u32*)((u8*)player + 0x654) : 0;
+    if (doing == 0x87 || doing == 0x88) g_trail.Clear();  // a car goes where nobody can stand
+    else if (*(volatile u32*)(uintptr_t)kGameplayModeVa == 3 && PlayerPlace(here)) g_trail.Step(here[0], here[1], here[2]);
     const int req = g_request;
     if (req) {
         g_request = 0;
