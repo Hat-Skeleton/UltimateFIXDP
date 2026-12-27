@@ -17,11 +17,13 @@
 //              when it begins: Teleport (1 = York is put at TX TY TZ TYaw), SetHour (-1 = leave), Weather (0 leave, 1 clear,
 //                           2 cloudy, 3 rain), Car (0 none, 1..16 of the spawner's list), CarPlace (0 behind York, 1 well ahead of him,
 //                           2 at CarX CarY CarZ CarYaw)
+//                           Sound (the game's own effect by its number 0..1030, heard once; -1 = none), Music (the game's own piece
+//                           0..91 from this step on, until the quest is over or stopped: then the area's own again; -1 = none)
 //              when it is done: GiveItem, GiveCount, Money (a talk: for the first answer only)
 //              a scene:     Resident (0 = nobody), Placed, X Y Z Yaw as for a talk
 //   [ShotN]    (1..48) Step (whose scene it is in), X Y Z (the camera) TX TY TZ (what it looks at) in thousandths, Fov (thousandths of a
 //              radian), Relative (1 = both points are counted from York as the scene begins: X to the side, Y up, Z ahead), Move (tenths of a second the camera takes to come here from the shot before, 0 = a cut), Hold (tenths of a second),
-//              Who (whose motion: 0 nobody, 1 York, 2 the character), MotionSet, Motion, Line
+//              Who (whose motion: 0 nobody, 1 York, 2 the character), MotionSet, Motion, Line, Sound (an effect as the shot begins, -1 = none)
 //              then:        NextYes, NextNo (0 = the following step, -1 = the quest ends, N = step N; "No" only for a talk and a limit)
 //
 // A file of the first version ([Actor] and [Talk]) is read as a quest of one talk. One character stands at a time: the one of
@@ -31,6 +33,7 @@
 // messages, rewritten in place for each step, and the doll for the character (combat_strafe.cpp).
 #include "../base.h"
 #include "../lab_dsb.h"
+#include "../questsound.h"
 #include "../scenebuild.h"
 #include "../sites.h"
 
@@ -275,6 +278,7 @@ bool AfterStep(const void* player) {  // true while something of it is left
 
 void Stop(const wchar_t* uk, const wchar_t* en) {
     g_active = false;
+    SoundQuestEnd();
     g_talkDone = 0;
     DollTalkDefault();
     RequestDoll(2);
@@ -381,9 +385,14 @@ bool HasHands(int resident) {
 bool SceneBegin(int index, bool character) {
     const Mission& m = g_mission;
     int motion[kSceneShots] = {}, line = 0;
+    static char soundName[kSceneShots][kSoundNameMax + 1];
+    const char* sound[kSceneShots] = {};
     for (int i = 0; i < kSceneShots; ++i) {
         const SceneShot& s = m.shots[i];
         if (s.step != index + 1 || line >= kStepShots) continue;
+        // the effect goes into the script by the name the game's own table gives its number: nothing of the file but the number
+        if (s.sound > 0 && SoundEffectName(s.sound - 1, soundName[i])) sound[i] = soundName[i];
+        else if (s.sound > 0) Log("scene: step %d shot %d: the game gave no name for effect %d, the shot is silent", index + 1, line + 1, s.sound - 1);
         if (s.line[0] && !SetMessage((u32)(kSceneMsgFirst + line), s.line, "", "{NEXT_SEGMENT}")) {
             Log("scene: step %d shot %d: the line could not be encoded, shown as dots", index + 1, line + 1);
             SetMessage((u32)(kSceneMsgFirst + line), L"...", "", "{NEXT_SEGMENT}");
@@ -407,7 +416,7 @@ bool SceneBegin(int index, bool character) {
         shots[i] = m.shots[i];
         SceneFromYork(shots[i], york, sn, cs);
     }
-    const u32 size = SceneBuild(shots, index + 1, motion, character, SceneIdle(), code, sizeof code, turn, HasHands(step.resident));
+    const u32 size = SceneBuild(shots, index + 1, motion, character, SceneIdle(), code, sizeof code, turn, HasHands(step.resident), sound);
     if (!size) {
         Log("scene: step %d has no shots", index + 1);
         CompleteStep(true);
@@ -514,6 +523,8 @@ bool BeginStep(int index) {
         DollTalkDefault();
         RequestDoll(2);  // no character in this step
     }
+    if (SoundNarrow(s.sound) >= 0) SoundEffectNow(s.sound);
+    if (MusicNarrow(s.music) >= 0) SoundQuestMusic(s.music);
     g_sceneTicks = 0;
     g_talkDone = 0;
     g_phase = 1;
@@ -662,6 +673,7 @@ void ShotField(SceneShot& s, const wchar_t* key, int keyLen, const wchar_t* valu
     for (const Num& n : nums)
         if (SameText(key, keyLen, n.key)) { s.*(n.at) = ToInt(value); return; }
     if (SameText(key, keyLen, L"Line")) lstrcpynW(s.line, value, 160);
+    if (SameText(key, keyLen, L"Sound")) s.sound = SoundNarrow(ToInt(value)) + 1;
 }
 
 // One key of a step: where its value goes
@@ -678,7 +690,8 @@ void StepField(MissionStep& s, const wchar_t* key, int keyLen, const wchar_t* va
         {L"GiveCount", &MissionStep::giveCount}, {L"Money", &MissionStep::money}, {L"Car", &MissionStep::car}, {L"SetHour", &MissionStep::setHour},
         {L"Weather", &MissionStep::weather}, {L"Teleport", &MissionStep::teleport}, {L"TX", &MissionStep::tx}, {L"TY", &MissionStep::ty},
         {L"TZ", &MissionStep::tz}, {L"TYaw", &MissionStep::tyaw}, {L"CarPlace", &MissionStep::carPlace}, {L"CarX", &MissionStep::carX},
-        {L"CarY", &MissionStep::carY}, {L"CarZ", &MissionStep::carZ}, {L"CarYaw", &MissionStep::carYaw}};
+        {L"CarY", &MissionStep::carY}, {L"CarZ", &MissionStep::carZ}, {L"CarYaw", &MissionStep::carYaw}, {L"Sound", &MissionStep::sound},
+        {L"Music", &MissionStep::music}};
     for (const Num& n : nums)
         if (SameText(key, keyLen, n.key)) { s.*(n.at) = ToInt(value); return; }
     const Txt txts[] = {{L"Title", s.title, 96}, {L"Line", s.line, 200}, {L"Question", s.question, 200}, {L"Yes", s.yes, 40}, {L"No", s.no, 40},
@@ -717,6 +730,8 @@ void MissionTidy(Mission& m) {
         if (s.carPlace < 0 || s.carPlace > 2) s.carPlace = 0;
         if (s.nextYes > kMissionSteps || s.nextYes < -1) s.nextYes = 0;
         if (s.nextNo > kMissionSteps || s.nextNo < -1) s.nextNo = 0;
+        s.sound = SoundNarrow(s.sound);
+        s.music = MusicNarrow(s.music);
     }
     for (SceneShot& s : m.shots) {
         if (s.step < 0 || s.step > kMissionSteps) s.step = 0;
@@ -728,6 +743,7 @@ void MissionTidy(Mission& m) {
         if (s.who < 0 || s.who > 2) s.who = 0;
         s.motionSet &= 3;
         if (s.motion < 0 || s.motion > 400) s.motion = 0;
+        if (s.sound < 0 || s.sound > kSoundEffects) s.sound = 0;  // (number + 1)
         if (s.x == s.tx && s.y == s.ty && s.z == s.tz) s.tz += 1000;  // a camera has to look somewhere
     }
 }
@@ -813,6 +829,8 @@ void MissionLoad(int slot) {
         s.radius = 15;
         s.zone = -1;
         s.setHour = -1;
+        s.sound = -1;
+        s.music = -1;
     }
     if (slot > 9) {
         m.exists = LoadQuestFile(g_questFiles[slot - 10], m);
@@ -978,6 +996,7 @@ void MissionFrame() {
 
 void MissionTick(void* player) {
     float here[4];
+    SoundTick(player);
     const u32 doing = player ? *(volatile u32*)((u8*)player + 0x654) : 0;
     if (doing == 0x87 || doing == 0x88) g_trail.Clear();  // a car goes where nobody can stand
     else if (*(volatile u32*)(uintptr_t)kGameplayModeVa == 3 && PlayerPlace(here)) g_trail.Step(here[0], here[1], here[2]);

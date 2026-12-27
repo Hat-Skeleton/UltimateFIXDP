@@ -2048,7 +2048,7 @@ void FinalImagePass(void* dev, void** shader, bool* failed, const char* name, co
 void ColorFrame(void* dev) {
     // photo mode (the camera flies, or its page is open for a preview): its sliders; otherwise the in-game look, if one is chosen
     int v[11];
-    if (g_cfg.photoActive || PhotoPageOpen()) {
+    if ((g_cfg.photoActive && !StudioCameraQuiet()) || PhotoPageOpen()) {
         const int* src[11] = {&g_cfg.photoBright, &g_cfg.photoContrast, &g_cfg.photoSat, &g_cfg.photoVignette, &g_cfg.photoTemp, &g_cfg.photoTint,
                               &g_cfg.photoSepia, &g_cfg.photoFade, &g_cfg.photoGrain, &g_cfg.photoAberration, &g_cfg.photoBars};
         for (int i = 0; i < 11; ++i) v[i] = *src[i];
@@ -2156,7 +2156,7 @@ void PostFiltersAfterComposite(void* dev) {
         EnsureFreq(dev);
         TimerBegin(dev, g_timerUnder);
     }
-    const bool photo = g_cfg.photoActive || PhotoPageOpen();  // the photo sliders stay at Present (ColorFrame picks them there)
+    const bool photo = (g_cfg.photoActive && !StudioCameraQuiet()) || PhotoPageOpen();  // the photo sliders stay at Present (ColorFrame picks them there)
     if (g_cfg.antialias > 0) AntialiasFrame(dev, g_cfg.antialias);
     if (!photo) ColorFrame(dev);
     if (g_cfg.sharpen > 0) SharpenFrame(dev, g_cfg.sharpen);

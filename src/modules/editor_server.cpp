@@ -3,13 +3,14 @@
 //
 //   GET  /                     the page
 //   GET  /api/state            where York stands, the zone, the clock, what the quest runner does (JSON)
-//   GET  /api/lists            the residents, items and cars by name (JSON)
+//   GET  /api/lists            the residents, items and cars by name, the game's own effects and music by the names of its tables (JSON)
 //   GET  /api/maptile?n=0..63  one tile of the game's own map of Greenvale as a DDS file (1024x1024 DXT1), read from the game's
 //                              archive on this thread: nothing of the running game is touched
 //   GET  /api/mission?slot=N   the file of the quest, as it is on disk (404 = an empty slot)
 //   POST /api/mission?slot=N   the file written from the request's body
 //   POST /api/view             the picture of the game through shared memory, for DPQuest Studio (studio_view.cpp); its number
-//   POST /api/cmd?do=...       run, restart, stop (slot=N); tele (x y z yaw, thousandths); hour, weather, car, item (v, n)
+//   POST /api/cmd?do=...       run, restart, stop (slot=N); tele (x y z yaw, thousandths); hour, weather, car, item (v, n);
+//                              sound (v = the game's effect 0..1030, heard now), music (v = its piece 0..91), musicback (the area's own)
 //
 // It listens on 127.0.0.1 only, and only after "Open the quest editor" was pressed in this run. A request that names another
 // site as its origin is refused, so a page on the internet cannot drive the game through the player's browser. The server
@@ -18,6 +19,7 @@
 #include "../inflate.h"
 #include "../item_limits.h"
 #include "../item_names.h"
+#include "../questsound.h"
 #include "../sites.h"
 #include "../ui/ui.h"
 #include <winsock2.h>
@@ -266,6 +268,23 @@ void Lists(SOCKET s) {
         name[k > 0 ? k - 1 : 0] = 0;
         n += wsprintfA(j + n, "%s{\"id\":%d,\"name\":\"%s\"}", c > 1 ? "," : "", c, name);
     }
+    // the game's own sounds: a number and the name its table gives it (letters and digits only, see SoundNameClean)
+    n += wsprintfA(j + n, "],\"effects\":[");
+    first = true;
+    for (int id = 0; id < kSoundEffects && n < 110000; ++id) {
+        char name[kSoundNameMax + 1];
+        if (!SoundEffectName(id, name)) continue;
+        n += wsprintfA(j + n, "%s{\"id\":%d,\"name\":\"%s\"}", first ? "" : ",", id, name);
+        first = false;
+    }
+    n += wsprintfA(j + n, "],\"music\":[");
+    first = true;
+    for (int id = 0; id < kSoundMusic && n < 110000; ++id) {
+        char name[kSoundNameMax + 1];
+        if (!SoundMusicName(id, name)) continue;
+        n += wsprintfA(j + n, "%s{\"id\":%d,\"name\":\"%s\"}", first ? "" : ",", id, name);
+        first = false;
+    }
     n += wsprintfA(j + n, "]}");
     Reply(s, "200 OK", "application/json; charset=utf-8", j, n);
     VirtualFree(j, 0, MEM_RELEASE);
@@ -283,6 +302,9 @@ void Command(SOCKET s, const char* url) {
     else if (QueryIs(url, "do", "weather") && v >= 1 && v <= 4) CheatWeather(v);
     else if (QueryIs(url, "do", "car") && v >= 1 && v <= 16) CheatSpawnCar(CarNumberOf(v));
     else if (QueryIs(url, "do", "item") && v >= 1 && v <= 0x16D) CheatGiveItem(v, Query(url, "n", 1) < 1 ? 1 : Query(url, "n", 1));
+    else if (QueryIs(url, "do", "sound") && SoundNarrow(Query(url, "v", -1)) >= 0) SoundAsk(Query(url, "v", -1));
+    else if (QueryIs(url, "do", "music") && MusicNarrow(Query(url, "v", -1)) >= 0) SoundAskMusic(Query(url, "v", -1));
+    else if (QueryIs(url, "do", "musicback")) SoundAskMusic(-1);
     else { ReplyText(s, "400 Bad Request", "unknown command"); return; }
     Log("editor: command %s", url);
     ReplyText(s, "200 OK", "ok");

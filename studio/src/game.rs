@@ -26,12 +26,14 @@ pub struct GameState {
     pub view: Option<([f32; 3], [f32; 3], i32)>,
 }
 
-/// The names the game knows: residents, items and cars by their numbers.
+/// The names the game knows: residents, items and cars by their numbers, and its own sounds by the names of its tables.
 #[derive(Clone, Debug, Default)]
 pub struct Lists {
     pub residents: Vec<(i32, String)>,
     pub items: Vec<(i32, String)>,
     pub cars: Vec<(i32, String)>,
+    pub effects: Vec<(i32, String)>,
+    pub music: Vec<(i32, String)>,
 }
 
 pub const TILE: usize = 256; // a map tile as this program keeps it: 256 x 256 RGBA
@@ -47,6 +49,10 @@ pub enum Request {
     Run { slot: u32, ini: String },
     Stop { slot: u32 },
     Teleport { x: f32, y: f32, z: f32, yaw: f32 },
+    /// One of the game's own effects, heard in the game now.
+    Sound(i32),
+    /// One of the game's own pieces of music; None = the area's own again.
+    Music(Option<i32>),
 }
 
 pub enum Answer {
@@ -112,7 +118,12 @@ fn parse_lists(body: &[u8]) -> Option<Lists> {
             .map(|a| a.iter().filter_map(|e| Some((e.get("id")?.as_i64()? as i32, e.get("name")?.as_str()?.to_string()))).collect())
             .unwrap_or_default()
     };
-    Some(Lists { residents: list("residents"), items: list("items"), cars: list("cars") })
+    // a sound is a number of the game's tables and a name of letters and digits; anything else is left out
+    let sounds = |key: &str, count: i32| -> Vec<(i32, String)> {
+        let plain = |name: &str| !name.is_empty() && name.len() <= 12 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        list(key).into_iter().filter(|(id, name)| (0..count).contains(id) && plain(name)).collect()
+    };
+    Some(Lists { residents: list("residents"), items: list("items"), cars: list("cars"), effects: sounds("effects", crate::model::EFFECTS), music: sounds("music", crate::model::MUSIC) })
 }
 
 /// A DDS file with DXT1 data, reduced to TILE x TILE RGBA (one pixel of every block that falls on the grid).
@@ -200,6 +211,15 @@ pub fn start(fixed: u16, wake: impl Fn() + Send + 'static) -> (Sender<Request>, 
                         .map(|_| Answer::Done("teleport"))
                         .unwrap_or_else(Answer::Failed)
                 }
+                // (a number outside the game's tables is not sent at all)
+                Request::Sound(n) if (0..crate::model::EFFECTS).contains(&n) => {
+                    http(port, "POST", &format!("/api/cmd?do=sound&v={n}"), b"").map(|_| Answer::Done("sound")).unwrap_or_else(Answer::Failed)
+                }
+                Request::Music(Some(n)) if (0..crate::model::MUSIC).contains(&n) => {
+                    http(port, "POST", &format!("/api/cmd?do=music&v={n}"), b"").map(|_| Answer::Done("sound")).unwrap_or_else(Answer::Failed)
+                }
+                Request::Music(None) => http(port, "POST", "/api/cmd?do=musicback", b"").map(|_| Answer::Done("sound")).unwrap_or_else(Answer::Failed),
+                Request::Sound(_) | Request::Music(Some(_)) => Answer::Failed("sound".into()),
             };
             if answers.send(answer).is_err() {
                 break;
@@ -213,6 +233,21 @@ pub fn start(fixed: u16, wake: impl Fn() + Send + 'static) -> (Sender<Request>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_keep_only_plain_sounds() {
+        let body = br#"{"residents":[{"id":6,"name":"EMILY"}],"items":[],"cars":[],
+            "effects":[{"id":0,"name":"plse002"},{"id":1030,"name":"omvo022"},{"id":1031,"name":"over"},{"id":-1,"name":"under"},{"id":5,"name":"a b"},
+                       {"id":6,"name":"..\\x"},{"id":7,"name":""},{"id":8,"name":"abcdefghijklm"},{"id":9,"name":"\u0456"},{"id":"10","name":"text"}],
+            "music":[{"id":0,"name":"bgm00"},{"id":91,"name":"prod11"},{"id":92,"name":"over"}]}"#;
+        let lists = parse_lists(body).unwrap();
+        assert_eq!(lists.effects, vec![(0, "plse002".to_string()), (1030, "omvo022".to_string())]);
+        assert_eq!(lists.music, vec![(0, "bgm00".to_string()), (91, "prod11".to_string())]);
+        assert_eq!(lists.residents.len(), 1);
+        // an older mod gives no sounds: the lists are empty, nothing fails
+        let old = parse_lists(br#"{"residents":[],"items":[],"cars":[]}"#).unwrap();
+        assert!(old.effects.is_empty() && old.music.is_empty());
+    }
 
     #[test]
     fn decodes_a_tile() {

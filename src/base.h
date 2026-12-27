@@ -728,6 +728,7 @@ u32 StudioViewOpen();                 // studio_view.cpp: the game's picture for
 void StudioViewFrame(void* device);
 void StudioViewRelease();
 bool StudioSteer(float* yaw, float* pitch, float* forward, float* side, float* up, float* speed);
+bool StudioCameraQuiet();             // the free camera only holds the picture still while the Studio drags something: no signs of the photo mode
 bool TwoInputFront();                            // one of the two is in front (false with one window)
 bool TwoPlace(RECT* out);                        // where this window belongs (false with one window)
 bool NetTitleShown();                            // net_title.cpp: the main menu has been drawn
@@ -858,6 +859,15 @@ bool MissionActive();
 void MissionTalkOver(bool firstAnswer);  // combat_strafe.cpp: the talk of the running step is over
 int MissionStepNow();                 // 1..N while a quest runs, 0 otherwise
 void MissionPath(int slot, wchar_t* out);
+// game_sound.cpp: the game's own effects (0..1030) and music (0..91) by their numbers
+bool SoundEffectName(int number, char* out13);  // any thread: "plse000" from the game's tables; false = none
+bool SoundMusicName(int number, char* out13);   // "bgm00"
+bool SoundEffectNow(int number);     // the game's thread: plays it as the game's own code does
+void SoundAsk(int effect);           // any thread: the game's thread plays it (the Studio's "listen")
+void SoundAskMusic(int music);       // any thread: that piece now, -1 = the area's own music again
+void SoundQuestMusic(int number);    // the game's thread: the running quest's music from now on
+void SoundQuestEnd();                // ... and the area's own again
+void SoundTick(void* player);        // from the player update
 bool EditorServerStart();             // editor_server.cpp: the local page of the quest editor; false = could not listen
 int EditorServerPort();
 void EditorOpenBrowser();

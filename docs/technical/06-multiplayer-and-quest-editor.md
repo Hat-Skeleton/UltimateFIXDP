@@ -536,11 +536,11 @@ Progress is kept in `missions\progress.ini`, never in the game's save. One chara
 | `GET /` | The page |
 | `GET /ui/NAME` | The letters and the background of the menu for the page: five files by fixed names, nothing else of the folder |
 | `GET /api/state` | JSON: mod version, whether a game world is played, whether it is free play, the player's place and heading (thousandths), zone, hour and minute, the quest slot, whether a quest runs, the step and step count, the menu language, the runner's state text; `cam`: the camera as integers, eye x y z, target x y z (thousandths) and field of view (thousandths of a radian); `photo`: whether the photo mode is open |
-| `GET /api/lists` | JSON: the 49 residents by name, the items by name with how many the game lets the player own, the 16 cars of the spawner |
+| `GET /api/lists` | JSON: the 49 residents by name, the items by name with how many the game lets the player own, the 16 cars of the spawner; since test66 also `effects` and `music`: number and name from the game's own sound tables in memory, a name sent only when it is letters, digits and underlines, at most 12 |
 | `GET /api/maptile?n=0..63` | One tile of the game's own map as a DDS file (section 21) |
 | `GET /api/mission?slot=N` | The quest file as it is on disk; 404 for an empty slot |
 | `POST /api/mission?slot=N` | The file written from the request's body |
-| `POST /api/cmd?do=...` | `run`, `restart`, `stop` (with `slot`); `tele` (x, y, z, yaw); `hour`, `weather`, `car`, `item` (with `v` and `n`) |
+| `POST /api/cmd?do=...` | `run`, `restart`, `stop` (with `slot`); `tele` (x, y, z, yaw); `hour`, `weather`, `car`, `item` (with `v` and `n`); since test66 `sound` (with `v` 0 to 1030: that effect of the game now), `music` (with `v` 0 to 91) and `musicback` (the area's own music again), each narrowed and carried out by the game's thread |
 
 **The page.** A top bar (quest slot, save, run, run from the first step, stop, export, import, a live "game connected" dot), a left pane with the quest and its steps, a centre with two workspaces, and a right pane with the properties of the selected step.
 
@@ -633,7 +633,7 @@ The page "Game" shows the running game in the middle of the window, with a free 
 
 A place has a sequence number that is 0 while it is written; the Studio compares it before and after copying. With the picture comes the matrix it was drawn with (`0x01481238`), and beside it the list of the things near the camera (below). Nobody asks for pictures: nothing is copied. The render target is released before a device Reset.
 
-**The way back.** Numbers only: how far the mouse has gone, which keys are held, the speed, and three switches (free camera, stopped time, no interface). They are narrowed in `ViewRead` and applied in the camera hook of `freecam.cpp`, whichever window is in front. A counter that a thread of the Studio raises five times a second says that it is there; three seconds without it and a camera it took goes back to the game.
+**The way back.** Numbers only: how far the mouse has gone, which keys are held, the speed, and four switches (free camera, stopped time, no interface, and since test66 "quiet": a camera only held still for a drag). They are narrowed in `ViewRead` and applied in the camera hook of `freecam.cpp`, whichever window is in front. A counter that a thread of the Studio raises five times a second says that it is there; three seconds without it and a camera it took goes back to the game.
 
 **The things of the world (layout version 2; nothing of this paragraph and the next three was run in the game).** `src/modules/studio_edit.cpp` walks the object manager's chain four times a second (pointer at `0x00BD7670`; first object at manager+10h+54h, next at object+54h; the heads of the manager's groups are links of the same chain and lie inside the manager; objects with `80000000h` or `60h` in +DCh are skipped, as the game's own walks do) and keeps the nearest 384 within 2500 units of the camera that have a model (+160h) or are of the types 1 to 9. Between the walks each one is looked up again by its handle (+3Ch) with the game's own lookup `0x006C5FD0`, so a deleted object leaves the list with the next picture. Every pointer is checked against the pages Windows says can be read. An entry of the block is 128 bytes: handle, type (+30h, low byte), resident number, flags, place (+58h), heading (+7Ch), category and subtype (+2Ch, +2Eh), a name for York and the residents, and three shapes:
 
@@ -651,13 +651,19 @@ Each of the library's methods is called only when the controller's pointer and i
 
 | Thing | How it is moved |
 |---|---|
-| York | the quest runner's teleport |
-| a car (type 53h) | `0x00541760`, the game's own placing: it writes the place and both copies of the rotation and sets the flag `20000000h` at +434h, on which the car drops its physics body and lies down on the ground at its next update. While dragged, a car **without** a physics body (+26Ch) has that flag cleared again; one with a body keeps it, or the body would carry the car back. Refused while the car is driven (+434h bit `8000h`) |
+| York | the quest runner's teleport, which his own update carries out; refused while that update does not run (a scene on the engine) |
+| a car (type 53h) | `0x00541760`, the game's own placing: it writes the place and both copies of the rotation and sets the flag `20000000h` at +434h, on which the car drops its physics body and lies down on the ground at its next update. While dragged, a car **without** a physics body (+26Ch) has that flag cleared again; one with a body keeps it, or the body would carry the car back. Refused while York drives it; see "Cars York has driven" below |
 | another character (types 2 to 8) | place and heading written (+58h, +7Ch, +6Ch), and its controller put there with `0x006F9CE0` (physics object, slot, place), keeping the controller's offset from the feet as it was before the move |
 | a traffic car (type 9) | not moved: it follows its road |
 | anything else | place and heading written, then `0x006BABF0(object, 1, 0)` (the matrix and the visibility box anew) and `0x006C1430(object, 0)` (the model's pose): the two calls the car's placing ends with |
 
 The first bytes of each of these five functions are compared before the first use; where they differ the action is left out and the log says so (`studio: objects: ...`). The first place of everything moved is kept (128 things at most), for "Put it back" and "Put everything back"; an entry is dropped when its handle gives another object or none.
+
+**Cars York has driven (test66; unrun).** test65 refused every car with bit `8000h` at +434h as "driven". The game raises that bit when York sits down (`0x004DCF2F`) and takes it off only where a car is handed to a computer driver (`0x00489300`, `0x00554800`, `0x0055F150`), so every car he had ever driven stayed fixed: the user's "the car is not moved". Now "driven" is that bit **and** York behind the wheel at this moment (his state 87h or 88h). While he drives, every car that still carries the bit is refused, not only the one he sits in: which car is his was not read. Three more things, read in the car's update `0x005502C0`:
+
+- with `20000000h` a car **with** a body is freed of its physics (`0x00718F00`) and gets the state byte +12F0h = 0; a car **without** a body only loses the bit and gets the byte. While such a car is dragged the mod clears the bit, so it writes the byte itself: with `8000h` left over and the byte at 1 the update would run the player's after-step (`0x005577D0`) for that car;
+- the car's fixed collision boxes (+264h) are built by `0x0054F000` only when there are none and York is near, so they stayed where the car had stood. On the final placing and on "Put it back" (not during the drag) the mod raises `10000000h` unless `800000h` is set: on that bit the update frees the car's physics, boxes included, builds the boxes where the car stands and clears the bit (`0x00550385`..`0x005503CE`). It is what the game does when York gets out (`0x004DCF50` raises the same bit). The update does it, not the mod's call;
+- the log says for each placed car (40 times at most) its flags, the state byte, the body and the boxes before, after the request and half a second later: `studio: car ... before / asked / later`.
 
 **Limits of moving.** The collision of a building or of the location is another object of the physics library and **stays where it was**: only the picture moves. Nothing is saved: a change lasts until the area is loaded again (saving the changes as a mod is the next step). A resident walks back by their own timetable. A character moved onto a place without floor falls as the game makes it. None of it was run in the game.
 
@@ -665,9 +671,18 @@ The first bytes of each of these five functions are compared before the first us
 
 **Limits.** The game has to draw: in exclusive full screen it stops when another window is in front. `viewblock.h` and `studio/src/view.rs` describe the same bytes twice; `tests/test_viewblock.cpp` and `cargo test` compare both with `studio/tests/block.bin`. A Studio and a mod of different layout versions refuse each other ("the game gives no picture").
 
+**Seen in the game (test65, the user, 2026-12-27; Steam, 1920x1080, the picture 1136x640 at 32 a second, 233 things listed).** The panes, the lists and the dragging of things work. One fault: while York was dragged, his capsule and box were drawn apart from his figure, under the pointer, and he never arrived. Two causes, both mended in test66 (unrun):
+
+1. *The camera follows what is dragged.* The game's camera centres on York again after every move, so the place on the floor under a still pointer kept running away. Now a drag of York that begins without the free camera takes the camera for its length: the Studio sets "free camera" together with a fourth switch, `kViewQuiet`, and gives the switches back as they were when the drag ends in any way (button let go, the picture or the game lost). With "quiet" the game shows no hint strip of its photo mode and keeps its own look and the player's angle of view. A free camera that was on already is left alone, and a right button pressed during the drag makes the held camera the user's. What the hold still changes for its length: York's own input is not read (as in the free camera), and the near plane, the top view and the ride camera follow the free camera's rules; the time is not stopped.
+2. *The list was newer than the picture.* A picture is two or three frames old when the Studio gets it, and the list was read at that moment. Now the things are read when the picture is taken (`Take`, right after the `StretchRect`), kept with it (three lists of 384, static) and given out together with it by `Collect` under the same turn of `objectSeq`. Edits, their answers and the count of moved things stay live. The block's layout is the same, so its version stays 2.
+
+**Scenes on the engine (test66; unrun).** In a scene the Studio showed the picture, but its camera switches were grey and the list empty: everything hung on the player's update having run in the last 300 ms, and a scene does not update the player. Now "a world is loaded" (`StudioWorldLoaded`) is that, **or** York found by the game's own handle (`[0x008A9BA4]` through the lookup `0x006C5FD0`), readable, of type 1, with a table of `DP.exe`. The switches, the list and the frames use it. The free camera's own code needs no player (every use of him there is tested for null). Moving York stays refused there, since his update, which carries the move out, does not run. Whatever a scene animates is put back by the scene every frame, so in a scene only the camera, the list, the frames and things the scene does not drive can be expected to work.
+
+**The World list (test66).** Each kind is a group that folds, with its count in the header; a group of more than 12 rows is folded until it is opened (a search opens all); the user's choice is kept while the program runs. Order: York, residents and other people, cars, doors, items, buildings and the rest, animals and birds last (the user's list was flooded by animals 450 to 570 m away).
+
 ### The window as panes (after 1.0.1, test65)
 
-The user asked for all five layouts shown to him as mock-ups, with the choice left to whoever uses the program, "like Photoshop". So the fixed panels became panes (`studio/src/dock.rs`, crate `egui_dock` 0.16, MIT). Status: built, checked by tests and by pictures of the window on the build machine; not run on Windows by anybody yet.
+The user asked for all five layouts shown to him as mock-ups, with the choice left to whoever uses the program, "like Photoshop". So the fixed panels became panes (`studio/src/dock.rs`, crate `egui_dock` 0.16, MIT). Status: seen working by the user on Windows on 2026-12-27 (test65: panes, lists, dragging).
 
 | Pane | What it holds |
 |---|---|
@@ -679,12 +694,23 @@ The user asked for all five layouts shown to him as mock-ups, with the choice le
 | Step strip | the steps as a row of cards |
 | Scene timeline | the shots of the chosen scene along the time, on three rows: camera (the travelling part drawn apart from the held one), motion, lines; a shot's right edge is dragged to change how long it holds |
 | Game state | York's place, zone, time, quest step, the picture's size and rate |
+| Sounds (test66) | the game's own effects by groups, and its music; a click plays one in the game |
 
 - Five ready-made arrangements (`preset`): Classic, Full picture (the picture in the whole window, "World" and "Object" float over it as windows), Quest, Editing, Debugging. The fraction of a split in `egui_dock` is the share of the left or the upper part.
 - The user's own arrangements are kept by name (16 at most, 32 letters). Everything is written to `DPQuestStudio.layout.json` beside the program, at most once a second and only when it changed.
 - A place the library has not laid out yet is infinite, JSON writes that as null and cannot read it back: `finite` turns a null under `x` or `y` into 0 on both ways (the test `arrangement_round_trip` failed without it). A file read back is looked over by `sound`: splits kept between 0.05 and 0.95, the front tab one that exists, a pane named twice or more than 13 surfaces refused. A refused file gives a ready-made arrangement.
 - The game is asked for pictures only while one of the panes Game, World or Object is open.
-- Not there yet: a script editor (the arrangement "Debugging" is its place), sounds in a quest, saving the world's changes as a mod.
+- Not there yet: a script editor (the arrangement "Debugging" is its place), saving the world's changes as a mod, the plan of a building in the pane "Map" (it shows the town indoors too).
+
+### Sounds in a quest (after 1.0.1, test66)
+
+The user's wish: an editor that adds sounds to a quest, "everything from the game, nothing of one's own". So a quest names the game's own sounds **by number** and nothing else; what the numbers are and which calls play them is in [13, section 6](13-sound.md). Status: built, checked by tests and by pictures of the window on the build machine; **not heard in the game by anybody**.
+
+- **Format.** A step: `sound` (0 to 1030, an effect when the step begins) and `music` (0 to 91, from that step to the end of the quest, when the game gets the area's own music back). A shot of a scene: `sound`. A key that is absent means none, and the Studio writes the keys only when they are set, so an older quest is written byte for byte as before. In the mod's ini form: `Sound=` and `Music=` of a step, `Sound=` of a shot.
+- **Narrowing.** `SoundNarrow` and `MusicNarrow` (`src/questsound.h`) turn anything outside the tables into "none", in the JSON reader, in the ini reader and once more in `MissionTidy`; the Studio's `problems()` names such a number as an error before a quest is run.
+- **The pane "Sounds".** At the left the groups with their counts, by the first letters of the names the game's table gives: York, ambience, menus and prompts, things, detecting, residents, enemies, heavy enemies, places in the story, the dog, short cries, other, and the game's music. At the right the rows "number · name"; a click on one plays it in the game and chooses it; "Into the chosen step" writes it into the step. A search by name or number. Without the game the pane says so: the names come from the game's memory, none are stored in the program.
+- **Properties.** In "When the step begins": the rows Sound and Music with the number, the game's name for it, "Listen in the game" and "None"; without the game the number can still be typed. A shot of a scene has the same row.
+- **Not there.** A sound at a place in the world, loudness, voices; music is not started again when a quest is resumed in the middle.
 
 ### The `.dpquest` format
 
@@ -707,10 +733,10 @@ A step:
 | `character_at` | `{x, y, z, yaw}` in world units and radians, or `null` for "in front of York" |
 | `target`, `radius`, `zone` | the place of a reach step |
 | `hour` | the hour of a wait step |
-| `teleport`, `set_hour`, `weather`, `car`, `car_place`, `car_at` | what happens when the step begins |
+| `teleport`, `set_hour`, `weather`, `car`, `car_place`, `car_at`, `sound`, `music` | what happens when the step begins (`sound` and `music` since test66: numbers of the game's own tables) |
 | `give_item`, `give_count`, `money` | the reward |
 | `next_yes`, `next_no` | the step after it |
-| `shots` | of a scene: an array of at most 8 `{camera, target, fov, relative, move, hold, who, motion_set, motion, line}`, in the units of section 19 except `camera` and `target`, which are `{x, y, z}` in world units |
+| `shots` | of a scene: an array of at most 8 `{camera, target, fov, relative, move, hold, who, motion_set, motion, line, sound}`, in the units of section 19 except `camera` and `target`, which are `{x, y, z}` in world units |
 
 The reader in `src/dpquest.h` is written for hostile input, since such a file may come from anyone:
 

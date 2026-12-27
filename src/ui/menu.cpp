@@ -5732,7 +5732,7 @@ void PhotoKeysStrip(void* device, bool foreground, bool menuJustClosed) {
     if (hKey && !hWas) hidden = !hidden;
     hWas = hKey;
     if (foreground && (Down('W') || Down('A') || Down('S') || Down('D') || Down(VK_SPACE) || Down(VK_SHIFT) || hKey)) onPad = false;
-    if (hidden || g_cfg.photoHud) return;
+    if (hidden || g_cfg.photoHud || StudioCameraQuiet()) return;  // (the Studio only holds the picture still for a drag)
     const float a = now - from < 200 ? (float)(now - from) / 200.f : 1.f;
     const bool en = g_cfg.language == 1;
     StripHint hints[9];

@@ -76,6 +76,45 @@ pub struct Place {
     pub yaw: f32,
 }
 
+/// The game's own sounds: only their numbers go into a quest (the numbers of the game's tables SND_SE and SND_BGM).
+pub const EFFECTS: i32 = 1031;
+pub const MUSIC: i32 = 92;
+
+/// A number of an effect as it may stand in a quest, or none.
+pub fn effect_ok(n: Option<i32>) -> Option<i32> {
+    n.filter(|n| (0..EFFECTS).contains(n))
+}
+pub fn music_ok(n: Option<i32>) -> Option<i32> {
+    n.filter(|n| (0..MUSIC).contains(n))
+}
+
+/// What an effect belongs to, by the first letters of the name the game's table gives it: the key, the Ukrainian and the English word.
+pub const SOUND_GROUPS: [(&str, &str, &str); 12] = [
+    ("plse", "Йорк", "York"),
+    ("bgse", "довкілля", "ambience"),
+    ("gmse", "меню й підказки", "menus and prompts"),
+    ("obse", "речі", "things"),
+    ("dese", "пошук слідів", "detecting"),
+    ("npse", "мешканці", "residents"),
+    ("rcse", "вороги", "enemies"),
+    ("bose", "важкі вороги", "heavy enemies"),
+    ("stse", "місця сюжету", "places in the story"),
+    ("dgse", "собака", "the dog"),
+    ("omvo", "короткі вигуки", "short cries"),
+    ("", "інше", "other"),
+];
+
+/// The group of a name: its place in `SOUND_GROUPS` (the last one for a name of no known kind).
+pub fn sound_group(name: &str) -> usize {
+    let head = name.get(..4).unwrap_or("").to_ascii_lowercase();
+    let key = match head.as_str() {
+        "beep" => "gmse",
+        "shse" | "shvo" => "rcse",
+        other => other,
+    };
+    SOUND_GROUPS.iter().position(|g| g.0 == key && !key.is_empty()).unwrap_or(SOUND_GROUPS.len() - 1)
+}
+
 pub const MAX_SHOTS: usize = 8; // in one scene
 pub const MAX_ALL_SHOTS: usize = 48; // in a quest
 
@@ -107,6 +146,9 @@ pub struct Shot {
     pub motion: i32,
     #[serde(default)]
     pub line: String,
+    /// The game's own effect heard as the shot begins: its number (0..=1030).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<i32>,
 }
 
 fn six() -> i32 {
@@ -188,6 +230,12 @@ pub struct Step {
     pub car_place: i32,
     #[serde(default)]
     pub car_at: Place,
+    /// The game's own effect heard once when the step begins: its number (0..=1030).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<i32>,
+    /// The game's own music from this step on (0..=91), until the quest is over or stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<i32>,
     // when it is done
     #[serde(default)]
     pub give_item: i32,
@@ -260,6 +308,8 @@ impl Step {
             car: 0,
             car_place: 0,
             car_at: Place::default(),
+            sound: None,
+            music: None,
             give_item: 0,
             give_count: 1,
             money: 0,
@@ -402,6 +452,9 @@ impl Quest {
                     if s.shots.iter().any(|h| h.line.chars().count() > 159) {
                         add(at, true, "Репліка в кадрі довша за 159 знаків.", "A shot's line is longer than 159 characters.");
                     }
+                    if s.shots.iter().any(|h| h.sound.is_some() && effect_ok(h.sound).is_none()) {
+                        add(at, true, "Звук кадру: номер від 0 до 1030.", "A shot's sound: a number from 0 to 1030.");
+                    }
                 }
                 Kind::Fish | Kind::Darts | Kind::HaveMoney | Kind::Drive | Kind::Defeat => {}
             }
@@ -409,6 +462,12 @@ impl Quest {
                 if text.chars().count() > cap {
                     add(at, true, &format!("Текст довший за {cap} знаків: гра його обріже."), &format!("A text longer than {cap} characters: the game cuts it."));
                 }
+            }
+            if s.sound.is_some() && effect_ok(s.sound).is_none() {
+                add(at, true, "Звук: номер від 0 до 1030.", "Sound: a number from 0 to 1030.");
+            }
+            if s.music.is_some() && music_ok(s.music).is_none() {
+                add(at, true, "Музика: номер від 0 до 91.", "Music: a number from 0 to 91.");
             }
             for next in [s.next_yes, s.next_no] {
                 if next > self.steps.len() as i32 || next < -1 {
@@ -508,6 +567,12 @@ impl Quest {
                     put(&mut t, key, thousandths(v).to_string());
                 }
             }
+            if let Some(n) = effect_ok(s.sound) {
+                put(&mut t, "Sound", n.to_string());
+            }
+            if let Some(n) = music_ok(s.music) {
+                put(&mut t, "Music", n.to_string());
+            }
             put(&mut t, "GiveItem", s.give_item.to_string());
             put(&mut t, "GiveCount", s.give_count.to_string());
             put(&mut t, "Money", s.money.to_string());
@@ -525,6 +590,9 @@ impl Quest {
                 put(&mut t, key, v.to_string());
             }
             put(&mut t, "Line", one_line(&h.line));
+            if let Some(n) = effect_ok(h.sound) {
+                put(&mut t, "Sound", n.to_string());
+            }
         }
         t
     }
@@ -614,6 +682,8 @@ impl Quest {
             s.car = int("car", 0);
             s.car_place = int("carplace", 0);
             s.car_at = place("carx", "cary", "carz", "caryaw");
+            s.sound = effect_ok(map.get("sound").and_then(|v| v.parse().ok()));
+            s.music = music_ok(map.get("music").and_then(|v| v.parse().ok()));
             s.give_item = int("giveitem", 0);
             s.give_count = int("givecount", 1);
             s.money = int("money", 0);
@@ -638,6 +708,7 @@ impl Quest {
                     motion_set: int("motionset"),
                     motion: int("motion"),
                     line: map.get("line").cloned().unwrap_or_default(),
+                    sound: effect_ok(map.get("sound").and_then(|v| v.parse().ok())),
                 });
             }
         }
@@ -762,7 +833,7 @@ mod tests {
         s.resident = 6;
         s.limit = 5; // left over from another kind: no second way out here
         for i in 0..3 {
-            s.shots.push(Shot { camera: Place { x: i as f32, y: 2.0, z: -3.5, yaw: 0.0 }, target: Place { x: 1.0, ..Place::default() }, fov: 698, relative: i % 2, glide: 15 * i, hold: 30, who: 1, motion_set: 0, motion: 5, line: format!("Рядок {i}") });
+            s.shots.push(Shot { camera: Place { x: i as f32, y: 2.0, z: -3.5, yaw: 0.0 }, target: Place { x: 1.0, ..Place::default() }, fov: 698, relative: i % 2, glide: 15 * i, hold: 30, who: 1, motion_set: 0, motion: 5, line: format!("Рядок {i}"), sound: None });
         }
         q.steps.push(s);
         assert!(!q.steps[2].branches());
@@ -771,6 +842,60 @@ mod tests {
         let back = Quest::from_ini(&q.to_ini());
         assert_eq!(back.steps[2].shots, q.steps[2].shots);
         assert_eq!(back.steps[2].resident, 6);
+    }
+
+    #[test]
+    fn sounds_round_trip() {
+        let mut q = sample();
+        let before = (q.to_json(), q.to_ini());
+        assert!(!before.0.contains("sound") && !before.0.contains("music") && !before.1.contains("Sound=") && !before.1.contains("Music=")); // an old quest is written as it was
+        q.steps[0].sound = Some(0);
+        q.steps[0].music = Some(91);
+        q.steps[1].sound = Some(1030);
+        let mut scene = Step::new(Kind::Scene);
+        scene.shots.push(Shot { hold: 10, sound: Some(57), ..Shot::default() });
+        scene.shots.push(Shot { hold: 10, ..Shot::default() });
+        q.steps.push(scene);
+        assert_eq!(Quest::from_json(&q.to_json()).unwrap(), q);
+        assert!(q.to_json().contains("\"sound\": 1030") && q.to_json().contains("\"music\": 91")); // what src/dpquest.h reads
+        let ini = q.to_ini();
+        assert!(ini.contains("\r\nSound=0\r\nMusic=91\r\n") && ini.contains("\r\nSound=1030\r\n") && ini.contains("Line=\r\nSound=57\r\n"));
+        assert_eq!(ini.matches("Sound=").count(), 3);
+        let back = Quest::from_ini(&ini);
+        assert_eq!((back.steps[0].sound, back.steps[0].music, back.steps[1].sound, back.steps[1].music), (Some(0), Some(91), Some(1030), None));
+        assert_eq!((back.steps[2].shots[0].sound, back.steps[2].shots[1].sound), (Some(57), None));
+        assert!(!q.problems().iter().any(|p| p.error && (p.en.contains("ound") || p.en.contains("usic"))));
+        // a number the game's tables do not have: a fault, and nothing of it reaches the runner's file
+        q.steps[0].sound = Some(1031);
+        q.steps[0].music = Some(92);
+        q.steps[2].shots[0].sound = Some(-1);
+        let faults = q.problems();
+        assert!(faults.iter().any(|p| p.error && p.step == Some(0) && p.en.starts_with("Sound")));
+        assert!(faults.iter().any(|p| p.error && p.step == Some(0) && p.en.starts_with("Music")));
+        assert!(faults.iter().any(|p| p.error && p.step == Some(2) && p.en.starts_with("A shot's sound")));
+        let ini = q.to_ini();
+        assert!(!ini.contains("1031") && !ini.contains("Music=") && ini.matches("Sound=").count() == 1);
+        let odd = Quest::from_ini("[Mission]\r\nSteps=1\r\n[Step1]\r\nKind=1\r\nSound=5000\r\nMusic=-3\r\n");
+        assert_eq!((odd.steps[0].sound, odd.steps[0].music), (None, None));
+    }
+
+    #[test]
+    fn sound_groups() {
+        let word = |name: &str| SOUND_GROUPS[sound_group(name)].2;
+        assert_eq!(word("plse000"), "York");
+        assert_eq!(word("beep003"), "menus and prompts");
+        assert_eq!(word("gmse055"), "menus and prompts");
+        assert_eq!(word("shvo010"), "enemies");
+        assert_eq!(word("SHSE001"), "enemies");
+        assert_eq!(word("rcse001"), "enemies");
+        assert_eq!(word("bose100"), "heavy enemies");
+        assert_eq!(word("DESE007"), "detecting");
+        assert_eq!(word("invo001"), "other");
+        assert_eq!(word("x"), "other");
+        assert_eq!(word(""), "other");
+        assert_eq!(word("aїїї"), "other"); // (a name is cut at a byte that may fall inside a letter)
+        assert!(effect_ok(Some(1030)).is_some() && effect_ok(Some(1031)).is_none() && effect_ok(Some(-1)).is_none() && effect_ok(None).is_none());
+        assert!(music_ok(Some(91)).is_some() && music_ok(Some(92)).is_none() && music_ok(Some(-1)).is_none());
     }
 
     #[test]

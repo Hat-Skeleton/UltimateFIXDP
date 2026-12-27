@@ -176,7 +176,8 @@ void GameFovBeforeBuild() {
     float v = *fov;
     if (g_fovSwapped && v == g_fovWritten) v = g_fovGame;  // the game has not written since: its own value is the saved one
     g_fovSwapped = false;
-    const bool use = g_cfg.gameFov != 100 && !g_active && v > 0.05f && v < 3.0f && !InCutscene();
+    // (held still by the Studio for a drag, the picture keeps the player's angle of view: it must not jump when the drag begins)
+    const bool use = g_cfg.gameFov != 100 && (!g_active || StudioCameraQuiet()) && v > 0.05f && v < 3.0f && !InCutscene();
     if (!use) {
         *fov = v;  // the game's own value, in case ours was still there
         return;

@@ -16,7 +16,7 @@ static int g_failed = 0;
 
 static bool Parse(const std::string& text, Mission& m) {
     std::memset(&m, 0, sizeof m);
-    for (MissionStep& s : m.steps) s.resident = 6, s.radius = 15, s.zone = -1, s.setHour = -1, s.giveCount = 1;
+    for (MissionStep& s : m.steps) s.resident = 6, s.radius = 15, s.zone = -1, s.setHour = -1, s.giveCount = 1, s.sound = -1, s.music = -1;
     return DpquestParse(text.data(), text.size(), m);
 }
 static bool Same(const wchar_t* a, const wchar_t* b) { return std::wcscmp(a, b) == 0; }
@@ -123,6 +123,11 @@ int main() {
         CHECK(!std::memcmp(code + 14, kTurn, 29) && c.size == 12 + 8 + 25 + 8);
         c.size = 0, c.Look(kActorQuest, kActorYork, true);
         CHECK(!std::memcmp(code + 14, kLook, sizeof kLook) && c.size == 12 + 8 + 23 + 8);
+        // an effect by its name: the whole command as 34 places of the game's scripts have it for "gmse055"
+        static const unsigned char kSound[] = {0, 0, 0x2C, 0, 0x8D, 0x0D, 0, 0, 8, 0, 'g', 'm', 's', 'e', '0', '5', '5', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+                                               0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        c.size = 0, c.Sound("gmse055");
+        CHECK(c.size == sizeof kSound && !std::memcmp(code, kSound, sizeof kSound));
         float widest = 0.f;
         for (unsigned ms = 0; ms < 6000; ms += 7) {
             const float open = SceneMouth(ms, 40);
@@ -130,6 +135,42 @@ int main() {
             if (open > widest) widest = open;
         }
         CHECK(widest > 0.6f);
+    }
+    {   // the game's own sounds: a step's effect and music, a shot's effect; whatever the file says, a number of the tables or none
+        static Mission snd;
+        CHECK(Parse("{\"format\":\"dpquest\",\"version\":1,\"steps\":[{\"kind\":\"line\",\"sound\":1030,\"music\":91},{\"kind\":\"line\"},"
+                    "{\"kind\":\"scene\",\"sound\":0,\"music\":0,\"shots\":[{\"sound\":0,\"line\":\"a\"},{\"hold\":5},{\"sound\":-1},{\"sound\":1031},{\"sound\":1e12},{\"sound\":57}]}]}", snd));
+        CHECK(snd.steps[0].sound == 1030 && snd.steps[0].music == 91 && snd.steps[1].sound == -1 && snd.steps[1].music == -1 && snd.steps[2].sound == 0 && snd.steps[2].music == 0);
+        CHECK(snd.shots[0].sound == 1 && snd.shots[1].sound == 0 && snd.shots[2].sound == 0 && snd.shots[3].sound == 0 && snd.shots[4].sound == 0 && snd.shots[5].sound == 58);
+        CHECK(SoundNarrow(0) == 0 && SoundNarrow(1030) == 1030 && SoundNarrow(1031) == -1 && SoundNarrow(-1) == -1 && SoundNarrow(-2147483647 - 1) == -1 && SoundNarrow(2147483647) == -1);
+        CHECK(MusicNarrow(0) == 0 && MusicNarrow(91) == 91 && MusicNarrow(92) == -1 && MusicNarrow(-1) == -1 && MusicNarrow(1030) == -1);
+        // a name of the game's tables: letters, digits, the underline; anything else, an empty one or one without an end is no name
+        char name[kSoundNameMax + 1];
+        CHECK(SoundNameClean("plse000\0\0\0\0\0\x02", 13, name) && !std::strcmp(name, "plse000"));
+        CHECK(SoundNameClean("bgm00", 12, name) && !std::strcmp(name, "bgm00") && SoundNameClean("DESE_07", 13, name));
+        CHECK(!SoundNameClean("", 13, name) && !name[0] && !SoundNameClean("a\"b", 13, name) && !name[0] && !SoundNameClean("a\\b", 13, name) && !SoundNameClean("..\\x", 13, name));
+        CHECK(!SoundNameClean("a b", 13, name) && !SoundNameClean("abc\x80", 13, name) && !SoundNameClean("abcdefghijklm", 13, name) && !SoundNameClean("abcdefghijkl", 12, name));
+        CHECK(SoundNameClean("abcdefghijkl", 13, name) && !std::strcmp(name, "abcdefghijkl"));
+        // the scene's script: one PlaySe for every shot that has a name, before the shot's line, none without names
+        const int motion[kSceneShots] = {};
+        static unsigned char code[0x2000];
+        const char* sound[kSceneShots] = {"gmse055", nullptr, nullptr, "", nullptr, "plse172"};
+        auto walk = [&](const char* const* names, int* before) {
+            const unsigned size = SceneBuild(snd.shots, 3, motion, false, 0, code, sizeof code, false, false, names);
+            int found = 0, messages = 0;
+            for (unsigned at = 0; at + 8 <= size; at += 8 + (code[at + 2] | code[at + 3] << 8)) {
+                if (code[at + 4] == 0x80) ++messages;
+                if (code[at + 4] == 0x8D) {
+                    if (!found) *before = messages;
+                    ++found;
+                    CHECK((code[at + 2] | code[at + 3] << 8) == 44 && code[at + 5] == 13 && !code[at] && !code[at + 1]);
+                }
+            }
+            return size ? found : -1;
+        };
+        int before = -1;
+        CHECK(walk(sound, &before) == 2 && before == 0);
+        CHECK(walk(nullptr, &before) == 0);
     }
     {   // a place for the character: where York walked, never across what he walked round
         static Trail t;

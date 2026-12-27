@@ -15,6 +15,7 @@
 namespace ufx {
 int StudioObjectsFill(ViewObject* out, int max, const float eye[3]);  // studio_edit.cpp
 void StudioEditFrame(ViewBlock* b, bool inWorld);
+bool StudioWorldLoaded();
 namespace {
 
 using namespace d3d;
@@ -42,7 +43,12 @@ struct Shot {
     int phase;
     int age;  // frames since the phase began
     float proj[16];
+    u32 objectCount;  // how many of g_shotObjects are this picture's
 } g_shots[kViewSlots];
+// What stood where when each picture was taken. The picture reaches the Studio two or three frames later; a list read only then was
+// ahead of it, and the frame of anything that moved was drawn beside its figure (seen by the user on 2026-12-27 while dragging York).
+ViewObject g_shotObjects[kViewSlots][kViewObjects];
+bool g_quiet = false;  // the Studio holds the camera still for a drag: none of the photo mode's signs
 void* g_device = nullptr;
 UINT g_w = 0, g_h = 0;
 int g_next = 0;  // the one the next picture goes into; the oldest when all are on their way
@@ -158,6 +164,15 @@ void Collect(void* dev, ViewBlock* b) {
     __sync_synchronize();
     b->slotSeq[slot] = b->frames + 1 ? b->frames + 1 : 1;
     __sync_synchronize();
+    // the things as they stood in this picture, given out with it
+    const u32 count = oldest->objectCount <= (u32)kViewObjects ? oldest->objectCount : 0;
+    ++b->objectSeq;
+    __sync_synchronize();
+    if (count) CopyMemory(b->objects, g_shotObjects[oldest - g_shots], sizeof(ViewObject) * count);
+    b->objectCount = count;
+    __sync_synchronize();
+    ++b->objectSeq;
+    __sync_synchronize();
     b->latest = (u32)slot;
     ++b->frames;
     Lap(3, &t);
@@ -193,6 +208,8 @@ void Take(void* dev, ViewBlock* b) {
         if (SUCCEEDED(hr)) {
             const float* m = (const float*)(uintptr_t)kViewProjVa;
             for (int i = 0; i < 16; ++i) s.proj[i] = m[i];
+            float eye[3] = {0, 0, 0}, target[3], fov;
+            s.objectCount = b->inGame && CameraView(eye, target, &fov) ? (u32)StudioObjectsFill(g_shotObjects[g_next], kViewObjects, eye) : 0;
             s.phase = kDrawn;
             s.age = 0;
             g_next = (g_next + 1) % kViewSlots;
@@ -212,7 +229,8 @@ void Flags(ViewBlock* b) {
     }
     if (command == g_command) return;
     g_command = command;
-    const bool free = (flags & kViewFree) && PlayerObjectNow();
+    const bool free = (flags & kViewFree) && StudioWorldLoaded();
+    g_quiet = free && (flags & kViewQuiet);
     if (free) {
         g_cfg.photoActive = 1;
         g_cfg.photoFreeze = (flags & kViewFrozen) ? 1 : 0;
@@ -220,7 +238,8 @@ void Flags(ViewBlock* b) {
     } else {
         PhotoModeLeave();
     }
-    Log("studio: camera %s%s%s", free ? "free" : "the game's", free && (flags & kViewFrozen) ? ", the time stands" : "", free && (flags & kViewNoHud) ? ", no signs" : "");
+    Log("studio: camera %s%s%s%s", free ? "free" : "the game's", free && (flags & kViewFrozen) ? ", the time stands" : "", free && (flags & kViewNoHud) ? ", no signs" : "",
+        g_quiet ? ", held for a drag" : "");
 }
 
 }  // namespace
@@ -269,10 +288,11 @@ void StudioViewFrame(void* dev) {
         g_steer = {};
     }
     here = alive;
-    if (!g_cfg.photoActive) ours = g_steer.known = false;  // a camera that is let go later does not jump by what the mouse did meanwhile
+    if (!g_cfg.photoActive) ours = g_steer.known = g_quiet = false;  // a camera that is let go later does not jump by what the mouse did meanwhile
 
-    b->inGame = PlayerObjectNow() ? 1 : 0;
-    b->state = (g_cfg.photoActive ? kViewFree : 0u) | (g_cfg.photoFreeze ? kViewFrozen : 0u) | (g_cfg.photoHud ? kViewNoHud : 0u);
+    // York's update does not run in a scene on the engine, and the Studio is wanted there too: see StudioWorldLoaded
+    b->inGame = StudioWorldLoaded() ? 1 : 0;
+    b->state = (g_cfg.photoActive ? kViewFree : 0u) | (g_cfg.photoFreeze ? kViewFrozen : 0u) | (g_cfg.photoHud ? kViewNoHud : 0u) | (g_quiet ? kViewQuiet : 0u);
 
     if (alive) StudioEditFrame(b, b->inGame != 0);
 
@@ -289,17 +309,14 @@ void StudioViewFrame(void* dev) {
     if (b->beat != lastBeat && now - lastTake >= 25) {  // a picture for each one shown, at most about forty a second
         lastBeat = b->beat;
         lastTake = now;
-        Take(dev, b);
-        ++b->objectSeq;
-        __sync_synchronize();
-        float eye[3] = {0, 0, 0}, target[3], fov;
-        b->objectCount = b->inGame && CameraView(eye, target, &fov) ? (u32)StudioObjectsFill(b->objects, kViewObjects, eye) : 0;
-        __sync_synchronize();
-        ++b->objectSeq;
+        Take(dev, b);  // (with the things as they stand now: Collect gives both out together)
     }
 }
 
 void StudioViewRelease() { Free(); }  // before the device is reset
+
+// The free camera is on only because the Studio holds the picture still while something is dragged: the game shows it as play.
+bool StudioCameraQuiet() { return g_quiet && g_cfg.photoActive; }
 
 // The free camera, from the Studio's window (freecam.cpp, once for every picture of the world). False: the Studio is not there.
 bool StudioSteer(float* yaw, float* pitch, float* forward, float* side, float* up, float* speed) {

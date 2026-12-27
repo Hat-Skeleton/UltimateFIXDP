@@ -24,6 +24,7 @@ SRC      += src/modules/npc_map.cpp src/ui/residents.cpp
 SRC      += src/modules/missions.cpp src/modules/world_stream.cpp src/modules/editor_server.cpp src/modules/net_coop.cpp src/modules/net_world.cpp src/modules/net_fight.cpp src/modules/net_race.cpp src/modules/net_place.cpp src/modules/net_save.cpp src/modules/net_story.cpp src/modules/net_foe.cpp src/modules/net_games.cpp src/modules/net_title.cpp src/modules/net_chat.cpp src/modules/two_windows.cpp
 SRC      += src/modules/mods.cpp src/ui/mods_page.cpp src/ui/net_page.cpp src/modules/game_files.cpp src/modules/laa_self.cpp src/modules/updater.cpp
 SRC      += src/modules/stability.cpp
+SRC      += src/modules/game_sound.cpp
 # community translations of the interface (src/l10n.h)
 SRC      += src/ui/l10n.cpp
 # updates of mods from GitHub (the rules of what they may hold: src/modcheck.h)
@@ -162,7 +163,7 @@ test: test-viewblock
 test-viewblock: $(OUT)/test_viewblock
 	$(OUT)/test_viewblock studio/tests/block.bin
 
-$(OUT)/test_dpquest: tests/test_dpquest.cpp src/dpquest.h src/questgoal.h src/scenebuild.h
+$(OUT)/test_dpquest: tests/test_dpquest.cpp src/dpquest.h src/questgoal.h src/questsound.h src/scenebuild.h
 	@mkdir -p $(OUT)
 	$(HOSTCXX) -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ tests/test_dpquest.cpp
 

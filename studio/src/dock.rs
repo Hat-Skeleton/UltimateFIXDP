@@ -20,9 +20,10 @@ pub enum Pane {
     Strip,
     Timeline,
     State,
+    Sounds, // (new panes go last: an arrangement that was saved knows the panes by these names, the window by their order)
 }
 
-pub const ALL: [Pane; 12] = [Pane::Game, Pane::Graph, Pane::World, Pane::Object, Pane::Steps, Pane::Props, Pane::Blocks, Pane::Strip, Pane::Timeline, Pane::Map, Pane::State, Pane::Log];
+pub const ALL: [Pane; 13] = [Pane::Game, Pane::Graph, Pane::World, Pane::Object, Pane::Steps, Pane::Props, Pane::Blocks, Pane::Sounds, Pane::Strip, Pane::Timeline, Pane::Map, Pane::State, Pane::Log];
 
 impl Pane {
     pub fn name(self, english: bool) -> &'static str {
@@ -39,6 +40,7 @@ impl Pane {
             Pane::Strip => ("Стрічка кроків", "Step strip"),
             Pane::Timeline => ("Монтаж заставки", "Scene timeline"),
             Pane::State => ("Стан гри", "Game state"),
+            Pane::Sounds => ("Звуки", "Sounds"),
         };
         if english {
             en
@@ -83,7 +85,7 @@ pub fn preset(n: usize, screen: Rect) -> DockState<Pane> {
         3 => {
             let mut d = DockState::new(vec![Pane::Game]);
             let t = d.main_surface_mut();
-            let [game, _] = t.split_below(root, 0.6, vec![Pane::Timeline, Pane::Log]);
+            let [game, _] = t.split_below(root, 0.6, vec![Pane::Timeline, Pane::Sounds, Pane::Log]);
             let [game, _] = t.split_left(game, 0.18, vec![Pane::Steps, Pane::Blocks]);
             t.split_right(game, 0.7, vec![Pane::Props, Pane::Object]);
             d
@@ -103,7 +105,7 @@ pub fn preset(n: usize, screen: Rect) -> DockState<Pane> {
             let t = d.main_surface_mut();
             let [centre, _] = t.split_left(root, 0.17, vec![Pane::World, Pane::Steps]);
             let [centre, right] = t.split_right(centre, 0.72, vec![Pane::Props]);
-            t.split_below(centre, 0.76, vec![Pane::Blocks, Pane::Log]);
+            t.split_below(centre, 0.76, vec![Pane::Blocks, Pane::Sounds, Pane::Log]);
             t.split_above(right, 0.34, vec![Pane::Object, Pane::Map]);
             d
         }
@@ -305,6 +307,7 @@ impl TabViewer for Viewer<'_> {
                     Pane::Log => s.log_pane(ui),
                     Pane::Strip => s.strip_pane(ui),
                     Pane::Timeline => s.timeline_pane(ui),
+                    Pane::Sounds => s.sounds_pane(ui),
                     _ => s.state_pane(ui),
                 });
             }
@@ -689,7 +692,7 @@ mod tests {
 
     #[test]
     fn every_pane_is_listed_and_named() {
-        for pane in [Pane::Game, Pane::Graph, Pane::Blocks, Pane::Steps, Pane::World, Pane::Object, Pane::Map, Pane::Props, Pane::Log, Pane::Strip, Pane::Timeline, Pane::State] {
+        for pane in [Pane::Game, Pane::Graph, Pane::Blocks, Pane::Steps, Pane::World, Pane::Object, Pane::Map, Pane::Props, Pane::Log, Pane::Strip, Pane::Timeline, Pane::State, Pane::Sounds] {
             assert!(ALL.contains(&pane), "{pane:?} cannot be opened from the menu");
             assert!(!pane.name(false).is_empty() && !pane.name(true).is_empty());
         }

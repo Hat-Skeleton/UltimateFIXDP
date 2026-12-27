@@ -4,6 +4,9 @@
 // The game writes the picture, what it was taken with and where the characters stand; the Studio writes that it is there, how
 // large it wants the picture and how the camera should fly. Everything the game reads from it is a number and is narrowed here.
 //
+// The list of things belongs to the newest picture: both are read from the game at the same moment and given out together, so a
+// frame drawn from the list lies on what the picture shows, also while the thing moves.
+//
 // The pictures go round three places. The writer moves to the next one each time, so the picture a reader began to copy is left
 // alone for two more; `slotSeq` (0 while a place is being written) tells the reader if it was too slow all the same.
 #pragma once
@@ -33,7 +36,9 @@ constexpr uint32_t kViewMaxW = 1600, kViewMaxH = 1000, kViewSlotBytes = kViewMax
 constexpr uint32_t kViewBytes = kViewPixels + kViewSlotBytes * (uint32_t)kViewSlots;
 
 enum { kViewForward = 1, kViewBack = 2, kViewLeft = 4, kViewRight = 8, kViewUp = 16, kViewDown = 32, kViewFast = 64, kViewSlow = 128 };
-enum { kViewFree = 1, kViewFrozen = 2, kViewNoHud = 4 };
+// kViewQuiet goes with kViewFree: the camera is only held still for a moment (York is dragged in the Studio), so the game shows
+// none of the photo mode's own signs and keeps its own look and angle of view.
+enum { kViewFree = 1, kViewFrozen = 2, kViewNoHud = 4, kViewQuiet = 8 };
 
 struct ViewBlock {
     // the game's part

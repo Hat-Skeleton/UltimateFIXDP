@@ -19,6 +19,9 @@ struct Drag {
     yaw: f32,
     last: [f32; 3],
     went: bool,
+    /// The camera was taken for this drag (York's: the game's camera follows him, and the floor under a still pointer would run
+    /// away for ever): the switches as they were before, to be given back when the drag ends.
+    held: Option<u32>,
 }
 
 pub struct GameView {
@@ -47,6 +50,8 @@ pub struct GameView {
     fields: Option<(u32, [f32; 4])>,
     /// What is typed into the search of the world's list.
     search: String,
+    /// The kinds of the world's list the user folded (true) or opened (false) himself.
+    folds: std::collections::HashMap<&'static str, bool>,
 }
 
 impl GameView {
@@ -71,6 +76,7 @@ impl GameView {
             answer: None,
             fields: None,
             search: String::new(),
+            folds: Default::default(),
         }
     }
     pub fn connect(&mut self, id: u32) {
@@ -81,6 +87,7 @@ impl GameView {
         if self.demo {
             return;
         }
+        self.end_drag();
         *self = GameView { speed: self.speed, all_wires: self.all_wires, ..GameView::new() };
     }
     /// The window's look without the game: a filled block from a file.
@@ -89,6 +96,15 @@ impl GameView {
         self.view = View::from_file(block);
         self.demo = true;
         self.chosen = Some(0x30004);
+    }
+
+    /// The drag is over, however it ended: a camera held for it goes back to what it was.
+    fn end_drag(&mut self) -> Option<Drag> {
+        let d = self.drag.take()?;
+        if let (Some(before), Some(v)) = (d.held, &self.view) {
+            v.set_flags(before);
+        }
+        Some(d)
     }
 
     /// The camera back to the game: a quest is about to run.
@@ -128,7 +144,7 @@ impl GameView {
         if !view.in_game() {
             self.chosen = None;
             self.spot = None;
-            self.drag = None;
+            self.end_drag();
             self.wish = None;
         }
     }
@@ -147,6 +163,31 @@ struct Seen {
     index: usize,
     lines: Vec<[Pos2; 2]>,
     bounds: Rect,
+}
+
+/// A kind of the world's list with more rows than this is folded at first.
+const FOLD_FROM: usize = 12;
+
+/// The order of the kinds in the world's list: York, the people, the cars, doors, items, buildings, the rest; animals and birds,
+/// of which the game keeps hundreds far away, go last.
+fn kind_rank(kind: u32) -> u8 {
+    match kind {
+        1 => 0,
+        2 => 1,
+        4 => 2,
+        0x13 => 3,
+        3 | 8 => 4,
+        6 => 5,
+        0x53 => 6,
+        9 => 7,
+        0x47 | 0x58 | 0x59 | 0x5F | 0x6C | 0x6F | 0x68 => 8,
+        0x14 | 0x5A | 0x56 | 0x57 => 9,
+        0x33 => 10,
+        0x28 => 11,
+        5 => 20,
+        7 => 21,
+        _ => 12,
+    }
 }
 
 impl Studio {
@@ -265,30 +306,38 @@ impl Studio {
         }
         let needle = self.world.search.to_lowercase();
         let york = self.game.as_ref().filter(|g| g.in_game).map(|g| [g.x, g.y, g.z]);
-        // (kind's name, the thing's name, handle, moved, metres from York)
-        let mut rows: Vec<(&'static str, String, u32, bool, Option<f32>)> = self.world.objects.iter().map(|o| {
+        // (the kind's place in the list, its name, the thing's name, handle, moved, metres from York)
+        let mut rows: Vec<(u8, &'static str, String, u32, bool, Option<f32>)> = self.world.objects.iter().map(|o| {
             let far = york.map(|y| ((o.at[0] - y[0]).powi(2) + (o.at[1] - y[1]).powi(2) + (o.at[2] - y[2]).powi(2)).sqrt() / 4.0); // about 4 units to a metre
-            (self.kind_name(o.kind), self.object_name(o), o.handle, o.moved(), far)
-        }).filter(|r| needle.is_empty() || r.0.to_lowercase().contains(&needle) || r.1.to_lowercase().contains(&needle)).collect();
-        rows.sort_by(|a, b| a.0.cmp(b.0).then(a.4.unwrap_or(0.0).total_cmp(&b.4.unwrap_or(0.0))));
+            (kind_rank(o.kind), self.kind_name(o.kind), self.object_name(o), o.handle, o.moved(), far)
+        }).filter(|r| needle.is_empty() || r.1.to_lowercase().contains(&needle) || r.2.to_lowercase().contains(&needle)).collect();
+        rows.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(b.1)).then(a.5.unwrap_or(0.0).total_cmp(&b.5.unwrap_or(0.0))));
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            let mut group = "";
-            for (kind, name, handle, moved, far) in rows {
-                if kind != group {
-                    group = kind;
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(kind).color(FAINT).size(13.0));
+            let mut from = 0;
+            while from < rows.len() {
+                let kind = rows[from].1;
+                let count = rows[from..].iter().take_while(|r| r.1 == kind).count();
+                // a long group is folded until the user opens it; a search shows what it found
+                let mut open = !needle.is_empty() || !self.world.folds.get(kind).copied().unwrap_or(count > FOLD_FROM);
+                let was = open;
+                ui.add_space(4.0);
+                Self::section(ui, kind, &count.to_string(), &mut open);
+                if open != was {
+                    self.world.folds.insert(kind, !open);
                 }
-                let chosen = self.world.chosen == Some(handle);
-                let response = Self::list_row(ui, &name, chosen, false);
-                let tail = if moved { self.t("пересунуто", "moved").to_string() } else { far.map(|m| format!("{m:.0} {}", self.t("м", "m"))).unwrap_or_default() };
-                ui.painter().text(response.rect.right_center() - vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, tail, FontId::proportional(12.5), if chosen { INK_MUTED } else { FAINT });
-                if response.clicked() {
-                    self.world.chosen = Some(handle);
-                    self.world.spot = None;
-                    self.world.fields = None;
+                for (_, _, name, handle, moved, far) in rows[from..from + count].iter().filter(|_| open) {
+                    let chosen = self.world.chosen == Some(*handle);
+                    let response = Self::list_row(ui, name, chosen, false);
+                    let tail = if *moved { self.t("пересунуто", "moved").to_string() } else { far.map(|m| format!("{m:.0} {}", self.t("м", "m"))).unwrap_or_default() };
+                    ui.painter().text(response.rect.right_center() - vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, tail, FontId::proportional(12.5), if chosen { INK_MUTED } else { FAINT });
+                    if response.clicked() {
+                        self.world.chosen = Some(*handle);
+                        self.world.spot = None;
+                        self.world.fields = None;
+                    }
                 }
+                from += count;
             }
         });
     }
@@ -296,6 +345,7 @@ impl Studio {
     fn game_tools(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
             let state = self.world.view.as_ref().map(|v| v.state()).unwrap_or(0);
+            let state = if state & view::QUIET != 0 { state & !(view::FREE | view::QUIET) } else { state }; // only held for a drag
             let ready = self.world.view.as_ref().is_some_and(|v| v.in_game());
             let mut wanted = None;
             // the way back, as the photo mode's own hint in the game promises; the mouse may be anywhere
@@ -496,7 +546,7 @@ impl Studio {
         }
         self.game_fly(ui, &response, in_game);
         if !in_game || self.world.picture.is_none() {
-            self.world.drag = None;
+            self.world.end_drag();
             return;
         }
 
@@ -609,7 +659,14 @@ impl Studio {
             let from = ui.input(|i| i.pointer.press_origin()).filter(|p| rect.contains(*p));
             if let Some((p, (what, at, yaw))) = from.and_then(|p| Some((p, grab_at(p)?))) {
                 if let Some(floor) = view::on_level(&proj, back(p), at[1], at) {
-                    self.world.drag = Some(Drag { what, level: at[1], offset: [at[0] - floor[0], at[2] - floor[2]], yaw, last: at, went: false });
+                    // York's own drag: the game's camera follows him, so it is held where it is until he is let go
+                    let york = matches!(what, Grab::Object(h) if self.world.objects.iter().any(|o| o.handle == h && o.kind == 1));
+                    let held = self.world.view.as_ref().filter(|v| york && v.state() & view::FREE == 0).map(|v| {
+                        let before = v.state() & (view::FROZEN | view::NO_HUD);
+                        v.set_flags(before | view::FREE | view::QUIET);
+                        before
+                    });
+                    self.world.drag = Some(Drag { what, level: at[1], offset: [at[0] - floor[0], at[2] - floor[2]], yaw, last: at, went: false, held });
                 }
             }
         }
@@ -640,7 +697,7 @@ impl Studio {
             }
         }
         if !held {
-            if let Some(d) = self.world.drag.take().filter(|d| d.went) {
+            if let Some(d) = self.world.end_drag().filter(|d| d.went) {
                 if let Grab::Object(handle) = d.what {
                     self.world.wish = Some((view::PLACE, handle, d.last, d.yaw)); // the game lays it down here
                 }
@@ -693,8 +750,9 @@ impl Studio {
             self.world.looking = false;
         } else if response.is_pointer_button_down_on() && !self.world.looking {
             self.world.looking = true;
-            if v.state() & view::FREE == 0 {
-                v.set_flags(v.state() | view::FREE); // as in other engines: the button in the picture takes the camera
+            let held = self.world.drag.as_mut().and_then(|d| d.held.take()); // a camera held for a drag is the user's from now on
+            if v.state() & view::FREE == 0 || held.is_some() {
+                v.set_flags((v.state() & (view::FROZEN | view::NO_HUD)) | view::FREE); // as in other engines: the button in the picture takes the camera
             }
         }
         let looking = self.world.looking;
@@ -730,5 +788,45 @@ impl Studio {
         if looking {
             ui.ctx().set_cursor_icon(egui::CursorIcon::None);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn world() -> GameView {
+        let block = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/block.bin");
+        GameView { view: View::from_file(&block), ..GameView::new() }
+    }
+    fn drag(held: Option<u32>) -> Option<Drag> {
+        Some(Drag { what: Grab::Object(0x30004), level: 0.0, offset: [0.0; 2], yaw: 0.0, last: [0.0; 3], went: true, held })
+    }
+
+    #[test]
+    fn a_held_camera_goes_back_when_the_drag_ends() {
+        let mut w = world();
+        let (_, command) = w.view.as_ref().unwrap().sent();
+        w.view.as_ref().unwrap().set_flags(view::FREE | view::QUIET);
+        w.drag = drag(Some(view::NO_HUD));
+        assert!(w.end_drag().is_some_and(|d| d.went));
+        assert_eq!(w.view.as_ref().unwrap().sent(), (view::NO_HUD, command + 2)); // as it was before the drag
+        assert!(w.end_drag().is_none());
+        assert_eq!(w.view.as_ref().unwrap().sent().1, command + 2); // nothing is sent twice
+
+        // a camera that was free already is nobody's to give back
+        w.view.as_ref().unwrap().set_flags(view::FREE | view::FROZEN);
+        w.drag = drag(None);
+        w.end_drag();
+        assert_eq!(w.view.as_ref().unwrap().sent(), (view::FREE | view::FROZEN, command + 3));
+    }
+
+    #[test]
+    fn the_worlds_kinds_in_order() {
+        // York, the people, the cars, doors, items, buildings, the rest, and the animals and birds last
+        let order = [1, 2, 4, 0x13, 3, 6, 0x53, 9, 0x47, 0x14, 0x33, 0x28, 0x4B, 5, 7];
+        assert!(order.windows(2).all(|p| kind_rank(p[0]) < kind_rank(p[1])));
+        assert_eq!(kind_rank(3), kind_rank(8));
+        assert!([0x48, 0x70, 0xBA, 0xFF].iter().all(|k| kind_rank(*k) == 12));
     }
 }

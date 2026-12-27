@@ -19,11 +19,17 @@ program looks for it by itself. A quest from the studio runs in the mod's quest 
 
 The window is made of panes (`src/dock.rs`, the crate `egui_dock`): the game's picture, the quest's graph, the world's
 objects, the chosen object, the quest's steps, a step's properties, the blocks, a strip of steps, a scene's timeline, the map,
-the game's state, the log. A pane is dragged by its name to another edge, onto another pane (they become tabs) or out into a
+the game's state, the game's sounds, the log. A pane is dragged by its name to another edge, onto another pane (they become tabs) or out into a
 window of its own; a right click on the name closes it. The menu "Window" opens closed panes and holds five ready-made
 arrangements (Classic, Full picture, Quest, Editing, Debugging) and the user's own, kept by name. The arrangement is written
 to `DPQuestStudio.layout.json` beside the program and found again at the next start; a file that cannot be read gives a
-ready-made arrangement. `--layout N` (1 to 5) starts with a ready-made one, `--step N` with that step chosen.
+ready-made arrangement. `--layout N` (1 to 5) starts with a ready-made one, `--step N` with that step chosen, `--pane NAME`
+with that pane in front (its English name: `--pane Sounds`); `--size 1500x900` is the window of a `--screenshot`.
+
+The pane "Sounds" lists the game's own effects (1031, by groups) and music (92) with the names the running game gives them;
+a click plays one in the game, a button writes its number into the chosen step (`sound`, `music`; a shot of a scene has a
+`sound` too). Nothing but the number goes into a quest, and no name is stored in the program: without the game the pane is
+empty and the number can still be typed in the step's properties.
 
 The pane "Game" shows the running game's picture (`src/game_view.rs`, `src/view.rs`): hold the right mouse button and fly with
 WASD, E and Q; a click chooses a thing of the world (a character, a car, a house, a door, an item) or a place on the floor. The

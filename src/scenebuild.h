@@ -82,6 +82,14 @@ struct SceneCode {
         Op(0xB2, 7, 23), Byte(on ? 1 : 0), Half(on ? target : kActorNone), Word(0), Word(0), Word(0), Real(-1.f), Word(0);
         Close();
     }
+    // An effect by its name, as the game's scenes play one that has no place (PlaySe, 8Dh: 13 values). Its commonest form in the
+    // game's own scripts: play, no fade, the table's volume (-1), -1, the table's distances (-1, -1), no source, no point, no flags.
+    void Sound(const char* name) {
+        unsigned n = 0;
+        while (name[n]) ++n;
+        Op(0x8D, 13, n + 37), Name(name), Half(0), Half(0), Word(0), Half(0xFFFF), Half(0xFFFF), Half(0xFFFF), Half(0xFFFF), Half(kActorNone);
+        Real(0.f), Real(0.f), Real(0.f), Word(0);
+    }
     void Motion(unsigned actor, int motion, unsigned blend) {
         Op(0x1C, 2, 4, true), Half(actor), Half(0);
         Op(0x22, 5, 11), Word(0), Half((unsigned)motion), Half(0), Half(blend), Byte(0);
@@ -199,9 +207,10 @@ struct Trail {
 
 // The scene of step `step` (from 1) into code[room]; the length, 0 = it has no shots or does not fit.
 // motion[i] = the game's number of the motion shot i plays, 0 = none; character = the quest's character stands there;
-// idle = the motion he stands with after the scene; turn = the two turn to each other; hands = he has the women's gestures.
+// idle = the motion he stands with after the scene; turn = the two turn to each other; hands = he has the women's gestures;
+// sound[i] = the name of the game's effect shot i begins with (the game's table gave it), null or empty = none.
 inline unsigned SceneBuild(const SceneShot* shots, int step, const int* motion, bool character, int idle, unsigned char* code, unsigned room,
-                           bool turn = false, bool hands = false) {
+                           bool turn = false, bool hands = false, const char* const* sound = nullptr) {
     SceneCode c = {code, 0, room, false, -1};
     int at[kSceneShots], n = 0;
     for (int i = 0; i < kSceneShots; ++i)
@@ -238,6 +247,7 @@ inline unsigned SceneBuild(const SceneShot* shots, int step, const int* motion, 
         const int gesture = says == 1 ? kNodYork : !hands ? kNod : k & 1 ? kGestureA : kGestureB;
         const char* const bone = says == 1 ? "N_NECK" : !hands ? "n_Neck" : "PM_Waist";
         if (says) c.Layer(who, gesture, bone, true);
+        if (sound && sound[at[k]] && sound[at[k]][0]) c.Sound(sound[at[k]]);
         if (s.line[0]) c.Message((unsigned)(kSceneMsgFirst + k));
         c.Wait(glide + (unsigned)s.hold * 6);
         c.WaitFor(0);  // the line has been read, the camera has come, the screen is lit

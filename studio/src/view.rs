@@ -57,6 +57,8 @@ pub const SLOW: u32 = 128;
 pub const FREE: u32 = 1;
 pub const FROZEN: u32 = 2;
 pub const NO_HUD: u32 = 4;
+/// With FREE: the camera is only held still for a drag, so the game shows no signs of its photo mode and keeps its own look.
+pub const QUIET: u32 = 8;
 
 pub const MOVED_FLAG: u32 = 1;
 pub const MOVABLE: u32 = 2;
@@ -316,6 +318,12 @@ impl View {
         self.memory.put(FLAGS, flags);
         fence(Ordering::SeqCst);
         self.memory.put(COMMAND, self.memory.get(COMMAND).wrapping_add(1).max(1));
+    }
+
+    /// The switches as the Studio left them for the game, and how many times it changed them.
+    #[cfg(test)]
+    pub fn sent(&self) -> (u32, u32) {
+        (self.memory.get(FLAGS), self.memory.get(COMMAND))
     }
 
     /// How many things stand where the Studio put them.

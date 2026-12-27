@@ -35,6 +35,8 @@ All are thiscall on `CSound`.
 | number by a name | `0x469A40` | "plse000" |
 | music | `0x46DEB0` | 1, number, fade, start, 0, volume |
 | the area's own music | `0x46B580` | - (returns its number) |
+| the area's music again | `0x46EDF0` | - |
+| effect by a record, the script's way | `0x46AD30` | five arguments (`ret 14h`) |
 
 An effect that is out of reach (farther than near + fade from the camera) is not started at all, and a point that is not a number is refused.
 
@@ -59,7 +61,7 @@ There are 549 calls of the three effect functions in the program. 504 of them gi
 3. **Lines of dialogue.** ShowMessage plays the voice with the number of the text; the speaker's mouth follows its loudness.
 4. **Placed sounds.** The area's object file has sound points. `0x46CD60` takes them when the area loads: up to 256, each with a radius, a volume, the rooms it is heard in and, if given, hours from and to. `0x46E4D0` starts and stops them by distance.
 5. **Music and ambience of an area.** SND_ENV by area and room, looked up again when York changes rooms. At night and in rain another ambience can be taken (`0x46F110`, not fully read).
-6. **Scripts.** Bgm (8C) and PlaySound (C4). In all 617 scripts 31 different pieces of music are started. A stopped script music gives the area its own back.
+6. **Scripts.** Bgm (8C) for music, PlaySe (8D) for an effect by its **name**, and the command C4, whose label "PlaySound" misleads: for numbers below 30000 it plays a voice, not an effect. In all 617 scripts 31 different pieces of music are started and PlaySe is used 2537 times. A stopped script music gives the area its own back.
 7. **Code**: menus, weapons, cars, doors, bosses.
 
 ## 4. Echo
@@ -71,4 +73,30 @@ Every room has a preset and a strength in SND_REV, and the game sets them each u
 - Whether the echo is lost, and whether XACT's own reverb could be fed with the 29 presets.
 - What the categories 2 and 6 and the last four bytes of SND_SE mean.
 - `0x46F110` and `0x46E310`: the decompiler fails on both; only the beginning of the first was read.
-- What each effect sounds like: there are names and numbers, no description. A list to play them one by one in the game would settle it.
+- What each effect sounds like: there are names and numbers, no description. The pane "Sounds" of DPQuest Studio now plays them one by one in the game (section 6); nobody has listened through the list yet.
+
+## 6. What the mod uses (after 1.0.1, test66)
+
+A quest may start the game's own effects and music, by their numbers only: no file, no path, no name typed by anybody goes to the game. Status: built and checked by tests; **not heard in the game by anybody**.
+
+Read again by disassembly before the calls were written:
+
+| Function | What was confirmed |
+|---|---|
+| `0x4183D0` | no arguments, returns `[0x138A6E0]` and makes the manager when there is none. The mod does not call it: it reads the pointer and does nothing while it is empty |
+| `0x46BB30` | thiscall (number, flags), `ret 8`; numbers above 406h are refused; the record is `[+6604h] + number * 12`; it goes on to `0x46AC40(record, 1.0, 0, 0, flags)`, which reads the SE_LIST record and the cue's handle at `+54B0h + index * 4` **without testing either**. The game's own callers pass flags 0 almost everywhere |
+| `0x46BB80` | thiscall (number, point, flags), `ret 0Ch`. Not used |
+| `0x46DEB0` | thiscall, six arguments, `ret 18h`: (1, number, fade, start, area flag, volume). It only writes a wish down; the same number again changes nothing; -1 stops. The script command Bgm (handler `0x438AA0`) calls it as `(1, number, 0, 0, 0, 1.0)` |
+| `0x46EDF0` | thiscall, no arguments: the game's own "the area's music again". It finds York by the handle at `0x8A9BA4`; behind the wheel it takes the car's radio way (`0x46E9B0`), otherwise `0x46DEB0(1, 0x46B580(), 78h, 0, 1, 1.0)`. The script system calls it when a script's music is over. It expects York to exist |
+| `0x469A40` | a name gives the **first** number of SND_SE whose cue has that name. Nine cues are shared by several numbers, and two records of SND_SE have no cue at all |
+| script 8D, PlaySe (handler `0x42F530`) | the layout of its data, and the bytes 34 of the game's scripts use for a plain effect without a place (`gmse055`): the mod writes the same bytes with another name |
+
+How the mod uses them (`src/modules/game_sound.cpp`, `src/questsound.h`):
+
+- **A step's effect**: `0x46BB30(number, 0)` on the game's thread when the step begins. Before the call: the number is 0..1030, its cue is 0..1014, the SE_LIST record can be read and the cue's handle is not empty (the two things the game does not test), and the function's first bytes are the expected ones.
+- **A shot's effect** in a scene: the scene is a script, so the game's own command PlaySe is written into it, with the name the game's table gives the number. Because of the name it is the first number of that cue that plays, which is the same sound.
+- **A step's music**: asked as Bgm does. The game gives an area its own music back after scenes and when the area changes, so in free play the quest's piece is asked again about every 15 updates of the player; the call changes nothing while that piece plays.
+- **The end**: when the quest ends, fails or is stopped, `0x46EDF0` is called once, at the next update of the player. Music is not started again when a quest is resumed in the middle: only a step that names a piece starts it.
+- **Listening**: the Studio's pane sends `do=sound`, `do=music` or `do=musicback` to the editor interface on this computer; the number is narrowed there and the call is made by the game's thread.
+
+Left alone: effects at a place in the world (`0x46BB80`), volume and pitch, voices, ambience, the echo.

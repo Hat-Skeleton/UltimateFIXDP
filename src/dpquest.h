@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 #include "questgoal.h"
+#include "questsound.h"
 
 namespace ufx {
 
@@ -17,6 +18,7 @@ struct MissionStep {
     int giveItem, giveCount, money;                          // the reward when the step is done (a talk: for the first answer)
     int carPlace, carX, carY, carZ, carYaw;                  // where the car goes: 0 behind York, 1 well ahead of him, 2 at carX.. (thousandths)
     int car, setHour, weather, teleport, tx, ty, tz, tyaw;   // done when the step begins: car 1..16, hour 0..23 or -1, weather 0..3 (0 none)
+    int sound, music;                                        // the game's own effect (0..1030) heard when the step begins, its music (0..91) from the step on; -1 = none
     wchar_t title[96], line[200], question[200], yes[40], no[40], afterYes[200], afterNo[200];
 };
 constexpr int kMissionSteps = 16;
@@ -27,6 +29,7 @@ struct SceneShot {
     int move, hold;                     // tenths of a second: how long the camera goes here from the shot before (0 = a cut), how long it stays at least
     int rel;                            // 1 = both points are counted from York as he stands when the scene begins: x to the side, y up, z ahead of him
     int who, motionSet, motion;         // who plays a motion: 0 nobody, 1 York, 2 the character of the step
+    int sound;                          // the game's own effect heard as the shot begins, number + 1 (0 = none, so that an empty shot has none)
     wchar_t line[160];                  // what is said (empty = nothing); the shot lasts until it has been read
 };
 constexpr int kSceneShots = 48, kStepShots = 8;
@@ -289,6 +292,8 @@ inline bool DpquestParse(const char* text, size_t size, Mission& m) {
                     else if (Is(k, "limit")) s.limit = Whole(in);
                     else if (Is(k, "set_hour")) s.setHour = Whole(in);
                     else if (Is(k, "weather")) s.weather = Whole(in);
+                    else if (Is(k, "sound")) s.sound = Whole(in);
+                    else if (Is(k, "music")) s.music = Whole(in);
                     else if (Is(k, "car")) s.car = Whole(in);
                     else if (Is(k, "car_place")) s.carPlace = Whole(in);
                     else if (Is(k, "give_item")) s.giveItem = Whole(in);
@@ -320,6 +325,7 @@ inline bool DpquestParse(const char* text, size_t size, Mission& m) {
                                 else if (Is(f, "who")) shot.who = Whole(in);
                                 else if (Is(f, "motion_set")) shot.motionSet = Whole(in);
                                 else if (Is(f, "motion")) shot.motion = Whole(in);
+                                else if (Is(f, "sound")) shot.sound = SoundNarrow(Whole(in)) + 1;  // (the file holds the number, -1 = none)
                                 else if (Is(f, "line")) String(in, shot.line, 160);
                                 else Skip(in);
                             });

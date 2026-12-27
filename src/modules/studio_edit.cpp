@@ -14,8 +14,9 @@
 // getPosition (three doubles), +34h getType (0 box, 1 capsule), +38h getRadius, +40h getHeight. The box has no method for its size
 // that was read: its half extents are the numbers of York's set-up code (3.2 x 2.0 x 3.2 at 005083DEh..), the place is read live.
 //
-// Moving. York: the quest runner's teleport. A car (type 53h): FUN_00541760, the game's own placing (scripts use it), which also
-// asks the car to drop its physics and lie down on the ground; not while it is driven. Another character: place and heading
+// Moving. York: the quest runner's teleport, which needs his own update: in a scene on the engine he is not moved. A car (type
+// 53h): FUN_00541760, the game's own placing (scripts use it), which also asks the car to drop its physics and lie down on the
+// ground; not while York drives it (see DrivenNow and the notes in Put). Another character: place and heading
 // written, and its controller put there too (FUN_006F9CE0), keeping where the controller was against the feet. Anything else: place
 // and heading written, then the two calls the car's placing ends with, which make the matrix and the model's pose anew
 // (FUN_006BABF0(1, 0), FUN_006C1430(0)). The collision meshes of buildings are another object of the physics library and stay
@@ -29,6 +30,7 @@ namespace {
 
 constexpr u32 kObjMgrPtrVa = 0xBD7670, kPhysicsPtrVa = 0xBDA0C8, kLookupFn = 0x6C5FD0, kCarMoveFn = 0x541760, kCtrlPutFn = 0x6F9CE0,
               kMatrixFn = 0x6BABF0, kPoseFn = 0x6C1430;
+constexpr u32 kPlayerHandleVa = 0x8A9BA4;  // the handle the game itself finds York by (FUN_0054F000, FUN_0046EDF0)
 constexpr u32 kChainOff = 0x10 + 0x54, kHeadsEnd = 0x10 + 0x160 * 258, kControllersOff = 0x67CD8;  // 257 heads of 160h bytes
 constexpr u8 kLookupBytes[8] = {0x55, 0x8B, 0xEC, 0x51, 0x89, 0x4D, 0xFC, 0x8B}, kCarMoveBytes[8] = {0x8B, 0x44, 0x24, 0x04, 0x56, 0x8B, 0xF1, 0x81},
              kCtrlPutBytes[8] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x1C, 0x89, 0x4D}, kMatrixBytes[8] = {0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x88, 0x00, 0x00},
@@ -115,7 +117,16 @@ u32 Object(u32 handle) {
     return p && Alive(p, 0x168) && U(p + 0x3C) == handle ? p : 0;
 }
 u32 Kind(u32 p) { return U(p + 0x30) & 0xFF; }  // the bits above are draw flags
-u32 Span(u32 kind) { return kind == 1 ? 0x960 : kind >= 2 && kind <= 8 ? 0x6D8 : kind == 0x53 ? 0x438 : 0x168; }
+constexpr u32 kCarSpan = 0x12F4;  // up to the state bytes +12F0h, +12F1h
+u32 Span(u32 kind) { return kind == 1 ? 0x960 : kind >= 2 && kind <= 8 ? 0x6D8 : kind == 0x53 ? kCarSpan : 0x168; }
+
+// York drives this car now. Bit 8000h of +434h alone does not say it: the game raises it when he sits down (004DCF2Fh) and takes
+// it off only where a car is handed to a computer driver, so every car he has driven keeps it for good. Hence his own state too:
+// 87h and 88h are "behind the wheel".
+bool DrivenNow(u32 car) {
+    u32 state = 0;
+    return (U(car + 0x434) & 0x8000u) && PlayerStateNow(&state) && (state == 0x87 || state == 0x88);
+}
 
 // ---- the controllers ----
 
@@ -166,23 +177,50 @@ Moved* MovedOf(u32 handle) {
 }
 void Forget(Moved* m) { *m = g_moved[--g_movedCount]; }
 
+// A car that was placed, looked at again half a second later: what the game's update made of the request.
+struct CarWatch {
+    u32 handle, object;
+    int frames;
+} g_carWatch;
+
 u32 Put(u32 p, const float at[3], float yaw, bool dragging) {
     const u32 kind = Kind(p);
     if (kind == 9) return kEditedFixed;  // a car of the traffic follows its road
     if (kind == 1) {
+        if (!PlayerObjectNow()) return kEditedFixed;  // a scene on the engine: his update, which carries the move out, does not run
         const float place[4] = {at[0], at[1], at[2], yaw};
         CheatYorkTo(place);
         return kEditedOk;
     }
     volatile float* pos = (volatile float*)(uintptr_t)(p + 0x58);
     if (kind == 0x53) {
-        if (!g_checks.car || !Readable(p, 0x438)) return kEditedFixed;
-        if (U(p + 0x434) & 0x8000u) return kEditedDriven;
+        if (!g_checks.car || !Readable(p, kCarSpan)) return kEditedFixed;
+        if (DrivenNow(p)) return kEditedDriven;
+        volatile u32* flags = (volatile u32*)(uintptr_t)(p + 0x434);
+        volatile u8* state = (volatile u8*)(uintptr_t)(p + 0x12F0);
+        static int said = 0;
+        const bool tell = !dragging && said < 40;
+        if (tell) Log("studio: car %08X before: flags %08X, state %u, body %08X, boxes %08X", U(p + 0x3C), *flags, *state, U(p + 0x26C), U(p + 0x264));
         const float to[4] = {at[0], at[1], at[2], 1.f}, rot[4] = {F(p + 0x78), yaw, F(p + 0x80), F(p + 0x84)};
         ((CarMoveFn)(uintptr_t)kCarMoveFn)((void*)(uintptr_t)p, to, rot);
-        // The call asks the car to drop its physics and lie down on the ground at its next update. A car without a physics body is
-        // spared that while it is dragged; one with a body has to drop it, or the body would carry it back.
-        if (dragging && !U(p + 0x26C)) *(volatile u32*)(uintptr_t)(p + 0x434) &= ~0x20000000u;
+        // The call raises 20000000h: at its next update (FUN_005502C0) a car WITH a physics body drops it (FUN_00718F00) and lies
+        // down on the ground. A car without a body only loses the bit and gets the state byte +12F0h = 0 there; it is spared the
+        // bit while it is dragged, and the byte is written here: with bit 8000h left from an old drive and the byte at 1 the
+        // game would go on running the player's after-step (FUN_005577D0) for it.
+        if (!U(p + 0x26C)) {
+            *state = 0;
+            if (dragging) *flags &= ~0x20000000u;
+        }
+        // The car's fixed collision boxes (+264h) do not follow: FUN_0054F000 builds them only when there are none. So, once the
+        // car is let go, the game is asked for what it does when York gets out (004DCF50h raises the same bit): with 10000000h
+        // and without 800000h the update frees the car's physics, boxes included, and builds the boxes where the car stands
+        // (00550385h..005503CEh). Its own update does it, not this call.
+        if (!dragging && !(*flags & 0x800000u)) *flags |= 0x10000000u;
+        if (tell) {
+            ++said;
+            Log("studio: car %08X asked: flags %08X, state %u, body %08X, boxes %08X", U(p + 0x3C), *flags, *state, U(p + 0x26C), U(p + 0x264));
+            g_carWatch = {U(p + 0x3C), p, 30};
+        }
         return kEditedOk;
     }
     if (kind >= 2 && kind <= 8) {
@@ -308,8 +346,8 @@ void Describe(u32 p, ViewObject& o) {
     o.x = F(p + 0x58), o.y = F(p + 0x5C), o.z = F(p + 0x60), o.yaw = F(p + 0x7C);
     if (!(Abs(o.yaw) < 100.f)) o.yaw = 0.f;
     const float feet[3] = {o.x, o.y, o.z};
-    const bool driven = kind == 0x53 && Readable(p, 0x438) && (U(p + 0x434) & 0x8000u);
-    const bool can = kind == 1 || (kind == 0x53 ? g_checks.car && !driven : kind >= 2 && kind <= 8 ? true : kind != 9 && g_checks.pose);
+    const bool driven = kind == 0x53 && Readable(p, kCarSpan) && DrivenNow(p);
+    const bool can = kind == 1 ? PlayerObjectNow() != 0 : (kind == 0x53 ? g_checks.car && !driven : kind >= 2 && kind <= 8 ? true : kind != 9 && g_checks.pose);
     o.flags = (can ? kObjMovable : 0u) | (MovedOf(o.handle) ? kObjMoved : 0u);
     for (int i = 0; i < 6; ++i) o.box[i] = F(p + (i < 3 ? 0xE0 : 0xF4 - 12) + (u32)i * 4);
     if (ViewShapeOk(o.box, o.box + 3, 3, feet, 5000.f)) o.flags |= kObjBox;
@@ -360,6 +398,15 @@ int StudioObjectsFill(ViewObject* out, int max, const float eye[3]) {
     return n;
 }
 
+// A world is loaded, for the Studio: York's update ran a moment ago, or (a scene on the engine does not update him) the game's own
+// handle of the player still finds him.
+bool StudioWorldLoaded() {
+    if (PlayerObjectNow()) return true;
+    Check();
+    const u32 p = Object(U(kPlayerHandleVa));
+    return p && Kind(p) == 1 && Readable(p, Span(1));
+}
+
 // An edit of the Studio, if there is a new one. Once a frame, on the game's thread.
 void StudioEditFrame(ViewBlock* b, bool inWorld) {
     static u32 last = 0;
@@ -373,6 +420,12 @@ void StudioEditFrame(ViewBlock* b, bool inWorld) {
     for (int i = g_movedCount - 1; i >= 0; --i)  // what the game has taken away needs no first place any more
         if (!inWorld || Object(g_moved[i].handle) != g_moved[i].object) Forget(&g_moved[i]);
     b->moved = (u32)g_movedCount;
+    if (g_carWatch.frames && !--g_carWatch.frames) {
+        const u32 car = inWorld ? Object(g_carWatch.handle) : 0;
+        if (car && car == g_carWatch.object && Readable(car, kCarSpan))
+            Log("studio: car %08X later: flags %08X, state %u, body %08X, boxes %08X, at %d %d %d", g_carWatch.handle, U(car + 0x434), *(volatile u8*)(uintptr_t)(car + 0x12F0),
+                U(car + 0x26C), U(car + 0x264), (int)F(car + 0x58), (int)F(car + 0x5C), (int)F(car + 0x60));
+    }
     if (seq == last) return;
     const u32 op = b->editOp, handle = b->editHandle;
     const float at[4] = {b->editAt[0], b->editAt[1], b->editAt[2], b->editAt[3]};
