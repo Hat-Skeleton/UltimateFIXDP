@@ -32,8 +32,8 @@ _Універсальний фікс для_ **Deadly Premonition: The Director'
 One DLL in the game folder instead of DPfix, a stability fix, a map fix and a crash fix, for the Steam and GOG versions of the game (1.01b) on Windows, Steam Deck and Linux.
 No installer: press **F10** in game and everything is there. The mod also gives the game 4 GB of memory by itself (from the second start).
 
-> **Version 1.0.2.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
-> <br>Newest: DPQuest Studio shows the game itself (its picture, a free camera, objects to drag, the game's sounds), and quests have scenes and new goals — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
+> **Version 1.0.3.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
+> <br>Newest: three experimental switches read out of the game's own code and scripts (clothes physics in real time, fixes of the game's scripts, residents' timetables), and the game's 3D models can be changed — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="The new F10 menu"/>
 
@@ -209,6 +209,17 @@ port with the Xbox 360 original:
 
 ### What's new
 
+**1.0.3**
+
+- **Please test.** Everything new in this version was made from the game's code and files and tested only outside the game: **none of it has been seen in the game yet.** The three new switches are off by default; they are in **F10 → Game and world → Experimental** and need a restart of the game. Copy `savedata\dp.sav` first.
+- **Clothes physics in real time** (_experimental_): coat tails, tie and hair move by a physics of their own, and in free play it takes one step of 1/30 second for every frame shown. At 30 frames a second that is real time, at 60 twice as fast as the hero himself, at 120 four times. The switch gives it the frame's real length; cars and the rest of the world's physics are not touched. _The cause is worked out from the game's code; how the cloth looks with the switch has not been seen in the game yet._ A comparison "off / on" at 60 frames a second or more would help a lot.
+- **Fixes of the game's scripts** (_experimental_): four slips of the game's authors in the event scripts are corrected in memory, the game's files are not changed. Side mission 2 hands over the promised trading card also when its last talk is held on a sofa; the destination marks come back to the map after 10 seconds, as meant; three paintings of the gallery show the common remark their neighbours show; in the talks with six residents in a car the game finds the gesture for an angry answer. _Found by reading the scripts, not checked in the game yet._
+- **Residents' timetable: misspelt action names** (_experimental_): in 34 rows of the timetables the action's name has a typing slip (`idirng`, `shoping`, `relaxr`...), the game finds no such action and the resident is left with nothing to do for that time. With the switch the mod looks the action up under the name as the other rows spell it. _Found by reading the game's tables, not checked in the game yet._
+- **The game's 3D models can be changed**: `tools/xmd.py` turns a model into an OBJ file for Blender and puts the changed shape back; the changed model goes into a mod under the game's own file name. A mod's model is looked over by the mod first: a damaged one is not taken, and the game loads its own. _No changed model has run in the game yet._
+- **The physics of coat, tie and hair can be tuned**: the `.XNV` file that lies beside a model is decoded; `tools/xnv.py` shows it and writes a changed copy (weight, springs, joint limits). Such a file from a mod is looked over too before the game gets it. _Not checked in the game yet._
+- **For those who take the game apart**: the format of the models and of the physics file (`docs/technical/14-models.md`); a cross-check of all 617 scripts of the game against each other and against its tables: the slips found, the unused content (`docs/technical/12-event-scripts.md`, section 14).
+- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
+
 **1.0.2**
 
 - **Please test quests and DPQuest Studio** (_experimental_). The author has seen a part of what is new in the game; the rest was made from the game's code and tested only outside the game: every point says which. Copy `savedata\dp.sav` first.
@@ -223,21 +234,6 @@ port with the Xbox 360 original:
 - **The F10 menu**: the car rows are gathered on the tab **Game and world → Car**; a setting can be pinned to Home; **Ctrl+Z** undoes the last change; the search finds pages too; the co-op's "Shared story" is switched on right in the lobby (**Multiplayer → Lobby**). _Looked at only in pictures of the menu made outside the game._
 - **Co-op** (_experimental and off by default_): another player's darts score is now seen. _Not checked in the game yet._ Every player needs the same version of the mod.
 - **For those who take the game apart**: `tools/dsc.py` turns all 617 event scripts of the game into text and back, byte for byte; the script language, the game's sound and the floor plans are described (`docs/technical`, documents 6, 12 and 13).
-- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
-
-**1.0.1**
-
-- **Please test the co-op** (_experimental and off by default_). Everything new below was made from the game's code and tested outside the game, **not in the game itself yet**. Copy `savedata\dp.sav` first.
-- **Darts together**: another player's darts are seen in the board, and it lights up the part they hit in your game too. Only in the shared story.
-- **Fishing**: another player is seen with the rod, the movements, the line in the water and the catch in the hand.
-- **The first boss** stands in the same place for everybody and begins the same actions. Before, only his health was common.
-- **The town's people** walk the same stretch of their way in every game and move alike while they stand. Those in cars, and the crowd, are still each game's own.
-- **Shops**: a thing there is only one of is not sold twice. The game refuses the second player and takes no money.
-- **The list of players (Tab)** says who is fishing, playing darts or standing in a shop.
-- **Other players' empty hands**: if your game has not loaded their weapon or movement yet, the mod now takes it from the game's own files.
-- **June Bridge's underside** (_experimental, off by default_, [#19](https://github.com/LittleBitUA/UltimateFIXDP/issues/19)): from below you see the sky through this bridge, because on PC its plate is cut out by transparency. To switch it on: **F10 → Game and world → Experimental → "June Bridge's underside"**, then restart the game.
-- **Known gaps of the co-op**: another player's cast, float, dart in flight and score are not seen; a fish in the hand hangs stiff; some scenes still carry every player to them.
-- **Every co-op player needs 1.0.1**: the shared story does not start with an older version. To switch it on: **F10 → Game and world → Experimental → "Co-op: play the story together"**, then restart the game.
 - **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
 
 Earlier versions: [CHANGELOG.md](CHANGELOG.md). The Releases page keeps only the newest version.
@@ -449,8 +445,8 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 Одна DLL у теці гри замість DPfix, фіксу стабільності, фіксу мапи й фіксу вильотів, для версій гри зі Steam і GOG (1.01b) на Windows, Steam Deck і Linux.
 Без інсталятора: натисніть **F10** у грі, і все там. Мод також сам дає грі 4 ГБ пам'яті (з другого запуску).
 
-> **Версія 1.0.2.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
-> <br>Найновіше: DPQuest Studio показує саму гру (кадр, вільна камера, перетягування об'єктів, звуки гри), а у квестах з'явилися заставки й нові цілі — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
+> **Версія 1.0.3.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
+> <br>Найновіше: три експериментальні перемикачі, вичитані з коду та сценаріїв самої гри (фізика одягу за реальним часом, виправлення сценаріїв гри, розклад жителів), а 3D-моделі гри можна змінювати — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="Нове меню F10"/>
 
@@ -624,6 +620,17 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 
 ### Що нового
 
+**1.0.3**
+
+- **Просимо протестувати.** Усе нове в цій версії зроблено за кодом і файлами гри та перевірено лише поза грою: **у грі нічого з цього ще не бачили.** Три нові перемикачі вимкнено за замовчуванням; вони у **F10 → Гра і світ → Експериментальне** і потребують перезапуску гри. Спершу зробіть копію `savedata\dp.sav`.
+- **Фізика одягу за реальним часом** (_експериментально_): поли плаща, краватка й волосся рухаються окремою фізикою, і у вільній грі вона робить один крок 1/30 секунди на кожен показаний кадр. На 30 к/с це реальний час, на 60 — удвічі швидше за самого героя, на 120 — учетверо. Перемикач дає їй справжню тривалість кадру; автомобілів і решти фізики світу він не зачіпає. _Причину виведено з коду гри; як тканина виглядає з перемикачем, у грі ще не бачили._ Будемо вдячні за порівняння «вимкнено / увімкнено» на 60 к/с і більше.
+- **Виправлення сценаріїв гри** (_експериментально_): чотири описки авторів гри у сценаріях подій виправляються в пам'яті, файли гри не змінюються. Побічне завдання №2 дає обіцяну колекційну картку й тоді, коли остання розмова відбувається на дивані; мітки місць призначення повертаються на мапу за 10 секунд, як і задумано; три картини в галереї показують спільну репліку, яку показують сусідні; у розмовах із шістьма жителями в автомобілі гра знаходить жест сердитої відповіді. _Знайдено читанням сценаріїв, у грі ще не перевірено._
+- **Розклад жителів: описки в назвах дій** (_експериментально_): у 34 рядках розкладів назву дії записано з опискою (`idirng`, `shoping`, `relaxr`…), гра такої дії не знаходить, і житель лишається без заняття на цей час. З перемикачем мод шукає дію під назвою, як її записано в інших рядках. _Знайдено читанням таблиць гри, у грі ще не перевірено._
+- **3D-моделі гри можна змінювати**: `tools/xmd.py` перетворює модель на файл OBJ для Blender і вкладає змінену форму назад; змінену модель кладуть у мод під іменем файлу гри. Модель із мода мод спершу перевіряє: пошкоджену не візьме, і гра завантажить свою. _Жодної зміненої моделі у грі ще не запускали._
+- **Фізику плаща, краватки й волосся можна налаштовувати**: файл `.XNV`, що лежить поруч із моделлю, розібрано; `tools/xnv.py` показує його й записує змінену копію (вага, пружини, межі шарнірів). Такий файл із мода теж перевіряється, перш ніж його отримає гра. _У грі ще не перевірено._
+- **Для тих, хто розбирає гру**: формат моделей і файлу фізики (`docs/technical/14-models.md`); звірка всіх 617 сценаріїв гри між собою та з її таблицями: знайдені описки, невикористаний вміст (`docs/technical/12-event-scripts.md`, розділ 14).
+- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
+
 **1.0.2**
 
 - **Просимо протестувати квести й DPQuest Studio** (_експериментально_). Частину нового автор уже бачив у грі, решту зроблено за кодом гри й перевірено лише поза грою: це сказано в кожному пункті. Спершу зробіть копію `savedata\dp.sav`.
@@ -638,21 +645,6 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 - **Меню F10**: рядки машини зібрано у вкладці **Гра і світ → Машина**; налаштування можна закріпити на головній; **Ctrl+Z** скасовує останню зміну; пошук знаходить і сторінки; «Спільна історія» кооперативу вмикається просто в лобі (**Мультиплеєр → Лобі**). _Дивилися лише на знімках меню поза грою._
 - **Кооператив** (_експериментальний і типово вимкнений_): рахунок іншого гравця в дартсі тепер видно. _У грі ще не перевірено._ Усім гравцям потрібна та сама версія мода.
 - **Для тих, хто розбирає гру**: `tools/dsc.py` перетворює всі 617 скриптів подій гри на текст і назад байт у байт; описано мову скриптів, звук гри та плани поверхів (`docs/technical`, документи 6, 12 і 13).
-- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
-
-**1.0.1**
-
-- **Просимо протестувати кооператив** (_експериментальний і типово вимкнений_). Усе нове нижче зроблено за кодом гри й перевірено поза грою, **у самій грі ще ні**. Спершу зробіть копію `savedata\dp.sav`.
-- **Дартс удвох**: дротики іншого гравця видно в мішені, і вона підсвічує його влучання й у вас. Лише у спільній історії.
-- **Риболовля**: іншого гравця видно з вудкою, його рухами, волосінню у воді та здобиччю в руці.
-- **Перший бос**: у всіх на тому самому місці й починає ті самі дії. Раніше спільним було лише його здоров'я.
-- **Мешканці міста** йдуть у всіх тим самим відрізком шляху, а коли стоять, рухаються однаково. Мешканці в машинах і натовп лишаються в кожного свої.
-- **Крамниці**: річ, яка є в одному екземплярі, двічі не продадуть. Другому гравцеві гра відмовить і грошей не візьме.
-- **Список гравців (Tab)** показує, хто рибалить, грає в дартс чи стоїть у крамниці.
-- **Порожні руки в інших гравців**: якщо у вашій грі ще не завантажено їхню зброю чи рух, мод тепер бере їх із файлів самої гри.
-- **Низ мосту June Bridge** (_експериментально, типово вимкнено_, [#19](https://github.com/LittleBitUA/UltimateFIXDP/issues/19)): знизу крізь цей міст видно небо, бо на ПК плиту вирізано прозорістю. Увімкнути: **F10 → Гра і світ → Експериментальне → «Низ мосту June Bridge»**, тоді перезапустіть гру.
-- **Відомі межі кооперативу**: не видно, як інший кидає вудку, поплавка, дротика в польоті й рахунку; риба в руці нерухома; деякі сцени й далі переносять до себе всіх гравців.
-- **Усім гравцям кооперативу потрібна 1.0.1**: зі старішою версією спільна історія не почнеться. Увімкнути: **F10 → Гра і світ → Експериментальне → «Кооператив: пройти гру разом»**, тоді перезапустіть гру.
 - **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
 
 Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md). На сторінці Releases лежить лише найновіша версія.

@@ -2,8 +2,20 @@
 
 The two newest versions are in the [README](README.md). The Releases page keeps only the newest version; the source of every version is under its tag.
 
-## What's new in 1.0.0
+## What's new in 1.0.0 and 1.0.1
 
+- 1.0.1: **Please test the co-op** (_experimental and off by default_). Everything new below was made from the game's code and tested outside the game, **not in the game itself yet**. Copy `savedata\dp.sav` first.
+- 1.0.1: **Darts together**: another player's darts are seen in the board, and it lights up the part they hit in your game too. Only in the shared story.
+- 1.0.1: **Fishing**: another player is seen with the rod, the movements, the line in the water and the catch in the hand.
+- 1.0.1: **The first boss** stands in the same place for everybody and begins the same actions. Before, only his health was common.
+- 1.0.1: **The town's people** walk the same stretch of their way in every game and move alike while they stand. Those in cars, and the crowd, are still each game's own.
+- 1.0.1: **Shops**: a thing there is only one of is not sold twice. The game refuses the second player and takes no money.
+- 1.0.1: **The list of players (Tab)** says who is fishing, playing darts or standing in a shop.
+- 1.0.1: **Other players' empty hands**: if your game has not loaded their weapon or movement yet, the mod now takes it from the game's own files.
+- 1.0.1: **June Bridge's underside** (_experimental, off by default_, [#19](https://github.com/LittleBitUA/UltimateFIXDP/issues/19)): from below you see the sky through this bridge, because on PC its plate is cut out by transparency. To switch it on: **F10 → Game and world → Experimental → "June Bridge's underside"**, then restart the game.
+- 1.0.1: **Known gaps of the co-op**: another player's cast, float, dart in flight and score are not seen; a fish in the hand hangs stiff; some scenes still carry every player to them.
+- 1.0.1: **Every co-op player needs 1.0.1**: the shared story does not start with an older version. To switch it on: **F10 → Game and world → Experimental → "Co-op: play the story together"**, then restart the game.
+- 1.0.1: **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
 - 1.0.0: **A new F10 menu** over the whole screen: eight sections at the top, their tabs below, settings at the left, the description of the chosen one at the right. A "Basic / All / Changed" switch, search on **Ctrl+F**, pictures on the tiles. Mouse, keyboard and gamepad.
 - 1.0.0: **More settings without a restart**: 3D resolution (now up to 4×), shadows, blur and seven more fixes. "Graphics quality" sets everything in one row. A restart is still needed for the output resolution, the map, sound, the co-op and a few protective fixes.
 - 1.0.0: **A new start card**: settings, photo mode and mods in one click, until the game's world has loaded.
