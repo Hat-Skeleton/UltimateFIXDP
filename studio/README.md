@@ -17,10 +17,18 @@ hold a space.) `cargo test` checks the file formats.
 The game side is the small HTTP interface of `src/modules/editor_server.cpp` on 127.0.0.1, ports 47800 to 47809; the
 program looks for it by itself. A quest from the studio runs in the mod's quest slot 9.
 
-The page "Game" shows the running game's picture (`src/game_view.rs`, `src/view.rs`): hold the right mouse button and fly with
+The window is made of panes (`src/dock.rs`, the crate `egui_dock`): the game's picture, the quest's graph, the world's
+objects, the chosen object, the quest's steps, a step's properties, the blocks, a strip of steps, a scene's timeline, the map,
+the game's state, the log. A pane is dragged by its name to another edge, onto another pane (they become tabs) or out into a
+window of its own; a right click on the name closes it. The menu "Window" opens closed panes and holds five ready-made
+arrangements (Classic, Full picture, Quest, Editing, Debugging) and the user's own, kept by name. The arrangement is written
+to `DPQuestStudio.layout.json` beside the program and found again at the next start; a file that cannot be read gives a
+ready-made arrangement. `--layout N` (1 to 5) starts with a ready-made one, `--step N` with that step chosen.
+
+The pane "Game" shows the running game's picture (`src/game_view.rs`, `src/view.rs`): hold the right mouse button and fly with
 WASD, E and Q; a click chooses a thing of the world (a character, a car, a house, a door, an item) or a place on the floor. The
 chosen thing is framed with the shapes the game keeps for it (a character's collision capsule, anything else's visibility box),
-can be dragged with the left button over the level it stands on, and has its place and heading as numbers below the picture,
+can be dragged with the left button over the level it stands on, and has its place and heading as numbers in the pane "Object",
 with "Put it back". The places of the chosen quest step are drawn and dragged the same way. What the game does with a move and
 what it does not (a building's collision stays, nothing is saved) is in `../docs/technical/06-multiplayer-and-quest-editor.md`.
 The picture and the list come through shared memory on this computer (`../src/viewblock.h`); `tests/block.bin` is written by

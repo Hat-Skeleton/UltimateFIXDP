@@ -641,7 +641,7 @@ A place has a sequence number that is 0 while it is written; the Studio compares
 |---|---|
 | box, for everything | centre +E0h and half extents +F4h along the world's axes: the box the game tests the object's **visibility** with (`0x006BA970` hands them to the test against the camera's planes, `0x006BB370`). It is not a collision shape, and its default is 1 x 1 x 1 |
 | capsule, for York and the types 2 to 8 | the character controller: slot number at +950h (York) or +6D4h (others, negative = none), pointer at physics+67CD8h+slot*4 (physics object: pointer at `0x00BDA0C8`), then the library's own methods: +0Ch `getPosition` (three doubles), +34h `getType` (1 = capsule), +38h `getRadius`, +40h `getHeight` |
-| second box, for York | his other controller (slot at +94Ch, `getType` 0): the place is read live, the half extents 3.2 x 2.0 x 3.2 are **the numbers of his set-up code**, not read from the library: the method that gives a box controller's size was not confirmed by disassembly |
+| second box, for York | his other controller (slot at +94Ch, `getType` 0): the place is read live, and so are the half extents: slot +38h of a box controller returns the address of three floats (`lea eax,[ecx+178h]` in the library; read by disassembly 2026-12-27). The numbers of his set-up code, 3.2 x 2.0 x 3.2, stand in only when that answer makes no sense. A box controller's table ends at +3Ch, so +40h (a capsule's height) is asked for only after `getType` said 1; test64 asked for it of every controller and therefore never showed this box in the game |
 
 Each of the library's methods is called only when the controller's pointer and its table can be read and the method's address lies in a loaded module's code; a shape whose numbers are no place within 60 units of the feet is dropped (the game parks an unused controller far away). The Studio draws exactly these numbers as lines in the picture: for a character the capsule and York's box, for everything else the visibility box.
 
@@ -664,6 +664,27 @@ The first bytes of each of these five functions are compared before the first us
 **The places of a quest's step.** The chosen step's character place, zone (a circle of its radius on the floor) and York's arrival are drawn in the picture and dragged the same way; that changes the quest's file only.
 
 **Limits.** The game has to draw: in exclusive full screen it stops when another window is in front. `viewblock.h` and `studio/src/view.rs` describe the same bytes twice; `tests/test_viewblock.cpp` and `cargo test` compare both with `studio/tests/block.bin`. A Studio and a mod of different layout versions refuse each other ("the game gives no picture").
+
+### The window as panes (after 1.0.1, test65)
+
+The user asked for all five layouts shown to him as mock-ups, with the choice left to whoever uses the program, "like Photoshop". So the fixed panels became panes (`studio/src/dock.rs`, crate `egui_dock` 0.16, MIT). Status: built, checked by tests and by pictures of the window on the build machine; not run on Windows by anybody yet.
+
+| Pane | What it holds |
+|---|---|
+| Game | the game's picture with the camera's buttons above it |
+| Quest graph | the blocks joined by lines |
+| World | everything the game keeps near, by kind, with a search and the distance from York; a click chooses it in the picture too |
+| Object | the chosen thing: place, heading, "Put it back", what the quest's step can take from it |
+| Quest steps, Properties, Blocks, Map, Log | what the fixed panels held before |
+| Step strip | the steps as a row of cards |
+| Scene timeline | the shots of the chosen scene along the time, on three rows: camera (the travelling part drawn apart from the held one), motion, lines; a shot's right edge is dragged to change how long it holds |
+| Game state | York's place, zone, time, quest step, the picture's size and rate |
+
+- Five ready-made arrangements (`preset`): Classic, Full picture (the picture in the whole window, "World" and "Object" float over it as windows), Quest, Editing, Debugging. The fraction of a split in `egui_dock` is the share of the left or the upper part.
+- The user's own arrangements are kept by name (16 at most, 32 letters). Everything is written to `DPQuestStudio.layout.json` beside the program, at most once a second and only when it changed.
+- A place the library has not laid out yet is infinite, JSON writes that as null and cannot read it back: `finite` turns a null under `x` or `y` into 0 on both ways (the test `arrangement_round_trip` failed without it). A file read back is looked over by `sound`: splits kept between 0.05 and 0.95, the front tab one that exists, a pane named twice or more than 13 surfaces refused. A refused file gives a ready-made arrangement.
+- The game is asked for pictures only while one of the panes Game, World or Object is open.
+- Not there yet: a script editor (the arrangement "Debugging" is its place), sounds in a quest, saving the world's changes as a mod.
 
 ### The `.dpquest` format
 

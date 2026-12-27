@@ -1,8 +1,10 @@
-//! DPQuest Studio: a quest editor for UltimateFIXDP. Blocks on a canvas, the game's map and a step's properties at the right,
-//! the game's log under the canvas. Opens and saves `.dpquest`; "Run in the game" sends the quest to the mod and starts it.
+//! DPQuest Studio: a quest editor for UltimateFIXDP. The window is made of panes the user arranges (dock.rs): the game's
+//! picture, the quest's graph, the world's objects, a step's properties, the map, the log and more.
+//! Opens and saves `.dpquest`; "Run in the game" sends the quest to the mod and starts it.
 //! The look is that of the mod's F10 menu: its colours, its letters, square rows, white for what is chosen.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod dock;
 mod game;
 mod game_view;
 mod model;
@@ -69,7 +71,7 @@ struct Studio {
     map_centre: [f32; 2], // world x, z
     map_scale: f32,       // points per world unit
     map_followed: bool,
-    page: usize,                   // 0 the game's picture, 1 the blocks
+    layout: dock::Layout,
     world: game_view::GameView,
     map_drag: Option<(usize, u8)>, // a mark being dragged: (step, 0 character / 1 zone / 2 York's arrival)
 }
@@ -209,7 +211,7 @@ impl Studio {
             map_centre: [0.0, 0.0],
             map_scale: 0.05,
             map_followed: false,
-            page: if port != 0 { 0 } else { 1 }, // started from the game: its picture first
+            layout: dock::Layout::load(port != 0),
             world: game_view::GameView::new(),
             map_drag: None,
         };
@@ -309,6 +311,7 @@ impl Studio {
         if let Some(p) = self.quest.problems().iter().find(|p| p.error) {
             self.selected = p.step.or(self.selected);
             self.tab = 1;
+            self.layout.bring(dock::Pane::Log);
             let text = format!("{}: {}", self.t("Не запущено", "Not run"), self.t(&p.uk, &p.en));
             self.note(text);
             return;
@@ -526,9 +529,11 @@ impl Studio {
                         }
                         if ui.button(self.t("Перевірити", "Check")).clicked() {
                             self.tab = 1;
+                            self.layout.bring(dock::Pane::Log);
                             ui.close_menu();
                         }
                     });
+                    ui.menu_button(self.t("Вікно", "Window"), |ui| self.window_menu(ui));
                     ui.menu_button(self.t("Довідка", "Help"), |ui| {
                         if ui.button(self.t("Як зробити квест", "How to make a quest")).clicked() {
                             self.help = true;
@@ -543,6 +548,15 @@ impl Studio {
                 let name = self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| self.t("новий квест", "new quest").to_string());
                 let changed = self.quest != self.saved;
                 ui.label(RichText::new(format!("{name}{}", if changed { self.t(" · не збережено", " · not saved") } else { "" })).color(if changed { AMBER } else { FAINT }));
+                ui.add_space(8.0);
+                // only where the bar has room for it; the same list is in the menu "Window"
+                if ui.available_width() > 760.0 {
+                ui.scope(|ui| {
+                    ui.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON;
+                    ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::NONE;
+                    self.arrangement_button(ui);
+                });
+                }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let online = self.game.is_some();
@@ -555,6 +569,7 @@ impl Studio {
                     }
                     if Self::outline(ui, self.t("Перевірити", "Check"), true).clicked() {
                         self.tab = 1;
+                        self.layout.bring(dock::Pane::Log);
                         let count = self.quest.problems().len();
                         let text = if count == 0 { self.t("Перевірка: зауважень немає.", "Check: nothing to remark.").to_string() } else { format!("{}: {count}", self.t("Перевірка, зауважень", "Check, remarks")) };
                         self.note(text);
@@ -575,68 +590,60 @@ impl Studio {
 
     // ---- blocks and objects --------------------------------------------------------------------------------
 
-    fn left_panel(&mut self, ctx: &egui::Context) {
-        egui::SidePanel::left("left").exact_width(220.0).resizable(false).frame(egui::Frame::new().fill(PANEL).inner_margin(12).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                let hint = self.t("Пошук блоків", "Search blocks").to_string();
-                egui::Frame::new().stroke(Stroke::new(1.0_f32, LINE)).corner_radius(0).show(ui, |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.search).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(9.0, 5.0)).frame(false));
-                });
-                let needle = self.search.to_lowercase();
-                let blocks = [
-                    (0, Kind::Talk, "Розмова з вибором", "Talk with a choice"),
-                    (0, Kind::Line, "Репліка й анімація", "A line and a motion"),
-                    (1, Kind::Reach, "Гравець у зоні", "The player in a zone"),
-                    (1, Kind::Wait, "Настала година", "The hour has come"),
-                    (2, Kind::Fish, "Спіймати рибу", "Catch fish"),
-                    (2, Kind::Darts, "Очки в дартсі", "Score at darts"),
-                    (2, Kind::HaveItem, "Мати предмет", "Have an item"),
-                    (2, Kind::HaveMoney, "Мати гроші", "Have money"),
-                    (2, Kind::Drive, "Сісти за кермо", "Drive a car"),
-                    (2, Kind::Defeat, "Здолати ворогів", "Defeat enemies"),
-                    (0, Kind::Scene, "Заставка", "A scene"),
-                ];
-                for (group, uk, en) in [(0, "Дії", "Actions"), (1, "Умови", "Conditions"), (2, "Завдання", "Goals")] {
-                    let shown: Vec<_> = blocks.iter().filter(|b| b.0 == group && (needle.is_empty() || b.2.to_lowercase().contains(&needle) || b.3.to_lowercase().contains(&needle))).collect();
-                    if shown.is_empty() {
-                        continue;
-                    }
-                    Self::heading(ui, self.t(uk, en));
-                    for b in shown {
-                        if Self::list_row(ui, self.t(b.2, b.3), false, true).clicked() {
-                            self.add_step(b.1);
-                        }
-                    }
-                }
-                ui.add_space(2.0);
-                ui.label(RichText::new(self.t("Клік додає блок на полотно. У квесті до 16 кроків.", "A click adds the block to the canvas. A quest holds up to 16 steps.")).color(FAINT).size(13.0));
-                ui.add_space(6.0);
-                Self::heading(ui, self.t("Об'єкти квесту", "Quest objects"));
-                if Self::list_row(ui, self.t("Квест · властивості", "Quest · properties"), self.selected.is_none(), false).clicked() {
-                    self.selected = None;
-                }
-                for i in 0..self.quest.steps.len() {
-                    let s = &self.quest.steps[i];
-                    let what = match s.kind {
-                        Kind::Talk => self.t("розмова", "talk"),
-                        Kind::Line => self.t("репліка", "line"),
-                        Kind::Reach => self.t("зона", "zone"),
-                        Kind::Wait => self.t("година", "hour"),
-                        Kind::Fish => self.t("риба", "fish"),
-                        Kind::Darts => self.t("дартс", "darts"),
-                        Kind::HaveItem => self.t("предмет", "item"),
-                        Kind::HaveMoney => self.t("гроші", "money"),
-                        Kind::Drive => self.t("машина", "car"),
-                        Kind::Defeat => self.t("вороги", "enemies"),
-                        Kind::Scene => self.t("заставка", "scene"),
-                    };
-                    let name = if s.title.trim().is_empty() { format!("{}. {what}", i + 1) } else { format!("{}. {}", i + 1, s.title.trim()) };
-                    if Self::list_row(ui, &name, self.selected == Some(i), false).clicked() {
-                        self.selected = Some(i);
-                    }
-                }
+    /// The blocks a quest is built of: a click adds one.
+    pub fn blocks_pane(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            let hint = self.t("Пошук блоків", "Search blocks").to_string();
+            egui::Frame::new().stroke(Stroke::new(1.0_f32, LINE)).corner_radius(0).show(ui, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.search).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(9.0, 5.0)).frame(false));
             });
+            let needle = self.search.to_lowercase();
+            let blocks = [
+                (0, Kind::Talk, "Розмова з вибором", "Talk with a choice"),
+                (0, Kind::Line, "Репліка й анімація", "A line and a motion"),
+                (1, Kind::Reach, "Гравець у зоні", "The player in a zone"),
+                (1, Kind::Wait, "Настала година", "The hour has come"),
+                (2, Kind::Fish, "Спіймати рибу", "Catch fish"),
+                (2, Kind::Darts, "Очки в дартсі", "Score at darts"),
+                (2, Kind::HaveItem, "Мати предмет", "Have an item"),
+                (2, Kind::HaveMoney, "Мати гроші", "Have money"),
+                (2, Kind::Drive, "Сісти за кермо", "Drive a car"),
+                (2, Kind::Defeat, "Здолати ворогів", "Defeat enemies"),
+                (0, Kind::Scene, "Заставка", "A scene"),
+            ];
+            for (group, uk, en) in [(0, "Дії", "Actions"), (1, "Умови", "Conditions"), (2, "Завдання", "Goals")] {
+                let shown: Vec<_> = blocks.iter().filter(|b| b.0 == group && (needle.is_empty() || b.2.to_lowercase().contains(&needle) || b.3.to_lowercase().contains(&needle))).collect();
+                if shown.is_empty() {
+                    continue;
+                }
+                Self::heading(ui, self.t(uk, en));
+                for b in shown {
+                    if Self::list_row(ui, self.t(b.2, b.3), false, true).clicked() {
+                        self.add_step(b.1);
+                    }
+                }
+            }
+            ui.add_space(2.0);
+            ui.label(RichText::new(self.t("Клік додає блок на полотно. У квесті до 16 кроків.", "A click adds the block to the canvas. A quest holds up to 16 steps.")).color(FAINT).size(13.0));
+        });
+    }
+
+    /// The quest itself and its steps in their order.
+    pub fn steps_pane(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            if Self::list_row(ui, self.t("Квест · властивості", "Quest · properties"), self.selected.is_none(), false).clicked() {
+                self.selected = None;
+            }
+            for i in 0..self.quest.steps.len() {
+                let s = &self.quest.steps[i];
+                let what = self.kind_word(s.kind);
+                let name = if s.title.trim().is_empty() { format!("{}. {what}", i + 1) } else { format!("{}. {}", i + 1, s.title.trim()) };
+                if Self::list_row(ui, &name, self.selected == Some(i), false).clicked() {
+                    self.selected = Some(i);
+                }
+            }
         });
     }
 
@@ -676,7 +683,8 @@ impl Studio {
                 }
             });
         });
-        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 200.0), Sense::click_and_drag());
+        let tall = if ui.available_height().is_finite() { (ui.available_height() - 52.0).max(160.0) } else { 200.0 };
+        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), tall), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, BG);
         if response.hovered() {
@@ -801,317 +809,318 @@ impl Studio {
 
     // ---- the properties ----------------------------------------------------------------------------------
 
-    fn right_panel(&mut self, ctx: &egui::Context) {
-        egui::SidePanel::right("right").exact_width(360.0).resizable(false).frame(egui::Frame::new().fill(PANEL).inner_margin(12).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                self.map(ui);
-                let here = self.game.as_ref().filter(|g| g.in_game).map(|g| Place { x: g.x, y: g.y, z: g.z, yaw: g.yaw });
-                let view = self.game.as_ref().filter(|g| g.in_game).and_then(|g| g.view);
-                let english = self.english;
-                let t = |uk: &'static str, en: &'static str| if english { en } else { uk };
+    /// The properties of the chosen step, or of the quest when no step is chosen.
+    pub fn props_pane(&mut self, ui: &mut egui::Ui) {
+        // the fields need their width: a pane narrower than that scrolls sideways instead of cutting them
+        let width = ui.available_width().max(300.0);
+        egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
+            ui.set_width(width);
+            let here = self.game.as_ref().filter(|g| g.in_game).map(|g| Place { x: g.x, y: g.y, z: g.z, yaw: g.yaw });
+            let view = self.game.as_ref().filter(|g| g.in_game).and_then(|g| g.view);
+            let english = self.english;
+            let t = |uk: &'static str, en: &'static str| if english { en } else { uk };
 
-                let Some(index) = self.selected.filter(|&i| i < self.quest.steps.len()) else {
-                    Self::heading(ui, t("Властивості · Квест", "Properties · Quest"));
-                    Self::text_prop(ui, t("Назва", "Name"), &mut self.quest.name, 1);
-                    Self::text_prop(ui, t("Автор", "Author"), &mut self.quest.author, 1);
-                    Self::text_prop(ui, t("Банер на початку", "Start banner"), &mut self.quest.banner, 1);
-                    Self::text_prop(ui, t("Текст наприкінці", "Text at the end"), &mut self.quest.end_text, 2);
-                    let count = self.quest.steps.len();
-                    Self::prop(ui, t("Кроків", "Steps"), |ui| {
-                        ui.label(RichText::new(format!("{count} {} {MAX_STEPS}", t("з", "of"))).color(MUTED));
-                    });
-                    Self::heading(ui, t("Опублікувати", "Publish"));
-                    ui.label(RichText::new(t("Квест зберігається в один файл .dpquest: дані без програмного коду. Покладіть його в теку мода, у підтеку quests, і гра його побачить.", "A quest is saved as one .dpquest file: data without program code. Put it into a mod's folder, in its quests subfolder, and the game sees it.")).color(MUTED));
-                    if Self::outline(ui, t("Зберегти як…", "Save as…"), true).clicked() {
-                        self.save(true);
-                    }
-                    return;
-                };
-
+            let Some(index) = self.selected.filter(|&i| i < self.quest.steps.len()) else {
+                Self::heading(ui, t("Властивості · Квест", "Properties · Quest"));
+                Self::text_prop(ui, t("Назва", "Name"), &mut self.quest.name, 1);
+                Self::text_prop(ui, t("Автор", "Author"), &mut self.quest.author, 1);
+                Self::text_prop(ui, t("Банер на початку", "Start banner"), &mut self.quest.banner, 1);
+                Self::text_prop(ui, t("Текст наприкінці", "Text at the end"), &mut self.quest.end_text, 2);
                 let count = self.quest.steps.len();
-                let residents = self.lists.as_ref().map(|l| l.residents.clone());
-                let items = self.lists.as_ref().map(|l| l.items.clone());
-                let cars = self.lists.as_ref().map(|l| l.cars.clone());
-                let mut remove = false;
-                let mut teleport_to = None;
-                let step = &mut self.quest.steps[index];
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{} · {} {}", t("Властивості", "Properties"), t("крок", "step"), index + 1)).font(title(21.0)).color(LIGHT));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        remove = ui.add(egui::Label::new(RichText::new(t("Видалити", "Delete")).color(FAINT).size(13.0)).sense(Sense::click())).clicked();
-                    });
+                Self::prop(ui, t("Кроків", "Steps"), |ui| {
+                    ui.label(RichText::new(format!("{count} {} {MAX_STEPS}", t("з", "of"))).color(MUTED));
                 });
-                let kinds = [(Kind::Talk, t("Розмова з вибором", "Talk with a choice")), (Kind::Line, t("Репліка й анімація", "A line and a motion")), (Kind::Reach, t("Гравець у зоні", "The player in a zone")), (Kind::Wait, t("Настала година", "The hour has come")),
-                    (Kind::Fish, t("Спіймати рибу", "Catch fish")),
-                    (Kind::Darts, t("Очки в дартсі", "Score at darts")),
-                    (Kind::HaveItem, t("Мати предмет", "Have an item")),
-                    (Kind::HaveMoney, t("Мати гроші", "Have money")),
-                    (Kind::Drive, t("Сісти за кермо", "Drive a car")),
-                    (Kind::Defeat, t("Здолати ворогів", "Defeat enemies")),
-                    (Kind::Scene, t("Заставка", "A scene")),
-                ];
-                let was_kind = step.kind;
-                Self::prop(ui, t("Тип", "Kind"), |ui| {
-                    let now = kinds.iter().find(|k| k.0 == step.kind).map(|k| k.1).unwrap_or("");
-                    egui::ComboBox::from_id_salt("kind").selected_text(now).width(ui.available_width()).show_ui(ui, |ui| {
-                        for (kind, name) in kinds {
-                            ui.selectable_value(&mut step.kind, kind, name);
-                        }
-                    });
-                });
-                if step.kind != was_kind && step.kind.has_character() && step.resident == 0 {
-                    step.resident = 6; // a scene can do without a character, a talk cannot
+                Self::heading(ui, t("Опублікувати", "Publish"));
+                ui.label(RichText::new(t("Квест зберігається в один файл .dpquest: дані без програмного коду. Покладіть його в теку мода, у підтеку quests, і гра його побачить.", "A quest is saved as one .dpquest file: data without program code. Put it into a mod's folder, in its quests subfolder, and the game sees it.")).color(MUTED));
+                if Self::outline(ui, t("Зберегти як…", "Save as…"), true).clicked() {
+                    self.save(true);
                 }
-                Self::text_prop(ui, if step.kind == Kind::Scene { t("Назва (для вас)", "Name (for you)") } else { t("Ціль для гравця", "Objective") }, &mut step.title, 1);
-                if step.kind == Kind::Scene {
-                    Self::scene_props(ui, step, residents.as_ref(), here, view, english);
-                }
+                return;
+            };
 
-                if step.kind.has_character() {
-                    Self::prop(ui, t("Персонаж", "Character"), |ui| {
-                        egui::ComboBox::from_id_salt("resident").selected_text(Self::name_of(residents.as_ref(), step.resident)).width(ui.available_width()).show_ui(ui, |ui| match &residents {
-                            Some(list) => {
-                                for (id, name) in list {
-                                    ui.selectable_value(&mut step.resident, *id, format!("{id} · {name}"));
-                                }
+            let count = self.quest.steps.len();
+            let residents = self.lists.as_ref().map(|l| l.residents.clone());
+            let items = self.lists.as_ref().map(|l| l.items.clone());
+            let cars = self.lists.as_ref().map(|l| l.cars.clone());
+            let mut remove = false;
+            let mut teleport_to = None;
+            let step = &mut self.quest.steps[index];
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{} · {} {}", t("Властивості", "Properties"), t("крок", "step"), index + 1)).font(title(21.0)).color(LIGHT));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    remove = ui.add(egui::Label::new(RichText::new(t("Видалити", "Delete")).color(FAINT).size(13.0)).sense(Sense::click())).clicked();
+                });
+            });
+            let kinds = [(Kind::Talk, t("Розмова з вибором", "Talk with a choice")), (Kind::Line, t("Репліка й анімація", "A line and a motion")), (Kind::Reach, t("Гравець у зоні", "The player in a zone")), (Kind::Wait, t("Настала година", "The hour has come")),
+                (Kind::Fish, t("Спіймати рибу", "Catch fish")),
+                (Kind::Darts, t("Очки в дартсі", "Score at darts")),
+                (Kind::HaveItem, t("Мати предмет", "Have an item")),
+                (Kind::HaveMoney, t("Мати гроші", "Have money")),
+                (Kind::Drive, t("Сісти за кермо", "Drive a car")),
+                (Kind::Defeat, t("Здолати ворогів", "Defeat enemies")),
+                (Kind::Scene, t("Заставка", "A scene")),
+            ];
+            let was_kind = step.kind;
+            Self::prop(ui, t("Тип", "Kind"), |ui| {
+                let now = kinds.iter().find(|k| k.0 == step.kind).map(|k| k.1).unwrap_or("");
+                egui::ComboBox::from_id_salt("kind").selected_text(now).width(ui.available_width()).show_ui(ui, |ui| {
+                    for (kind, name) in kinds {
+                        ui.selectable_value(&mut step.kind, kind, name);
+                    }
+                });
+            });
+            if step.kind != was_kind && step.kind.has_character() && step.resident == 0 {
+                step.resident = 6; // a scene can do without a character, a talk cannot
+            }
+            Self::text_prop(ui, if step.kind == Kind::Scene { t("Назва (для вас)", "Name (for you)") } else { t("Ціль для гравця", "Objective") }, &mut step.title, 1);
+            if step.kind == Kind::Scene {
+                Self::scene_props(ui, step, residents.as_ref(), here, view, english);
+            }
+
+            if step.kind.has_character() {
+                Self::prop(ui, t("Персонаж", "Character"), |ui| {
+                    egui::ComboBox::from_id_salt("resident").selected_text(Self::name_of(residents.as_ref(), step.resident)).width(ui.available_width()).show_ui(ui, |ui| match &residents {
+                        Some(list) => {
+                            for (id, name) in list {
+                                ui.selectable_value(&mut step.resident, *id, format!("{id} · {name}"));
                             }
-                            None => {
-                                for id in 1..=49 {
-                                    ui.selectable_value(&mut step.resident, id, id.to_string());
-                                }
+                        }
+                        None => {
+                            for id in 1..=49 {
+                                ui.selectable_value(&mut step.resident, id, id.to_string());
                             }
-                        });
-                    });
-                    Self::prop(ui, t("Місце", "Place"), |ui| {
-                        let was = if step.own != 0 { 2 } else { step.character_at.is_some() as usize };
-                        let mut placed = was;
-                        let names = [t("перед Йорком", "in front of York"), t("у заданому місці", "at a set place"), t("сам мешканець, де він є", "the resident himself")];
-                        egui::ComboBox::from_id_salt("placed").selected_text(names[placed]).width(ui.available_width()).show_ui(ui, |ui| {
-                            for (i, name) in names.iter().enumerate() {
-                                ui.selectable_value(&mut placed, i, *name);
-                            }
-                        });
-                        if placed != was {
-                            step.own = (placed == 2) as i32;
-                            step.character_at = (placed == 1).then(|| here.unwrap_or_default());
                         }
                     });
-                    if let Some(place) = &mut step.character_at {
-                        Self::prop(ui, t("Позиція X / Y / Z", "Position X / Y / Z"), |ui| Self::place_fields(ui, place));
-                        Self::prop(ui, "", |ui| {
-                            let w = (ui.available_width() - 6.0) / 2.0;
-                            if ui.add_enabled(here.is_some(), egui::Button::new(t("Тут, де Йорк", "Here, at York")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE)).min_size(vec2(w, 24.0))).clicked() {
-                                *place = here.unwrap();
-                            }
-                            if ui.add_enabled(here.is_some(), egui::Button::new(t("Йорка сюди", "York to it")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE)).min_size(vec2(w, 24.0))).clicked() {
-                                teleport_to = Some(*place);
-                            }
-                        });
-                        Self::prop(ui, t("Поворот", "Heading"), |ui| {
-                            let mut degrees = place.yaw.to_degrees().round();
-                            if ui.add_sized([ui.available_width(), 24.0], egui::DragValue::new(&mut degrees).speed(1.0).suffix("°")).changed() {
-                                place.yaw = degrees.to_radians();
-                            }
-                        });
+                });
+                Self::prop(ui, t("Місце", "Place"), |ui| {
+                    let was = if step.own != 0 { 2 } else { step.character_at.is_some() as usize };
+                    let mut placed = was;
+                    let names = [t("перед Йорком", "in front of York"), t("у заданому місці", "at a set place"), t("сам мешканець, де він є", "the resident himself")];
+                    egui::ComboBox::from_id_salt("placed").selected_text(names[placed]).width(ui.available_width()).show_ui(ui, |ui| {
+                        for (i, name) in names.iter().enumerate() {
+                            ui.selectable_value(&mut placed, i, *name);
+                        }
+                    });
+                    if placed != was {
+                        step.own = (placed == 2) as i32;
+                        step.character_at = (placed == 1).then(|| here.unwrap_or_default());
                     }
-                    Self::prop(ui, t("Анімація", "Motion"), |ui| {
-                        ui.label(RichText::new(t("набір", "set")).color(FAINT));
-                        Self::number(ui, &mut step.motion_set, 0..=3);
-                        ui.label(RichText::new("№").color(FAINT));
-                        Self::number(ui, &mut step.motion, 0..=200);
-                    });
-                    Self::text_prop(ui, t("Репліка", "Line"), &mut step.line, 2);
-                }
-                if step.kind == Kind::Talk {
-                    Self::text_prop(ui, t("Запитання", "Question"), &mut step.question, 2);
-                    Self::prop(ui, t("Відповіді", "Answers"), |ui| {
-                        let w = (ui.available_width() - 6.0) / 2.0;
-                        ui.add(egui::TextEdit::singleline(&mut step.yes).hint_text(t("Так", "Yes")).desired_width(w - 16.0).margin(vec2(8.0, 4.0)));
-                        ui.add(egui::TextEdit::singleline(&mut step.no).hint_text(t("Ні", "No")).desired_width(w - 16.0).margin(vec2(8.0, 4.0)));
-                    });
-                    Self::text_prop(ui, t("Після «так»", "After \"yes\""), &mut step.after_yes, 1);
-                    Self::text_prop(ui, t("Після «ні»", "After \"no\""), &mut step.after_no, 1);
-                }
-                if step.kind == Kind::Reach {
-                    Self::prop(ui, t("Позиція X / Y / Z", "Position X / Y / Z"), |ui| Self::place_fields(ui, &mut step.target));
+                });
+                if let Some(place) = &mut step.character_at {
+                    Self::prop(ui, t("Позиція X / Y / Z", "Position X / Y / Z"), |ui| Self::place_fields(ui, place));
                     Self::prop(ui, "", |ui| {
                         let w = (ui.available_width() - 6.0) / 2.0;
                         if ui.add_enabled(here.is_some(), egui::Button::new(t("Тут, де Йорк", "Here, at York")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE)).min_size(vec2(w, 24.0))).clicked() {
-                            step.target = Place { yaw: 0.0, ..here.unwrap() };
+                            *place = here.unwrap();
                         }
                         if ui.add_enabled(here.is_some(), egui::Button::new(t("Йорка сюди", "York to it")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE)).min_size(vec2(w, 24.0))).clicked() {
-                            teleport_to = Some(step.target);
+                            teleport_to = Some(*place);
                         }
                     });
-                    Self::prop(ui, t("Радіус, метрів", "Radius, metres"), |ui| Self::number(ui, &mut step.radius, 1..=500));
-                    Self::prop(ui, t("Зона", "Zone"), |ui| {
-                        Self::number(ui, &mut step.zone, -1..=200);
-                        ui.label(RichText::new(t("−1 = будь-яка", "-1 = any")).color(FAINT).size(13.0));
-                    });
-                }
-                if step.kind == Kind::Wait {
-                    Self::prop(ui, t("Година", "Hour"), |ui| {
-                        Self::number(ui, &mut step.hour, 0..=23);
-                        ui.label(RichText::new(":00").color(FAINT));
-                    });
-                }
-                if step.kind == Kind::Fish {
-                    let fish = |id: i32| match id {
-                        0 => t("будь-яка риба", "any fish").to_string(),
-                        1 => t("будь-який улов", "any catch").to_string(),
-                        _ => items.as_ref().and_then(|l| l.iter().find(|e| e.0 == id)).map(|e| e.1.clone()).unwrap_or_else(|| format!("№ {id}")),
-                    };
-                    Self::prop(ui, t("Що спіймати", "What to catch"), |ui| {
-                        egui::ComboBox::from_id_salt("goalfish").selected_text(fish(step.goal_item)).width(ui.available_width()).show_ui(ui, |ui| {
-                            for id in [0, 1, 117, 118, 119] {
-                                ui.selectable_value(&mut step.goal_item, id, fish(id));
-                            }
-                        });
-                    });
-                }
-                if step.kind == Kind::HaveItem {
-                    Self::prop(ui, t("Предмет", "Item"), |ui| {
-                        Self::number(ui, &mut step.goal_item, 1..=365);
-                        let name = items.as_ref().and_then(|l| l.iter().find(|e| e.0 == step.goal_item)).map(|e| e.1.clone()).unwrap_or_default();
-                        ui.label(RichText::new(name).color(FAINT).size(13.0));
-                    });
-                }
-                if step.kind.counts() {
-                    let (label, most) = match step.kind {
-                        Kind::Darts => (t("Очки за одну гру", "Points in one game"), 9999),
-                        Kind::HaveMoney => (t("Сума, $", "Sum, $"), 99999),
-                        _ => (t("Скільки", "How many"), 99),
-                    };
-                    Self::prop(ui, label, |ui| Self::number(ui, &mut step.goal_count, 1..=most));
-                }
-                if step.kind == Kind::HaveMoney || (step.kind == Kind::HaveItem && step.goal_item > 66) {
-                    Self::prop(ui, t("Забрати", "Take it away"), |ui| {
-                        let mut on = step.take != 0;
-                        if ui.checkbox(&mut on, t("коли крок виконано", "when the step is done")).changed() {
-                            step.take = on as i32;
+                    Self::prop(ui, t("Поворот", "Heading"), |ui| {
+                        let mut degrees = place.yaw.to_degrees().round();
+                        if ui.add_sized([ui.available_width(), 24.0], egui::DragValue::new(&mut degrees).speed(1.0).suffix("°")).changed() {
+                            place.yaw = degrees.to_radians();
                         }
                     });
                 }
-                if step.kind.timed() {
-                    Self::prop(ui, t("Ліміт, секунд", "Limit, seconds"), |ui| {
-                        let had = step.limit > 0;
-                        Self::number(ui, &mut step.limit, 0..=3600);
-                        if step.limit > 0 && !had && step.next_no == 0 {
-                            step.next_no = -1; // out of time: the quest fails
+                Self::prop(ui, t("Анімація", "Motion"), |ui| {
+                    ui.label(RichText::new(t("набір", "set")).color(FAINT));
+                    Self::number(ui, &mut step.motion_set, 0..=3);
+                    ui.label(RichText::new("№").color(FAINT));
+                    Self::number(ui, &mut step.motion, 0..=200);
+                });
+                Self::text_prop(ui, t("Репліка", "Line"), &mut step.line, 2);
+            }
+            if step.kind == Kind::Talk {
+                Self::text_prop(ui, t("Запитання", "Question"), &mut step.question, 2);
+                Self::prop(ui, t("Відповіді", "Answers"), |ui| {
+                    let w = (ui.available_width() - 6.0) / 2.0;
+                    ui.add(egui::TextEdit::singleline(&mut step.yes).hint_text(t("Так", "Yes")).desired_width(w - 16.0).margin(vec2(8.0, 4.0)));
+                    ui.add(egui::TextEdit::singleline(&mut step.no).hint_text(t("Ні", "No")).desired_width(w - 16.0).margin(vec2(8.0, 4.0)));
+                });
+                Self::text_prop(ui, t("Після «так»", "After \"yes\""), &mut step.after_yes, 1);
+                Self::text_prop(ui, t("Після «ні»", "After \"no\""), &mut step.after_no, 1);
+            }
+            if step.kind == Kind::Reach {
+                Self::prop(ui, t("Позиція X / Y / Z", "Position X / Y / Z"), |ui| Self::place_fields(ui, &mut step.target));
+                Self::prop(ui, "", |ui| {
+                    let w = (ui.available_width() - 6.0) / 2.0;
+                    if ui.add_enabled(here.is_some(), egui::Button::new(t("Тут, де Йорк", "Here, at York")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE)).min_size(vec2(w, 24.0))).clicked() {
+                        step.target = Place { yaw: 0.0, ..here.unwrap() };
+                    }
+                    if ui.add_enabled(here.is_some(), egui::Button::new(t("Йорка сюди", "York to it")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE)).min_size(vec2(w, 24.0))).clicked() {
+                        teleport_to = Some(step.target);
+                    }
+                });
+                Self::prop(ui, t("Радіус, метрів", "Radius, metres"), |ui| Self::number(ui, &mut step.radius, 1..=500));
+                Self::prop(ui, t("Зона", "Zone"), |ui| {
+                    Self::number(ui, &mut step.zone, -1..=200);
+                    ui.label(RichText::new(t("−1 = будь-яка", "-1 = any")).color(FAINT).size(13.0));
+                });
+            }
+            if step.kind == Kind::Wait {
+                Self::prop(ui, t("Година", "Hour"), |ui| {
+                    Self::number(ui, &mut step.hour, 0..=23);
+                    ui.label(RichText::new(":00").color(FAINT));
+                });
+            }
+            if step.kind == Kind::Fish {
+                let fish = |id: i32| match id {
+                    0 => t("будь-яка риба", "any fish").to_string(),
+                    1 => t("будь-який улов", "any catch").to_string(),
+                    _ => items.as_ref().and_then(|l| l.iter().find(|e| e.0 == id)).map(|e| e.1.clone()).unwrap_or_else(|| format!("№ {id}")),
+                };
+                Self::prop(ui, t("Що спіймати", "What to catch"), |ui| {
+                    egui::ComboBox::from_id_salt("goalfish").selected_text(fish(step.goal_item)).width(ui.available_width()).show_ui(ui, |ui| {
+                        for id in [0, 1, 117, 118, 119] {
+                            ui.selectable_value(&mut step.goal_item, id, fish(id));
                         }
-                        ui.label(RichText::new(t("0 = немає", "0 = none")).color(FAINT).size(13.0));
                     });
-                }
+                });
+            }
+            if step.kind == Kind::HaveItem {
+                Self::prop(ui, t("Предмет", "Item"), |ui| {
+                    Self::number(ui, &mut step.goal_item, 1..=365);
+                    let name = items.as_ref().and_then(|l| l.iter().find(|e| e.0 == step.goal_item)).map(|e| e.1.clone()).unwrap_or_default();
+                    ui.label(RichText::new(name).color(FAINT).size(13.0));
+                });
+            }
+            if step.kind.counts() {
+                let (label, most) = match step.kind {
+                    Kind::Darts => (t("Очки за одну гру", "Points in one game"), 9999),
+                    Kind::HaveMoney => (t("Сума, $", "Sum, $"), 99999),
+                    _ => (t("Скільки", "How many"), 99),
+                };
+                Self::prop(ui, label, |ui| Self::number(ui, &mut step.goal_count, 1..=most));
+            }
+            if step.kind == Kind::HaveMoney || (step.kind == Kind::HaveItem && step.goal_item > 66) {
+                Self::prop(ui, t("Забрати", "Take it away"), |ui| {
+                    let mut on = step.take != 0;
+                    if ui.checkbox(&mut on, t("коли крок виконано", "when the step is done")).changed() {
+                        step.take = on as i32;
+                    }
+                });
+            }
+            if step.kind.timed() {
+                Self::prop(ui, t("Ліміт, секунд", "Limit, seconds"), |ui| {
+                    let had = step.limit > 0;
+                    Self::number(ui, &mut step.limit, 0..=3600);
+                    if step.limit > 0 && !had && step.next_no == 0 {
+                        step.next_no = -1; // out of time: the quest fails
+                    }
+                    ui.label(RichText::new(t("0 = немає", "0 = none")).color(FAINT).size(13.0));
+                });
+            }
 
-                ui.add_space(4.0);
-                let weather = [t("не міняти", "leave"), t("ясно", "clear"), t("хмарно", "cloudy"), t("дощ", "rain")];
-                let mut parts: Vec<String> = Vec::new();
-                if step.teleport.is_some() {
-                    parts.push(t("переносить Йорка", "moves York").into());
-                }
-                if step.set_hour >= 0 {
-                    parts.push(format!("{:02}:00", step.set_hour));
-                }
-                if step.weather > 0 {
-                    parts.push(weather[step.weather.clamp(0, 3) as usize].into());
-                }
-                if step.car > 0 {
-                    parts.push(t("машина", "a car").into());
-                }
-                let summary = if parts.is_empty() { t("нічого не міняє", "changes nothing").to_string() } else { parts.join(" · ") };
-                Self::section(ui, t("Початок кроку", "When the step begins"), &summary, &mut self.open_begin);
-                if self.open_begin {
-                    Self::prop(ui, t("Перенести Йорка", "Move York"), |ui| {
-                        let mut on = step.teleport.is_some();
-                        if ui.checkbox(&mut on, "").changed() {
-                            step.teleport = on.then(|| here.unwrap_or_default());
-                        }
-                        if let Some(place) = &mut step.teleport {
-                            if ui.add_enabled(here.is_some(), egui::Button::new(t("Тут, де Йорк", "Here, at York")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE))).clicked() {
-                                *place = here.unwrap();
-                            }
-                        }
-                    });
+            ui.add_space(4.0);
+            let weather = [t("не міняти", "leave"), t("ясно", "clear"), t("хмарно", "cloudy"), t("дощ", "rain")];
+            let mut parts: Vec<String> = Vec::new();
+            if step.teleport.is_some() {
+                parts.push(t("переносить Йорка", "moves York").into());
+            }
+            if step.set_hour >= 0 {
+                parts.push(format!("{:02}:00", step.set_hour));
+            }
+            if step.weather > 0 {
+                parts.push(weather[step.weather.clamp(0, 3) as usize].into());
+            }
+            if step.car > 0 {
+                parts.push(t("машина", "a car").into());
+            }
+            let summary = if parts.is_empty() { t("нічого не міняє", "changes nothing").to_string() } else { parts.join(" · ") };
+            Self::section(ui, t("Початок кроку", "When the step begins"), &summary, &mut self.open_begin);
+            if self.open_begin {
+                Self::prop(ui, t("Перенести Йорка", "Move York"), |ui| {
+                    let mut on = step.teleport.is_some();
+                    if ui.checkbox(&mut on, "").changed() {
+                        step.teleport = on.then(|| here.unwrap_or_default());
+                    }
                     if let Some(place) = &mut step.teleport {
-                        Self::prop(ui, t("Позиція X / Y / Z", "Position X / Y / Z"), |ui| Self::place_fields(ui, place));
-                    }
-                    Self::prop(ui, t("Година", "Hour"), |ui| {
-                        Self::number(ui, &mut step.set_hour, -1..=23);
-                        ui.label(RichText::new(t("−1 = не міняти", "-1 = leave")).color(FAINT).size(13.0));
-                    });
-                    Self::prop(ui, t("Погода", "Weather"), |ui| {
-                        egui::ComboBox::from_id_salt("weather").selected_text(weather[step.weather.clamp(0, 3) as usize]).width(ui.available_width()).show_ui(ui, |ui| {
-                            for (i, name) in weather.iter().enumerate() {
-                                ui.selectable_value(&mut step.weather, i as i32, *name);
-                            }
-                        });
-                    });
-                    Self::prop(ui, t("Машина", "Car"), |ui| {
-                        let now = if step.car == 0 { t("немає", "none").to_string() } else { Self::name_of(cars.as_ref(), step.car) };
-                        egui::ComboBox::from_id_salt("car").selected_text(now).width(ui.available_width()).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut step.car, 0, t("немає", "none"));
-                            for id in 1..=16 {
-                                ui.selectable_value(&mut step.car, id, Self::name_of(cars.as_ref(), id));
-                            }
-                        });
-                    });
-                    if step.car > 0 {
-                        let places = [t("позаду Йорка", "behind York"), t("далеко попереду", "well ahead"), t("у заданому місці", "at a set place")];
-                        Self::prop(ui, t("Де машина", "Where the car is"), |ui| {
-                            egui::ComboBox::from_id_salt("carplace").selected_text(places[step.car_place.clamp(0, 2) as usize]).width(ui.available_width()).show_ui(ui, |ui| {
-                                for (i, name) in places.iter().enumerate() {
-                                    ui.selectable_value(&mut step.car_place, i as i32, *name);
-                                }
-                            });
-                        });
-                        if step.car_place == 2 {
-                            Self::prop(ui, t("Позиція X / Y / Z", "Position X / Y / Z"), |ui| Self::place_fields(ui, &mut step.car_at));
-                            Self::prop(ui, "", |ui| {
-                                if ui.add_enabled(here.is_some(), egui::Button::new(t("Тут, де Йорк", "Here, at York")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE))).clicked() {
-                                    step.car_at = here.unwrap();
-                                }
-                            });
+                        if ui.add_enabled(here.is_some(), egui::Button::new(t("Тут, де Йорк", "Here, at York")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE))).clicked() {
+                            *place = here.unwrap();
                         }
                     }
+                });
+                if let Some(place) = &mut step.teleport {
+                    Self::prop(ui, t("Позиція X / Y / Z", "Position X / Y / Z"), |ui| Self::place_fields(ui, place));
                 }
-
-                let talk = step.kind == Kind::Talk;
-                let branches = step.branches();
-                let short = |next: i32| match next {
-                    0 => t("далі", "next").to_string(),
-                    -1 => t("кінець", "end").to_string(),
-                    n => n.to_string(),
-                };
-                let summary = if talk {
-                    format!("{} → {} · {} → {}", t("так", "yes"), short(step.next_yes), t("ні", "no"), short(step.next_no))
-                } else if branches {
-                    format!("→ {} · {} → {}", short(step.next_yes), t("час вийшов", "out of time"), short(step.next_no))
-                } else {
-                    format!("→ {}", short(step.next_yes))
-                };
-                Self::section(ui, t("Нагорода й перехід", "Reward and what follows"), &summary, &mut self.open_reward);
-                if self.open_reward {
-                    Self::prop(ui, t("Предмет", "Item"), |ui| {
-                        Self::number(ui, &mut step.give_item, 0..=365);
-                        ui.label(RichText::new("×").color(FAINT));
-                        Self::number(ui, &mut step.give_count, 1..=99);
-                        let name = items.as_ref().and_then(|l| l.iter().find(|e| e.0 == step.give_item)).map(|e| e.1.clone()).unwrap_or_else(|| if step.give_item == 0 { t("немає", "none").to_string() } else { String::new() });
-                        ui.label(RichText::new(name).color(FAINT).size(13.0));
+                Self::prop(ui, t("Година", "Hour"), |ui| {
+                    Self::number(ui, &mut step.set_hour, -1..=23);
+                    ui.label(RichText::new(t("−1 = не міняти", "-1 = leave")).color(FAINT).size(13.0));
+                });
+                Self::prop(ui, t("Погода", "Weather"), |ui| {
+                    egui::ComboBox::from_id_salt("weather").selected_text(weather[step.weather.clamp(0, 3) as usize]).width(ui.available_width()).show_ui(ui, |ui| {
+                        for (i, name) in weather.iter().enumerate() {
+                            ui.selectable_value(&mut step.weather, i as i32, *name);
+                        }
                     });
-                    Self::prop(ui, t("Гроші", "Money"), |ui| Self::number(ui, &mut step.money, 0..=99999));
-                    Self::prop(ui, if talk { t("Після «так»", "After \"yes\"") } else { t("Далі", "Then") }, |ui| Self::next_combo(ui, "nextyes", &mut step.next_yes, count, english));
-                    if branches {
-                        Self::prop(ui, if talk { t("Після «ні»", "After \"no\"") } else { t("Час вийшов", "Out of time") }, |ui| Self::next_combo(ui, "nextno", &mut step.next_no, count, english));
+                });
+                Self::prop(ui, t("Машина", "Car"), |ui| {
+                    let now = if step.car == 0 { t("немає", "none").to_string() } else { Self::name_of(cars.as_ref(), step.car) };
+                    egui::ComboBox::from_id_salt("car").selected_text(now).width(ui.available_width()).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut step.car, 0, t("немає", "none"));
+                        for id in 1..=16 {
+                            ui.selectable_value(&mut step.car, id, Self::name_of(cars.as_ref(), id));
+                        }
+                    });
+                });
+                if step.car > 0 {
+                    let places = [t("позаду Йорка", "behind York"), t("далеко попереду", "well ahead"), t("у заданому місці", "at a set place")];
+                    Self::prop(ui, t("Де машина", "Where the car is"), |ui| {
+                        egui::ComboBox::from_id_salt("carplace").selected_text(places[step.car_place.clamp(0, 2) as usize]).width(ui.available_width()).show_ui(ui, |ui| {
+                            for (i, name) in places.iter().enumerate() {
+                                ui.selectable_value(&mut step.car_place, i as i32, *name);
+                            }
+                        });
+                    });
+                    if step.car_place == 2 {
+                        Self::prop(ui, t("Позиція X / Y / Z", "Position X / Y / Z"), |ui| Self::place_fields(ui, &mut step.car_at));
+                        Self::prop(ui, "", |ui| {
+                            if ui.add_enabled(here.is_some(), egui::Button::new(t("Тут, де Йорк", "Here, at York")).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE))).clicked() {
+                                step.car_at = here.unwrap();
+                            }
+                        });
                     }
                 }
-                if let Some(p) = teleport_to {
-                    let _ = self.to_game.send(Request::Teleport { x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+            }
+
+            let talk = step.kind == Kind::Talk;
+            let branches = step.branches();
+            let short = |next: i32| match next {
+                0 => t("далі", "next").to_string(),
+                -1 => t("кінець", "end").to_string(),
+                n => n.to_string(),
+            };
+            let summary = if talk {
+                format!("{} → {} · {} → {}", t("так", "yes"), short(step.next_yes), t("ні", "no"), short(step.next_no))
+            } else if branches {
+                format!("→ {} · {} → {}", short(step.next_yes), t("час вийшов", "out of time"), short(step.next_no))
+            } else {
+                format!("→ {}", short(step.next_yes))
+            };
+            Self::section(ui, t("Нагорода й перехід", "Reward and what follows"), &summary, &mut self.open_reward);
+            if self.open_reward {
+                Self::prop(ui, t("Предмет", "Item"), |ui| {
+                    Self::number(ui, &mut step.give_item, 0..=365);
+                    ui.label(RichText::new("×").color(FAINT));
+                    Self::number(ui, &mut step.give_count, 1..=99);
+                    let name = items.as_ref().and_then(|l| l.iter().find(|e| e.0 == step.give_item)).map(|e| e.1.clone()).unwrap_or_else(|| if step.give_item == 0 { t("немає", "none").to_string() } else { String::new() });
+                    ui.label(RichText::new(name).color(FAINT).size(13.0));
+                });
+                Self::prop(ui, t("Гроші", "Money"), |ui| Self::number(ui, &mut step.money, 0..=99999));
+                Self::prop(ui, if talk { t("Після «так»", "After \"yes\"") } else { t("Далі", "Then") }, |ui| Self::next_combo(ui, "nextyes", &mut step.next_yes, count, english));
+                if branches {
+                    Self::prop(ui, if talk { t("Після «ні»", "After \"no\"") } else { t("Час вийшов", "Out of time") }, |ui| Self::next_combo(ui, "nextno", &mut step.next_no, count, english));
                 }
-                if remove {
-                    self.remove_step(index);
-                }
-            });
+            }
+            if let Some(p) = teleport_to {
+                let _ = self.to_game.send(Request::Teleport { x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+            }
+            if remove {
+                self.remove_step(index);
+            }
         });
     }
 
@@ -1228,61 +1237,59 @@ impl Studio {
 
     // ---- the log -----------------------------------------------------------------------------------------------
 
-    fn log_panel(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::bottom("log").exact_height(if self.page == 0 { 120.0 } else { 190.0 }).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(16, 10)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| {
-            let problems = self.quest.problems();
-            ui.horizontal(|ui| {
-                let names = [self.t("Журнал гри", "Game log").to_string(), format!("{} ({})", self.t("Помилки", "Problems"), problems.len()), self.t("Тексти", "Texts").to_string()];
-                for (i, name) in names.iter().enumerate() {
-                    let chosen = self.tab == i;
-                    let response = ui.add(egui::Label::new(RichText::new(name).font(bold(15.0)).color(if chosen { Color32::WHITE } else { FAINT })).sense(Sense::click()));
-                    if chosen {
-                        let r = response.rect;
-                        ui.painter().rect_filled(Rect::from_min_max(pos2(r.left(), r.bottom() + 3.0), pos2(r.right(), r.bottom() + 6.0)), 0.0, ACCENT_TEXT);
-                    }
-                    if response.clicked() {
-                        self.tab = i;
-                    }
-                    ui.add_space(12.0);
+    pub fn log_pane(&mut self, ui: &mut egui::Ui) {
+        let problems = self.quest.problems();
+        ui.horizontal(|ui| {
+            let names = [self.t("Журнал гри", "Game log").to_string(), format!("{} ({})", self.t("Помилки", "Problems"), problems.len()), self.t("Тексти", "Texts").to_string()];
+            for (i, name) in names.iter().enumerate() {
+                let chosen = self.tab == i;
+                let response = ui.add(egui::Label::new(RichText::new(name).font(bold(15.0)).color(if chosen { Color32::WHITE } else { FAINT })).sense(Sense::click()));
+                if chosen {
+                    let r = response.rect;
+                    ui.painter().rect_filled(Rect::from_min_max(pos2(r.left(), r.bottom() + 3.0), pos2(r.right(), r.bottom() + 6.0)), 0.0, ACCENT_TEXT);
                 }
-            });
-            ui.add_space(8.0);
-            egui::ScrollArea::vertical().stick_to_bottom(self.tab == 0).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                match self.tab {
-                    0 => {
-                        for line in &self.log {
-                            ui.label(RichText::new(line).color(MUTED));
-                        }
+                if response.clicked() {
+                    self.tab = i;
+                }
+                ui.add_space(12.0);
+            }
+        });
+        ui.add_space(8.0);
+        egui::ScrollArea::vertical().stick_to_bottom(self.tab == 0).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            match self.tab {
+                0 => {
+                    for line in &self.log {
+                        ui.label(RichText::new(line).color(MUTED));
                     }
-                    1 => {
-                        if problems.is_empty() {
-                            ui.label(RichText::new(self.t("Зауважень немає.", "Nothing to remark.")).color(TEXT));
-                        }
-                        for p in problems {
-                            let text = match p.step {
-                                Some(i) => format!("{} {}: {}", self.t("Крок", "Step"), i + 1, self.t(&p.uk, &p.en)),
-                                None => self.t(&p.uk, &p.en).to_string(),
-                            };
-                            if ui.add(egui::Label::new(RichText::new(text).color(if p.error { CORAL } else { AMBER })).sense(Sense::click())).clicked() {
-                                self.selected = p.step;
-                            }
-                        }
+                }
+                1 => {
+                    if problems.is_empty() {
+                        ui.label(RichText::new(self.t("Зауважень немає.", "Nothing to remark.")).color(TEXT));
                     }
-                    _ => {
-                        for (i, s) in self.quest.steps.iter().enumerate() {
-                            for text in [&s.title, &s.line, &s.question, &s.yes, &s.no, &s.after_yes, &s.after_no] {
-                                if !text.trim().is_empty() {
-                                    ui.label(RichText::new(format!("{}. {}", i + 1, text.trim())).color(MUTED));
-                                }
-                            }
-                            for h in s.shots.iter().filter(|h| !h.line.trim().is_empty()) {
-                                ui.label(RichText::new(format!("{}. {}", i + 1, h.line.trim())).color(MUTED));
-                            }
+                    for p in problems {
+                        let text = match p.step {
+                            Some(i) => format!("{} {}: {}", self.t("Крок", "Step"), i + 1, self.t(&p.uk, &p.en)),
+                            None => self.t(&p.uk, &p.en).to_string(),
+                        };
+                        if ui.add(egui::Label::new(RichText::new(text).color(if p.error { CORAL } else { AMBER })).sense(Sense::click())).clicked() {
+                            self.selected = p.step;
                         }
                     }
                 }
-            });
+                _ => {
+                    for (i, s) in self.quest.steps.iter().enumerate() {
+                        for text in [&s.title, &s.line, &s.question, &s.yes, &s.no, &s.after_yes, &s.after_no] {
+                            if !text.trim().is_empty() {
+                                ui.label(RichText::new(format!("{}. {}", i + 1, text.trim())).color(MUTED));
+                            }
+                        }
+                        for h in s.shots.iter().filter(|h| !h.line.trim().is_empty()) {
+                            ui.label(RichText::new(format!("{}. {}", i + 1, h.line.trim())).color(MUTED));
+                        }
+                    }
+                }
+            }
         });
     }
 
@@ -1296,184 +1303,180 @@ impl Studio {
         }
     }
 
-    fn canvas(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("canvas_tools").exact_height(46.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 0)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| {
-            ui.horizontal_centered(|ui| self.page_tabs(ui));
-        });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(CANVAS)).show(ctx, |ui| {
-            let area = ui.available_rect_before_wrap();
-            let background = ui.allocate_rect(area, Sense::click_and_drag());
-            if background.dragged() {
-                self.pan += background.drag_delta();
-            }
-            if background.clicked() {
-                self.selected = None;
-            }
-            let zoom = self.zoom;
-            let painter = ui.painter_at(area);
-            let origin = area.min.to_vec2() + self.pan;
-            let rects: Vec<Rect> = self.quest.steps.iter().map(|s| Rect::from_min_size(pos2(s.node[0] * zoom, s.node[1] * zoom) + origin, NODE * zoom)).collect();
-            let running = self.game.as_ref().filter(|g| g.running).map(|g| g.step as usize);
-            let font = |size: f32| FontId::proportional(size * zoom);
+    /// The quest as blocks joined by lines.
+    pub fn graph_pane(&mut self, ui: &mut egui::Ui) {
+        let area = ui.available_rect_before_wrap();
+        let background = ui.allocate_rect(area, Sense::click_and_drag());
+        if background.dragged() {
+            self.pan += background.drag_delta();
+        }
+        if background.clicked() {
+            self.selected = None;
+        }
+        let zoom = self.zoom;
+        let painter = ui.painter_at(area);
+        let origin = area.min.to_vec2() + self.pan;
+        let rects: Vec<Rect> = self.quest.steps.iter().map(|s| Rect::from_min_size(pos2(s.node[0] * zoom, s.node[1] * zoom) + origin, NODE * zoom)).collect();
+        let running = self.game.as_ref().filter(|g| g.running).map(|g| g.step as usize);
+        let font = |size: f32| FontId::proportional(size * zoom);
 
-            let curve = |from: Pos2, to: Pos2, color: Color32| {
-                let bend = ((to.x - from.x).abs() * 0.5).max(40.0 * zoom);
-                egui::epaint::CubicBezierShape::from_points_stroke([from, from + vec2(bend, 0.0), to - vec2(bend, 0.0), to], false, Color32::TRANSPARENT, Stroke::new(2.0_f32, color))
+        let curve = |from: Pos2, to: Pos2, color: Color32| {
+            let bend = ((to.x - from.x).abs() * 0.5).max(40.0 * zoom);
+            egui::epaint::CubicBezierShape::from_points_stroke([from, from + vec2(bend, 0.0), to - vec2(bend, 0.0), to], false, Color32::TRANSPARENT, Stroke::new(2.0_f32, color))
+        };
+        for (i, s) in self.quest.steps.iter().enumerate() {
+            for yes in [true, false] {
+                if !yes && !s.branches() {
+                    continue;
+                }
+                let from = Self::port_position(rects[i], s.branches(), yes, zoom);
+                let color = if yes { LIGHT } else { FAINT };
+                match self.quest.target_of(i, yes) {
+                    Some(to) => {
+                        painter.add(curve(from, pos2(rects[to].left(), rects[to].top() + 14.0 * zoom), color));
+                    }
+                    None => {
+                        painter.line_segment([from, from + vec2(26.0 * zoom, 0.0)], Stroke::new(2.0_f32, color));
+                        painter.text(from + vec2(32.0 * zoom, 0.0), egui::Align2::LEFT_CENTER, self.t("кінець", "end"), font(11.0), FAINT);
+                    }
+                }
+            }
+        }
+
+        for i in 0..self.quest.steps.len() {
+            let rect = rects[i];
+            let response = ui.interact(rect, ui.id().with(("node", i)), Sense::click_and_drag());
+            if response.dragged() {
+                let d = response.drag_delta() / zoom;
+                self.quest.steps[i].node[0] += d.x;
+                self.quest.steps[i].node[1] += d.y;
+            }
+            if response.clicked() || response.drag_started() {
+                self.selected = Some(i);
+            }
+            let s = self.quest.steps[i].clone();
+            let selected = self.selected == Some(i);
+            let now = running == Some(i + 1);
+            painter.rect_filled(rect, 0.0, if selected { LIGHT } else { RAISED });
+            let head = Rect::from_min_size(rect.min, vec2(rect.width(), 28.0 * zoom));
+            painter.rect_stroke(rect, 0.0, Stroke::new(if now { 3.0_f32 } else { 1.0_f32 }, if now { ACCENT } else { LINE }), egui::StrokeKind::Inside);
+            let (ink, second) = if selected { (INK, INK_MUTED) } else { (TEXT, MUTED) };
+            let kind = match s.kind {
+                Kind::Talk => self.t("Розмова", "Talk"),
+                Kind::Line => self.t("Репліка", "Line"),
+                Kind::Reach => self.t("Гравець у зоні", "Player in a zone"),
+                Kind::Wait => self.t("Настала година", "The hour has come"),
+                Kind::Fish => self.t("Спіймати рибу", "Catch fish"),
+                Kind::Darts => self.t("Очки в дартсі", "Score at darts"),
+                Kind::HaveItem => self.t("Мати предмет", "Have an item"),
+                Kind::HaveMoney => self.t("Мати гроші", "Have money"),
+                Kind::Drive => self.t("Сісти за кермо", "Drive a car"),
+                Kind::Defeat => self.t("Здолати ворогів", "Defeat enemies"),
+                Kind::Scene => self.t("Заставка", "A scene"),
             };
-            for (i, s) in self.quest.steps.iter().enumerate() {
-                for yes in [true, false] {
-                    if !yes && !s.branches() {
-                        continue;
+            painter.text(head.left_center() + vec2(10.0 * zoom, 0.0), egui::Align2::LEFT_CENTER, format!("{}. {kind}", i + 1), FontId::new(14.0 * zoom, egui::FontFamily::Name("bold".into())), ink);
+            if now {
+                painter.text(head.right_center() - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, self.t("іде зараз", "running"), font(12.0), ACCENT_TEXT);
+            }
+            let summary = match s.kind {
+                Kind::Talk => if s.question.is_empty() { s.line.clone() } else { s.question.clone() },
+                Kind::Line => s.line.clone(),
+                Kind::Reach => format!("{:.0} · {:.0} · {:.0}   ·   {} {}", s.target.x, s.target.y, s.target.z, s.radius, self.t("м", "m")),
+                Kind::Wait => format!("{:02}:00", s.hour),
+                Kind::Scene => match s.shots.iter().find(|h| !h.line.trim().is_empty()) {
+                    Some(h) => format!("{} {}   ·   {}", self.t("кадрів", "shots"), s.shots.len(), h.line.trim()),
+                    None => format!("{} {}", self.t("кадрів", "shots"), s.shots.len()),
+                },
+                Kind::Drive => s.title.clone(),
+                Kind::HaveItem => format!("№ {} × {}", s.goal_item, s.goal_count),
+                Kind::HaveMoney => format!("$ {}", s.goal_count),
+                Kind::Fish | Kind::Darts | Kind::Defeat => format!("× {}", s.goal_count),
+            };
+            let room = rect.width() - (if s.branches() { 54.0 } else { 20.0 }) * zoom;
+            let galley = painter.layout(summary, font(13.0), second, room);
+            let clip = Rect::from_min_max(rect.min + vec2(10.0, 35.0) * zoom, pos2(rect.min.x + 10.0 * zoom + room, rect.bottom() - 6.0 * zoom));
+            painter.with_clip_rect(clip).galley(clip.min, galley, second);
+            painter.circle_filled(pos2(rect.left(), rect.top() + 14.0 * zoom), 4.0 * zoom, MUTED);
+
+            for yes in [true, false] {
+                if !yes && !s.branches() {
+                    continue;
+                }
+                let at = Self::port_position(rect, s.branches(), yes, zoom);
+                let color = if selected { INK_MUTED } else if yes { LIGHT } else { FAINT };
+                if s.kind == Kind::Talk {
+                    painter.text(at - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, if yes { self.t("так", "yes") } else { self.t("ні", "no") }, font(11.0), color);
+                } else if !yes {
+                    painter.text(at - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, self.t("час вийшов", "out of time"), font(11.0), color);
+                }
+                let port = ui.interact(Rect::from_center_size(at, Vec2::splat(18.0)), ui.id().with(("port", i, yes)), Sense::drag());
+                painter.circle_filled(at, (if port.hovered() || port.dragged() { 7.0 } else { 5.0 }) * zoom, color);
+                if port.drag_started() {
+                    self.linking = Some((i, yes));
+                }
+                if port.dragged() {
+                    if let Some(pointer) = ui.ctx().pointer_interact_pos() {
+                        painter.add(curve(at, pointer, Color32::WHITE));
                     }
-                    let from = Self::port_position(rects[i], s.branches(), yes, zoom);
-                    let color = if yes { LIGHT } else { FAINT };
-                    match self.quest.target_of(i, yes) {
-                        Some(to) => {
-                            painter.add(curve(from, pos2(rects[to].left(), rects[to].top() + 14.0 * zoom), color));
-                        }
-                        None => {
-                            painter.line_segment([from, from + vec2(26.0 * zoom, 0.0)], Stroke::new(2.0_f32, color));
-                            painter.text(from + vec2(32.0 * zoom, 0.0), egui::Align2::LEFT_CENTER, self.t("кінець", "end"), font(11.0), FAINT);
+                }
+                if port.drag_stopped() {
+                    if let (Some((from, from_yes)), Some(pointer)) = (self.linking.take(), ui.ctx().pointer_interact_pos()) {
+                        if let Some(to) = rects.iter().position(|r| r.contains(pointer)) {
+                            let next = if to == from + 1 { 0 } else { to as i32 + 1 };
+                            let step = &mut self.quest.steps[from];
+                            *(if from_yes { &mut step.next_yes } else { &mut step.next_no }) = next;
                         }
                     }
                 }
             }
+        }
 
-            for i in 0..self.quest.steps.len() {
-                let rect = rects[i];
-                let response = ui.interact(rect, ui.id().with(("node", i)), Sense::click_and_drag());
-                if response.dragged() {
-                    let d = response.drag_delta() / zoom;
-                    self.quest.steps[i].node[0] += d.x;
-                    self.quest.steps[i].node[1] += d.y;
-                }
-                if response.clicked() || response.drag_started() {
-                    self.selected = Some(i);
-                }
-                let s = self.quest.steps[i].clone();
-                let selected = self.selected == Some(i);
-                let now = running == Some(i + 1);
-                painter.rect_filled(rect, 0.0, if selected { LIGHT } else { RAISED });
-                let head = Rect::from_min_size(rect.min, vec2(rect.width(), 28.0 * zoom));
-                painter.rect_stroke(rect, 0.0, Stroke::new(if now { 3.0_f32 } else { 1.0_f32 }, if now { ACCENT } else { LINE }), egui::StrokeKind::Inside);
-                let (ink, second) = if selected { (INK, INK_MUTED) } else { (TEXT, MUTED) };
-                let kind = match s.kind {
-                    Kind::Talk => self.t("Розмова", "Talk"),
-                    Kind::Line => self.t("Репліка", "Line"),
-                    Kind::Reach => self.t("Гравець у зоні", "Player in a zone"),
-                    Kind::Wait => self.t("Настала година", "The hour has come"),
-                    Kind::Fish => self.t("Спіймати рибу", "Catch fish"),
-                    Kind::Darts => self.t("Очки в дартсі", "Score at darts"),
-                    Kind::HaveItem => self.t("Мати предмет", "Have an item"),
-                    Kind::HaveMoney => self.t("Мати гроші", "Have money"),
-                    Kind::Drive => self.t("Сісти за кермо", "Drive a car"),
-                    Kind::Defeat => self.t("Здолати ворогів", "Defeat enemies"),
-                    Kind::Scene => self.t("Заставка", "A scene"),
-                };
-                painter.text(head.left_center() + vec2(10.0 * zoom, 0.0), egui::Align2::LEFT_CENTER, format!("{}. {kind}", i + 1), FontId::new(14.0 * zoom, egui::FontFamily::Name("bold".into())), ink);
-                if now {
-                    painter.text(head.right_center() - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, self.t("іде зараз", "running"), font(12.0), ACCENT_TEXT);
-                }
-                let summary = match s.kind {
-                    Kind::Talk => if s.question.is_empty() { s.line.clone() } else { s.question.clone() },
-                    Kind::Line => s.line.clone(),
-                    Kind::Reach => format!("{:.0} · {:.0} · {:.0}   ·   {} {}", s.target.x, s.target.y, s.target.z, s.radius, self.t("м", "m")),
-                    Kind::Wait => format!("{:02}:00", s.hour),
-                    Kind::Scene => match s.shots.iter().find(|h| !h.line.trim().is_empty()) {
-                        Some(h) => format!("{} {}   ·   {}", self.t("кадрів", "shots"), s.shots.len(), h.line.trim()),
-                        None => format!("{} {}", self.t("кадрів", "shots"), s.shots.len()),
-                    },
-                    Kind::Drive => s.title.clone(),
-                    Kind::HaveItem => format!("№ {} × {}", s.goal_item, s.goal_count),
-                    Kind::HaveMoney => format!("$ {}", s.goal_count),
-                    Kind::Fish | Kind::Darts | Kind::Defeat => format!("× {}", s.goal_count),
-                };
-                let room = rect.width() - (if s.branches() { 54.0 } else { 20.0 }) * zoom;
-                let galley = painter.layout(summary, font(13.0), second, room);
-                let clip = Rect::from_min_max(rect.min + vec2(10.0, 35.0) * zoom, pos2(rect.min.x + 10.0 * zoom + room, rect.bottom() - 6.0 * zoom));
-                painter.with_clip_rect(clip).galley(clip.min, galley, second);
-                painter.circle_filled(pos2(rect.left(), rect.top() + 14.0 * zoom), 4.0 * zoom, MUTED);
+        painter.text(area.left_bottom() + vec2(14.0, -12.0), egui::Align2::LEFT_BOTTOM, self.t("Блоки тягаються. Зв'язок тягніть від кружечка. Тло тягнеться.", "Drag the blocks. Pull a link from the dot. The background pans."), FontId::proportional(12.0), FAINT);
 
-                for yes in [true, false] {
-                    if !yes && !s.branches() {
-                        continue;
-                    }
-                    let at = Self::port_position(rect, s.branches(), yes, zoom);
-                    let color = if selected { INK_MUTED } else if yes { LIGHT } else { FAINT };
-                    if s.kind == Kind::Talk {
-                        painter.text(at - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, if yes { self.t("так", "yes") } else { self.t("ні", "no") }, font(11.0), color);
-                    } else if !yes {
-                        painter.text(at - vec2(10.0 * zoom, 0.0), egui::Align2::RIGHT_CENTER, self.t("час вийшов", "out of time"), font(11.0), color);
-                    }
-                    let port = ui.interact(Rect::from_center_size(at, Vec2::splat(18.0)), ui.id().with(("port", i, yes)), Sense::drag());
-                    painter.circle_filled(at, (if port.hovered() || port.dragged() { 7.0 } else { 5.0 }) * zoom, color);
-                    if port.drag_started() {
-                        self.linking = Some((i, yes));
-                    }
-                    if port.dragged() {
-                        if let Some(pointer) = ctx.pointer_interact_pos() {
-                            painter.add(curve(at, pointer, Color32::WHITE));
-                        }
-                    }
-                    if port.drag_stopped() {
-                        if let (Some((from, from_yes)), Some(pointer)) = (self.linking.take(), ctx.pointer_interact_pos()) {
-                            if let Some(to) = rects.iter().position(|r| r.contains(pointer)) {
-                                let next = if to == from + 1 { 0 } else { to as i32 + 1 };
-                                let step = &mut self.quest.steps[from];
-                                *(if from_yes { &mut step.next_yes } else { &mut step.next_no }) = next;
+        // the zoom, bottom right
+        let mut x = area.right() - 12.0;
+        for (label, change) in [("+", 1.15_f32), ("", 0.0), ("−", 1.0 / 1.15)] {
+            let text = if label.is_empty() { format!("{:.0} %", self.zoom * 100.0) } else { label.to_string() };
+            let w = if label.is_empty() { 56.0 } else { 28.0 };
+            let rect = Rect::from_min_size(pos2(x - w, area.bottom() - 34.0), vec2(w, 24.0));
+            let response = ui.interact(rect, ui.id().with(("zoom", label)), Sense::click());
+            painter.rect(rect, 0.0, if response.hovered() { HOVER } else { CANVAS }, Stroke::new(1.0_f32, LINE), egui::StrokeKind::Inside);
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, text, FontId::proportional(12.0), MUTED);
+            if response.clicked() {
+                self.zoom = if change == 0.0 { 1.0 } else { (self.zoom * change).clamp(0.5, 1.6) };
+            }
+            x -= w + 4.0;
+        }
+
+        // the first steps, for someone who has never made a quest
+        if self.help {
+            let card = Rect::from_min_size(pos2(area.left() + 14.0, area.bottom() - 46.0 - 122.0), vec2(430.0_f32.min(area.width() - 28.0), 122.0));
+            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(card), |ui| {
+                egui::Frame::new().fill(RAISED).stroke(Stroke::new(1.0_f32, LINE)).corner_radius(0).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+                    ui.set_width(card.width() - 28.0);
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(self.t("Як зробити квест", "How to make a quest")).font(title(21.0)).color(LIGHT));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.add(egui::Label::new(RichText::new(self.t("сховати ✕", "hide ✕")).color(FAINT)).sense(Sense::click())).clicked() {
+                                self.help = false;
                             }
-                        }
-                    }
-                }
-            }
-
-            painter.text(area.left_bottom() + vec2(14.0, -12.0), egui::Align2::LEFT_BOTTOM, self.t("Блоки тягаються. Зв'язок тягніть від кружечка. Тло тягнеться.", "Drag the blocks. Pull a link from the dot. The background pans."), FontId::proportional(12.0), FAINT);
-
-            // the zoom, bottom right
-            let mut x = area.right() - 12.0;
-            for (label, change) in [("+", 1.15_f32), ("", 0.0), ("−", 1.0 / 1.15)] {
-                let text = if label.is_empty() { format!("{:.0} %", self.zoom * 100.0) } else { label.to_string() };
-                let w = if label.is_empty() { 56.0 } else { 28.0 };
-                let rect = Rect::from_min_size(pos2(x - w, area.bottom() - 34.0), vec2(w, 24.0));
-                let response = ui.interact(rect, ui.id().with(("zoom", label)), Sense::click());
-                painter.rect(rect, 0.0, if response.hovered() { HOVER } else { CANVAS }, Stroke::new(1.0_f32, LINE), egui::StrokeKind::Inside);
-                painter.text(rect.center(), egui::Align2::CENTER_CENTER, text, FontId::proportional(12.0), MUTED);
-                if response.clicked() {
-                    self.zoom = if change == 0.0 { 1.0 } else { (self.zoom * change).clamp(0.5, 1.6) };
-                }
-                x -= w + 4.0;
-            }
-
-            // the first steps, for someone who has never made a quest
-            if self.help {
-                let card = Rect::from_min_size(pos2(area.left() + 14.0, area.bottom() - 46.0 - 122.0), vec2(430.0_f32.min(area.width() - 28.0), 122.0));
-                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(card), |ui| {
-                    egui::Frame::new().fill(RAISED).stroke(Stroke::new(1.0_f32, LINE)).corner_radius(0).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
-                        ui.set_width(card.width() - 28.0);
-                        ui.spacing_mut().item_spacing.y = 3.0;
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(self.t("Як зробити квест", "How to make a quest")).font(title(21.0)).color(LIGHT));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.add(egui::Label::new(RichText::new(self.t("сховати ✕", "hide ✕")).color(FAINT)).sense(Sense::click())).clicked() {
-                                    self.help = false;
-                                }
-                            });
                         });
-                        for (uk, en) in [
-                            ("1. Додайте блоки зліва: кожен блок — один крок квесту.", "1. Add blocks at the left: each block is one step of the quest."),
-                            ("2. З'єднайте їх: тягніть від кружечка до наступного блока.", "2. Join them: pull from the dot to the next block."),
-                            ("3. Заповніть поля справа. Місце зручно вказати кліком на мапі.", "3. Fill in the fields at the right. A place is easiest set by a click on the map."),
-                            ("4. Натисніть «Запустити в грі» й пройдіть квест.", "4. Press \"Run in the game\" and play the quest."),
-                        ] {
-                            ui.label(RichText::new(self.t(uk, en)).color(MUTED));
-                        }
                     });
+                    for (uk, en) in [
+                        ("1. Додайте блоки зліва: кожен блок — один крок квесту.", "1. Add blocks at the left: each block is one step of the quest."),
+                        ("2. З'єднайте їх: тягніть від кружечка до наступного блока.", "2. Join them: pull from the dot to the next block."),
+                        ("3. Заповніть поля справа. Місце зручно вказати кліком на мапі.", "3. Fill in the fields at the right. A place is easiest set by a click on the map."),
+                        ("4. Натисніть «Запустити в грі» й пройдіть квест.", "4. Press \"Run in the game\" and play the quest."),
+                    ] {
+                        ui.label(RichText::new(self.t(uk, en)).color(MUTED));
+                    }
                 });
-            }
-            if self.quest.steps.is_empty() && !self.help {
-                painter.text(area.center(), egui::Align2::CENTER_CENTER, self.t("Додайте перший блок зліва.", "Add the first block at the left."), FontId::proportional(15.0), FAINT);
-            }
-        });
+            });
+        }
+        if self.quest.steps.is_empty() && !self.help {
+            painter.text(area.center(), egui::Align2::CENTER_CENTER, self.t("Додайте перший блок зліва.", "Add the first block at the left."), FontId::proportional(15.0), FAINT);
+        }
     }
 }
 
@@ -1492,14 +1495,8 @@ impl eframe::App for Studio {
             self.save(false);
         }
         self.top_bar(ctx);
-        self.left_panel(ctx);
-        self.right_panel(ctx);
-        self.log_panel(ctx);
-        if self.page == 0 {
-            self.game_page(ctx);
-        } else {
-            self.canvas(ctx);
-        }
+        self.game_tick(ctx);
+        self.panes(ctx);
 
         // --screenshot: a picture of the window after a few frames, then the program ends (for checking the look)
         if let Some(path) = self.screenshot.clone() {
@@ -1527,6 +1524,8 @@ fn main() -> eframe::Result {
     let mut open = None;
     let mut screenshot = None;
     let mut english = false;
+    let mut step = None; // --step N: the step chosen at the start, from 1
+    let mut arrangement = None; // --layout N: one of the ready-made arrangements, 1 to 5
     #[cfg(not(windows))]
     let mut block: Option<PathBuf> = None; // --view FILE: a filled block in place of the game's, for a look at the page "Game"
     let mut args = std::env::args().skip(1);
@@ -1535,6 +1534,8 @@ fn main() -> eframe::Result {
             "--port" => port = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
             "--en" => english = true,
+            "--step" => step = args.next().and_then(|v| v.parse::<usize>().ok()),
+            "--layout" => arrangement = args.next().and_then(|v| v.parse::<usize>().ok()).filter(|n| (1..=dock::PRESETS.len()).contains(n)),
             #[cfg(not(windows))]
             "--view" => block = args.next().map(PathBuf::from),
             _ => open = Some(PathBuf::from(arg)),
@@ -1551,9 +1552,17 @@ fn main() -> eframe::Result {
     eframe::run_native("DPQuest Studio", options, Box::new(move |cc| {
         #[allow(unused_mut)]
         let mut studio = Studio::new(cc, port, open, screenshot, english);
+        if let Some(n) = arrangement {
+            studio.layout.choose(n - 1);
+        }
+        if let Some(n) = step.filter(|&n| n >= 1 && n <= studio.quest.steps.len()) {
+            studio.selected = Some(n - 1);
+        }
+        if shot {
+            studio.layout.quiet(); // a look for a picture leaves the user's arrangement alone
+        }
         #[cfg(not(windows))]
         if let Some(file) = block {
-            studio.page = 0;
             studio.world.demo(&file);
         }
         Ok(Box::new(studio))

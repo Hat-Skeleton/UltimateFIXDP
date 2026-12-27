@@ -45,6 +45,8 @@ pub struct GameView {
     answer: Option<u32>,
     /// The numbers being typed or dragged in the fields of the chosen thing: X Y Z and the heading in degrees.
     fields: Option<(u32, [f32; 4])>,
+    /// What is typed into the search of the world's list.
+    search: String,
 }
 
 impl GameView {
@@ -68,6 +70,7 @@ impl GameView {
             wish: None,
             answer: None,
             fields: None,
+            search: String::new(),
         }
     }
     pub fn connect(&mut self, id: u32) {
@@ -130,6 +133,10 @@ impl GameView {
         }
     }
 
+    /// The picture's size, pictures a second and how many things are near; nothing without a picture.
+    pub fn summary(&self) -> Option<(Vec2, usize, usize)> {
+        self.picture.as_ref().map(|_| (self.size, self.times.len(), self.objects.len()))
+    }
     fn chosen_object(&self) -> Option<&view::Object> {
         self.chosen.and_then(|handle| self.objects.iter().find(|o| o.handle == handle))
     }
@@ -213,17 +220,11 @@ impl Studio {
         })
     }
 
-    pub fn page_tabs(&mut self, ui: &mut egui::Ui) {
-        for (i, name) in [self.t("Гра", "Game"), self.t("Граф квесту", "Quest graph")].into_iter().enumerate() {
-            let chosen = self.page == i;
-            let text = RichText::new(name).font(bold(14.0)).color(if chosen { INK } else { TEXT });
-            if ui.add(egui::Button::new(text).fill(if chosen { LIGHT } else { BUTTON }).stroke(Stroke::NONE).min_size(vec2(0.0, 30.0))).clicked() {
-                self.page = i;
-            }
+    /// What the picture needs every frame, whichever pane shows it.
+    pub fn game_tick(&mut self, ctx: &egui::Context) {
+        if !self.layout.has(dock::Pane::Game) && !self.layout.has(dock::Pane::World) && !self.layout.has(dock::Pane::Object) {
+            return; // nobody looks: the game is not asked for pictures
         }
-    }
-
-    pub fn game_page(&mut self, ctx: &egui::Context) {
         if self.game.is_some() && self.world.view.is_none() && self.world.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
             self.world.asked = Some(Instant::now());
             let _ = self.to_game.send(Request::View);
@@ -232,18 +233,68 @@ impl Studio {
         if let Some(text) = self.world.answer.take().and_then(|a| self.edit_answer(a)) {
             self.note(text.to_string());
         }
-        egui::TopBottomPanel::top("game_tools").exact_height(46.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 0)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| self.game_tools(ui));
-        egui::TopBottomPanel::bottom("game_chosen").exact_height(84.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 8)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| self.game_chosen(ui));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG)).show(ctx, |ui| self.game_picture(ui));
         if self.world.view.is_some() {
             ctx.request_repaint_after(Duration::from_millis(15));
         }
     }
 
+    /// The game's picture with its tools above it.
+    pub fn game_pane(&mut self, ui: &mut egui::Ui) {
+        egui::TopBottomPanel::top("game_tools").exact_height(46.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 0)).stroke(Stroke::new(1.0_f32, HAIR))).show_inside(ui, |ui| {
+            egui::ScrollArea::horizontal().show(ui, |ui| self.game_tools(ui));
+        });
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG)).show_inside(ui, |ui| self.game_picture(ui));
+    }
+
+    /// The chosen thing of the world: its place, its heading, what a quest's step can take from it.
+    pub fn object_pane(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| self.game_chosen(ui));
+    }
+
+    /// Everything the game keeps near, by kind; a click chooses it in the picture too.
+    pub fn world_pane(&mut self, ui: &mut egui::Ui) {
+        let hint = self.t("Пошук об'єктів", "Search objects").to_string();
+        egui::Frame::new().stroke(Stroke::new(1.0_f32, LINE)).corner_radius(0).show(ui, |ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.world.search).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(9.0, 5.0)).frame(false));
+        });
+        if self.world.objects.is_empty() {
+            ui.add_space(6.0);
+            let text = if self.game.is_some() { self.t("Об'єкти з'являться, коли гра покаже кадр.", "The objects appear once the game shows a picture.") } else { self.t("Об'єкти з'являться, коли підключиться гра.", "The objects appear once the game is connected.") };
+            ui.label(RichText::new(text).color(FAINT));
+            return;
+        }
+        let needle = self.world.search.to_lowercase();
+        let york = self.game.as_ref().filter(|g| g.in_game).map(|g| [g.x, g.y, g.z]);
+        // (kind's name, the thing's name, handle, moved, metres from York)
+        let mut rows: Vec<(&'static str, String, u32, bool, Option<f32>)> = self.world.objects.iter().map(|o| {
+            let far = york.map(|y| ((o.at[0] - y[0]).powi(2) + (o.at[1] - y[1]).powi(2) + (o.at[2] - y[2]).powi(2)).sqrt() / 4.0); // about 4 units to a metre
+            (self.kind_name(o.kind), self.object_name(o), o.handle, o.moved(), far)
+        }).filter(|r| needle.is_empty() || r.0.to_lowercase().contains(&needle) || r.1.to_lowercase().contains(&needle)).collect();
+        rows.sort_by(|a, b| a.0.cmp(b.0).then(a.4.unwrap_or(0.0).total_cmp(&b.4.unwrap_or(0.0))));
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let mut group = "";
+            for (kind, name, handle, moved, far) in rows {
+                if kind != group {
+                    group = kind;
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(kind).color(FAINT).size(13.0));
+                }
+                let chosen = self.world.chosen == Some(handle);
+                let response = Self::list_row(ui, &name, chosen, false);
+                let tail = if moved { self.t("пересунуто", "moved").to_string() } else { far.map(|m| format!("{m:.0} {}", self.t("м", "m"))).unwrap_or_default() };
+                ui.painter().text(response.rect.right_center() - vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, tail, FontId::proportional(12.5), if chosen { INK_MUTED } else { FAINT });
+                if response.clicked() {
+                    self.world.chosen = Some(handle);
+                    self.world.spot = None;
+                    self.world.fields = None;
+                }
+            }
+        });
+    }
+
     fn game_tools(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
-            self.page_tabs(ui);
-            ui.add_space(12.0);
             let state = self.world.view.as_ref().map(|v| v.state()).unwrap_or(0);
             let ready = self.world.view.as_ref().is_some_and(|v| v.in_game());
             let mut wanted = None;
@@ -291,17 +342,17 @@ impl Studio {
         let object = self.world.chosen_object().cloned();
         if object.is_none() && self.world.spot.is_none() {
             ui.label(RichText::new(self.t("Тримайте праву кнопку миші й літайте: WASD, вище E, нижче Q, швидше Shift, коліщатко міняє швидкість. Esc повертає камеру Йорку.", "Hold the right mouse button and fly: WASD, up E, down Q, faster Shift, the wheel changes the speed. Esc gives the camera back.")).color(MUTED));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(self.t("Лівий клік вибирає об'єкт або місце на підлозі; вибране тягніть лівою кнопкою.", "A left click chooses an object or a place on the floor; drag the chosen one with the left button.")).color(MUTED));
                 self.restore_all(ui);
             });
             return;
         }
-        ui.horizontal(|ui| match &object {
+        ui.horizontal_wrapped(|ui| match &object {
             Some(o) => self.object_fields(ui, o),
             None => self.spot_line(ui),
         });
-        ui.horizontal(|ui| self.step_takes(ui, object.as_ref()));
+        ui.horizontal_wrapped(|ui| self.step_takes(ui, object.as_ref()));
     }
 
     /// The chosen place on the floor, in one line.

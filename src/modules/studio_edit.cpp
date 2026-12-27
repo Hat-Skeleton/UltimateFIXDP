@@ -43,6 +43,7 @@ typedef void(__attribute__((thiscall)) * PoseFn)(void* object, int second);
 typedef const double*(__attribute__((thiscall)) * CtrlPlaceFn)(void* controller);
 typedef int(__attribute__((thiscall)) * CtrlTypeFn)(void* controller);
 typedef float(__attribute__((thiscall)) * CtrlSizeFn)(void* controller);
+typedef const float*(__attribute__((thiscall)) * CtrlExtentsFn)(void* controller);  // a box: the same slot as a capsule's radius
 
 // Memory that can be read, asked from Windows once per region: the objects lie in a few large ones.
 struct Region { u32 from, to; } g_regions[8];
@@ -65,7 +66,7 @@ void ForgetRegions() {  // memory given back to Windows since must not be truste
 }
 // A function of a library that is loaded: the address lies in the image of a module and may be run.
 bool Runs(u32 fn) {
-    static u32 known[4];
+    static u32 known[8];
     for (u32 k : known)
         if (k == fn && fn) return true;
     MEMORY_BASIC_INFORMATION mbi;
@@ -74,7 +75,7 @@ bool Runs(u32 fn) {
         return false;
     static int next = 0;
     known[next] = fn;
-    next = (next + 1) % 4;
+    next = (next + 1) % 8;
     return true;
 }
 
@@ -124,7 +125,8 @@ u32 Controller(int slot) {
     const u32 c = U(physics + kControllersOff + (u32)slot * 4);
     if (!Readable(c, 4) || !Readable(U(c), 0x44)) return 0;
     const u32 vt = U(c);
-    return Runs(U(vt + 0x0C)) && Runs(U(vt + 0x34)) && Runs(U(vt + 0x38)) && Runs(U(vt + 0x40)) ? c : 0;
+    // a box controller's table ends at +3Ch (numbers follow it in the library), so +40h is asked for only where a capsule is read
+    return Runs(U(vt + 0x0C)) && Runs(U(vt + 0x34)) && Runs(U(vt + 0x38)) ? c : 0;
 }
 // Type (0 box, 1 capsule) and centre of the controller in a slot; false when there is none or its numbers make no sense.
 bool ControllerAt(int slot, const float from[3], int* type, float centre[3]) {
@@ -142,6 +144,7 @@ bool Capsule(int slot, const float feet[3], float out[5]) {
     int type = 0;
     if (!ControllerAt(slot, feet, &type, out) || type != 1) return false;
     const u32 c = Controller(slot), vt = U(c);
+    if (!Runs(U(vt + 0x40))) return false;
     out[3] = ((CtrlSizeFn)(uintptr_t)U(vt + 0x38))((void*)(uintptr_t)c);
     out[4] = ((CtrlSizeFn)(uintptr_t)U(vt + 0x40))((void*)(uintptr_t)c);
     return out[3] > 0.05f && out[3] < 60.f && out[4] >= 0.f && out[4] < 200.f;
@@ -314,7 +317,13 @@ void Describe(u32 p, ViewObject& o) {
         if (Capsule((int)U(p + 0x950), feet, o.capsule)) o.flags |= kObjCapsule;
         int type = 0;
         if (ControllerAt((int)U(p + 0x94C), feet, &type, o.solid) && type == 0) {
-            o.solid[3] = 3.2f, o.solid[4] = 2.0f, o.solid[5] = 3.2f;  // the numbers of his set-up code
+            // the box's own half extents: slot +38h of a box controller returns their address (three floats); the numbers of
+            // his set-up code stand in only when that answer makes no sense
+            o.solid[3] = 3.2f, o.solid[4] = 2.0f, o.solid[5] = 3.2f;
+            const u32 c = Controller((int)U(p + 0x94C));
+            const float* half = c ? ((CtrlExtentsFn)(uintptr_t)U(U(c) + 0x38))((void*)(uintptr_t)c) : nullptr;
+            if (half && Readable((u32)(uintptr_t)half, 12) && Finite3(half) && half[0] > 0.05f && half[0] < 60.f && half[1] > 0.05f && half[1] < 60.f && half[2] > 0.05f && half[2] < 60.f)
+                o.solid[3] = half[0], o.solid[4] = half[1], o.solid[5] = half[2];
             o.flags |= kObjSolid;
         }
         lstrcpynA(o.name, "York", sizeof(o.name));
