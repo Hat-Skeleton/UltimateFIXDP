@@ -2,6 +2,23 @@
 
 The two newest versions are in the [README](README.md). The Releases page keeps only the newest version; the source of every version is under its tag.
 
+## What's new in 1.0.0
+
+- 1.0.0: **A new F10 menu** over the whole screen: eight sections at the top, their tabs below, settings at the left, the description of the chosen one at the right. A "Basic / All / Changed" switch, search on **Ctrl+F**, pictures on the tiles. Mouse, keyboard and gamepad.
+- 1.0.0: **More settings without a restart**: 3D resolution (now up to 4×), shadows, blur and seven more fixes. "Graphics quality" sets everything in one row. A restart is still needed for the output resolution, the map, sound, the co-op and a few protective fixes.
+- 1.0.0: **A new start card**: settings, photo mode and mods in one click, until the game's world has loaded.
+- 1.0.0: **Panels where you want them**: "System → Panel → Place of the panels" moves the start card, the notices, the FPS counter and the frame statistics, and changes their size and background. The frame statistics have three looks: in detail, in short, only the graph.
+- 1.0.0: **The menu's keys have changed**: Q / E for the section, Tab for the tab, Del for the default, F1 for the whole description. On a gamepad LB / RB for the section, LT / RT for the tab, X for the default, Y for the search.
+- 1.0.0: **The co-op has a save of its own**, `savedata\dp_coop.sav` (_the co-op is experimental and off by default_). A shared game no longer changes your `dp.sav`. To go on together from where you are, choose "Go on together from my own save".
+- 1.0.0: **Story events wait for everybody**: nothing begins until all have come, and you see who is awaited. `/start` in the chat begins the event at once.
+- 1.0.0: **A scene is skipped only when everybody agrees.** Before, one player was enough.
+- 1.0.0: **More is shared**: items received, the texts of things looked at with their voice, F7 marks, what is done in the main menu, the place and actions of bosses, the bodies of enemies. An enemy who holds one player cannot be hurt by another.
+- 1.0.0: **After the first game of two players** these are dealt with: falling out of the map inside buildings, a red barrier that could not be passed, the likely cause of a crash at the wardrobe, enemies turned the wrong way. The chat opens during scenes too.
+- 1.0.0: **Checked in the game**: the new menu. Two players on two computers tried the co-op on an earlier test build: joining, common scenes and skipping worked. **Not checked yet**: the co-op changes made after that game (its own save, waiting events, bosses and the rest), and changing settings without a restart everywhere in the game.
+- 1.0.0: **Known gaps of the co-op**: shops, fishing and minigames are played by one player, with a common result; the town's people make their small movements in each game by themselves; some scenes still carry every player to them; of the first boss only the health is common.
+- 1.0.0: **Every co-op player needs 1.0.0**: the shared story does not start with an older version. To switch it on: **F10 → Game and world → Experimental → "Co-op: play the story together"**, then restart the game.
+- 1.0.0: **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
+
 ## What's new in 0.8.10 to 0.8.42
 
 - 0.8.42: **Co-op: play the whole story together, now in an ordinary release** (_experimental, switched off_). It first came in the test version 0.8.41. The server's player starts a new game or loads a save, and the others go over into the same game: cutscenes, talks, quests, items, money, time, weather and enemies are shared.

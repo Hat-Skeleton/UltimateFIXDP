@@ -32,8 +32,8 @@ _Універсальний фікс для_ **Deadly Premonition: The Director'
 One DLL in the game folder instead of DPfix, a stability fix, a map fix and a crash fix, for the Steam and GOG versions of the game (1.01b) on Windows, Steam Deck and Linux.
 No installer: press **F10** in game and everything is there. The mod also gives the game 4 GB of memory by itself (from the second start).
 
-> **Version 1.0.1.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
-> <br>Newest: more of the experimental co-op is shared (darts, fishing, the first boss, the town's people) — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
+> **Version 1.0.2.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
+> <br>Newest: DPQuest Studio shows the game itself (its picture, a free camera, objects to drag, the game's sounds), and quests have scenes and new goals — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="The new F10 menu"/>
 
@@ -91,8 +91,8 @@ No installer: press **F10** in game and everything is there. The mod also gives 
 
 #### Mission editor
 
-- 📝 **Quest editor** (_experimental_) — quests of your own, built in a browser page beside the running game: up to 16 steps (talks with a choice, lines, places to reach, hours to wait), rewards, branches, a map and a flow graph. The texts live in a plain file you can share; the talk runs in the game's own dialogue mode with your text in the game's own font.
-- 🧱 **DPQuest Studio** (_experimental_) — a separate program that comes in the archive: blocks on a canvas, the links between them, the game's own map and "Run in the game". Quests are `.dpquest` files (data only), and a mod can bring them
+- 📝 **Quest editor** (_experimental_) — quests of your own, built in a browser page beside the running game: up to 16 steps (talks with a choice, lines, scenes of camera shots, places to reach, hours to wait, goals such as a fish caught, a darts score, an item, money, a drive or enemies beaten), rewards, branches, a map and a flow graph. The texts live in a plain file you can share; the talk runs in the game's own dialogue mode with your text in the game's own font.
+- 🧱 **DPQuest Studio** (_experimental_) — a separate program that comes in the archive: blocks on a canvas, the links between them, the game's own map and "Run in the game". Opened from the game, it also shows the game's picture with a free camera, lists the objects around and lets you drag them, and plays the game's own sounds for a quest; its window is made of panes you arrange yourself. Quests are `.dpquest` files (data only), and a mod can bring them
 
 #### Mods, updates and tools
 
@@ -101,7 +101,7 @@ No installer: press **F10** in game and everything is there. The mod also gives 
 - 🖼️ **The texture mod "Fix" by Darkanioid1997 comes with the mod** — the prologue's smoke texture and Greenvale signs from the Xbox 360 version, switched on by itself
 - 🔄 **Updates itself** — a new version is offered on the start card; F9 downloads it, replaces the files and restarts the game
 - 🎛️ **Settings panel** — F10, over the whole screen: eight sections with tabs, "Basic / All / Changed", a search (Ctrl+F) and a description beside every setting; most graphics settings change at once; works from a gamepad too
-- 🧪 **Experimental tab** — what came out of comparing the game's code with the Xbox 360 build or out of players' reports and nobody has checked in the game yet (tip time, sun shadow distance, item effects by time, the car rows and more), off by default
+- 🧪 **Experimental tab** — what came out of comparing the game's code with the Xbox 360 build or out of players' reports and nobody has checked in the game yet (tip time, sun shadow distance, item effects by time and more), off by default; the car rows have a tab of their own, **Game and world → Car**
 - 📊 **Tools** — an FPS panel and a frame statistics panel, placed and sized as you like, built-in profiler, crash dumps and a readable log for support
 - 🇺🇦🇬🇧 **Interface languages** — Ukrainian and English come with the mod and are switched in the menu; every text is in a file in `UltimateFix\lang`, so anyone can add a language ([how](lang/README.md))
 
@@ -209,6 +209,22 @@ port with the Xbox 360 original:
 
 ### What's new
 
+**1.0.2**
+
+- **Please test quests and DPQuest Studio** (_experimental_). The author has seen a part of what is new in the game; the rest was made from the game's code and tested only outside the game: every point says which. Copy `savedata\dp.sav` first.
+- **DPQuest Studio shows the game itself**: the game's picture right in the program's window, a free camera (right mouse button, WASD, E and Q), stopping the time. It is opened from the game: **F10 → Tools → Quest editor → "Open DPQuest Studio"**; the game has to run in a borderless window. _Seen in the game._
+- **The game's objects in the Studio**: a list of what is around (characters, cars, houses, doors, items), a frame round the chosen one from the game's own data, dragging with the mouse and "Put it back". The changes are not saved: after the place loads again everything is as it was, and a house's collision does not move with its picture. _Dragging, a car and the main character's frame were seen in the game._
+- **The Studio's window is made of panes**: a pane is dragged to another edge, laid over another as a tab or pulled out into a window of its own; there are five ready-made arrangements and your own. The Studio and the browser editor now look like the F10 menu. _Seen in the game._
+- **The game's sounds and music in quests**: the pane "Sounds" lists every effect of the game (1031) and its music (92), and a click plays a row in the game. A quest's step can have a sound and music, a shot of a scene a sound. Only the number goes into a quest; files of your own cannot be added. _A sound from the pane was heard in the game; "Stop", choosing from the list in a step's properties and a sound inside a quest were not yet._
+- **A building's plan on the Studio's map**: indoors the pane "Map" shows the floor plan, the same one as the game's pause map. _Not checked in the game yet._
+- **Scenes in quests**: a "Scene" step is made of shots (the camera, how long, who moves, a line). The mod builds a script in the game's own language out of them, and the game plays it. _The author played a quest with a scene to its end in the game; the later fixes of poses, gestures and mouths were not checked yet._
+- **Quests look like the game's own tasks**: the game's talk prompt, texts in the game's letters, the item screen, the closing tune, the word "Quest" over the resident. A talk can be given to the resident wherever the schedule has them. _Seen in the game._
+- **New quest goals**: catch a fish, reach a darts score, have an item or money, take the wheel, beat enemies; a step can have a time limit. _Not checked in the game yet._
+- **The F10 menu**: the car rows are gathered on the tab **Game and world → Car**; a setting can be pinned to Home; **Ctrl+Z** undoes the last change; the search finds pages too; the co-op's "Shared story" is switched on right in the lobby (**Multiplayer → Lobby**). _Looked at only in pictures of the menu made outside the game._
+- **Co-op** (_experimental and off by default_): another player's darts score is now seen. _Not checked in the game yet._ Every player needs the same version of the mod.
+- **For those who take the game apart**: `tools/dsc.py` turns all 617 event scripts of the game into text and back, byte for byte; the script language, the game's sound and the floor plans are described (`docs/technical`, documents 6, 12 and 13).
+- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
+
 **1.0.1**
 
 - **Please test the co-op** (_experimental and off by default_). Everything new below was made from the game's code and tested outside the game, **not in the game itself yet**. Copy `savedata\dp.sav` first.
@@ -222,23 +238,6 @@ port with the Xbox 360 original:
 - **June Bridge's underside** (_experimental, off by default_, [#19](https://github.com/LittleBitUA/UltimateFIXDP/issues/19)): from below you see the sky through this bridge, because on PC its plate is cut out by transparency. To switch it on: **F10 → Game and world → Experimental → "June Bridge's underside"**, then restart the game.
 - **Known gaps of the co-op**: another player's cast, float, dart in flight and score are not seen; a fish in the hand hangs stiff; some scenes still carry every player to them.
 - **Every co-op player needs 1.0.1**: the shared story does not start with an older version. To switch it on: **F10 → Game and world → Experimental → "Co-op: play the story together"**, then restart the game.
-- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
-
-**1.0.0**
-
-- **A new F10 menu** over the whole screen: eight sections at the top, their tabs below, settings at the left, the description of the chosen one at the right. A "Basic / All / Changed" switch, search on **Ctrl+F**, pictures on the tiles. Mouse, keyboard and gamepad.
-- **More settings without a restart**: 3D resolution (now up to 4×), shadows, blur and seven more fixes. "Graphics quality" sets everything in one row. A restart is still needed for the output resolution, the map, sound, the co-op and a few protective fixes.
-- **A new start card**: settings, photo mode and mods in one click, until the game's world has loaded.
-- **Panels where you want them**: "System → Panel → Place of the panels" moves the start card, the notices, the FPS counter and the frame statistics, and changes their size and background. The frame statistics have three looks: in detail, in short, only the graph.
-- **The menu's keys have changed**: Q / E for the section, Tab for the tab, Del for the default, F1 for the whole description. On a gamepad LB / RB for the section, LT / RT for the tab, X for the default, Y for the search.
-- **The co-op has a save of its own**, `savedata\dp_coop.sav` (_the co-op is experimental and off by default_). A shared game no longer changes your `dp.sav`. To go on together from where you are, choose "Go on together from my own save".
-- **Story events wait for everybody**: nothing begins until all have come, and you see who is awaited. `/start` in the chat begins the event at once.
-- **A scene is skipped only when everybody agrees.** Before, one player was enough.
-- **More is shared**: items received, the texts of things looked at with their voice, F7 marks, what is done in the main menu, the place and actions of bosses, the bodies of enemies. An enemy who holds one player cannot be hurt by another.
-- **After the first game of two players** these are dealt with: falling out of the map inside buildings, a red barrier that could not be passed, the likely cause of a crash at the wardrobe, enemies turned the wrong way. The chat opens during scenes too.
-- **Checked in the game**: the new menu. Two players on two computers tried the co-op on an earlier test build: joining, common scenes and skipping worked. **Not checked yet**: the co-op changes made after that game (its own save, waiting events, bosses and the rest), and changing settings without a restart everywhere in the game.
-- **Known gaps of the co-op**: shops, fishing and minigames are played by one player, with a common result; the town's people make their small movements in each game by themselves; some scenes still carry every player to them; of the first boss only the health is common.
-- **Every co-op player needs 1.0.0**: the shared story does not start with an older version. To switch it on: **F10 → Game and world → Experimental → "Co-op: play the story together"**, then restart the game.
 - **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
 
 Earlier versions: [CHANGELOG.md](CHANGELOG.md). The Releases page keeps only the newest version.
@@ -450,8 +449,8 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 Одна DLL у теці гри замість DPfix, фіксу стабільності, фіксу мапи й фіксу вильотів, для версій гри зі Steam і GOG (1.01b) на Windows, Steam Deck і Linux.
 Без інсталятора: натисніть **F10** у грі, і все там. Мод також сам дає грі 4 ГБ пам'яті (з другого запуску).
 
-> **Версія 1.0.1.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
-> <br>Найновіше: в експериментальному кооперативі побільшало спільного (дартс, риболовля, перший бос, мешканці) — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
+> **Версія 1.0.2.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
+> <br>Найновіше: DPQuest Studio показує саму гру (кадр, вільна камера, перетягування об'єктів, звуки гри), а у квестах з'явилися заставки й нові цілі — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="Нове меню F10"/>
 
@@ -509,8 +508,8 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 
 #### Редактор місій
 
-- 📝 **Редактор квестів** (_експериментально_) — власні квести, які складаються на сторінці в браузері поруч із запущеною грою: до 16 кроків (розмови з вибором, репліки, місця, куди треба дійти, години, яких треба дочекатися), нагороди, розгалуження, мапа і граф ходу. Тексти лежать у звичайному файлі, яким можна ділитися; розмова йде у власному режимі діалогу гри, вашим текстом і шрифтом гри.
-- 🧱 **DPQuest Studio** (_експериментально_) — окрема програма, що йде в архіві: блоки на полотні, зв'язки між ними, власна мапа гри і «Запустити в грі». Квести — це файли `.dpquest` (лише дані), і мод може приносити їх із собою
+- 📝 **Редактор квестів** (_експериментально_) — власні квести, які складаються на сторінці в браузері поруч із запущеною грою: до 16 кроків (розмови з вибором, репліки, заставки з кадрів камери, місця, куди треба дійти, години, яких треба дочекатися, цілі на кшталт спійманої риби, очок у дартсі, предмета, грошей, поїздки чи здоланих ворогів), нагороди, розгалуження, мапа і граф ходу. Тексти лежать у звичайному файлі, яким можна ділитися; розмова йде у власному режимі діалогу гри, вашим текстом і шрифтом гри.
+- 🧱 **DPQuest Studio** (_експериментально_) — окрема програма, що йде в архіві: блоки на полотні, зв'язки між ними, власна мапа гри і «Запустити в грі». Відкрита з гри, вона ще й показує кадр гри з вільною камерою, список об'єктів довкола, які можна тягати, і грає звуки самої гри для квесту; її вікно складається з панелей, які ви розставляєте самі. Квести — це файли `.dpquest` (лише дані), і мод може приносити їх із собою
 
 #### Моди, оновлення й інструменти
 
@@ -519,7 +518,7 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 - 🖼️ **Текстурний мод «Fix» від Darkanioid1997 іде разом із модом** — текстура диму прологу й вивіски Greenvale з версії для Xbox 360, вмикається сам
 - 🔄 **Оновлюється сам** — нову версію мод пропонує на стартовій плашці; F9 завантажує її, замінює файли й перезапускає гру
 - 🎛️ **Панель налаштувань** — F10, на весь екран: вісім розділів із вкладками, «Основне / Усе / Змінені», пошук (Ctrl+F) й опис поруч із кожним налаштуванням; більшість налаштувань графіки діє одразу; працює і з ґеймпада
-- 🧪 **Вкладка «Експериментальне»** — те, що дало порівняння коду гри з версією для Xbox 360 або звіти гравців і чого в грі ще ніхто не перевірив (час підказок, дальність тіней сонця, дія предметів за часом, рядки машини та інше), типово вимкнене
+- 🧪 **Вкладка «Експериментальне»** — те, що дало порівняння коду гри з версією для Xbox 360 або звіти гравців і чого в грі ще ніхто не перевірив (час підказок, дальність тіней сонця, дія предметів за часом та інше), типово вимкнене; рядки машини мають свою вкладку, **Гра і світ → Машина**
 - 📊 **Інструменти** — панель FPS і панель статистики кадру з власним місцем і розміром, вбудований профайлер, дампи крашів і зрозумілий журнал для підтримки
 - 🇺🇦🇬🇧 **Мови інтерфейсу** — українська та англійська йдуть із модом і перемикаються в меню; кожен текст лежить у файлі в `UltimateFix\lang`, тож мову може додати будь-хто ([як](lang/README.md))
 
@@ -625,6 +624,22 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 
 ### Що нового
 
+**1.0.2**
+
+- **Просимо протестувати квести й DPQuest Studio** (_експериментально_). Частину нового автор уже бачив у грі, решту зроблено за кодом гри й перевірено лише поза грою: це сказано в кожному пункті. Спершу зробіть копію `savedata\dp.sav`.
+- **DPQuest Studio показує саму гру**: кадр гри просто у вікні програми, вільна камера (права кнопка миші, WASD, E і Q), зупинка часу. Відкривається з гри: **F10 → Інструменти → Редактор квестів → «Відкрити DPQuest Studio»**; гра має бути у вікні без рамки. _Бачили в грі._
+- **Об'єкти гри у студії**: список того, що є довкола (персонажі, машини, будинки, двері, предмети), рамка вибраного за даними самої гри, перетягування мишею і «Повернути на місце». Зміни не зберігаються: після перезавантаження місця все стає, як було, а колізія будинків разом із картинкою не їде. _Перетягування, машину й рамку головного героя бачили в грі._
+- **Вікно студії з панелей**: панель тягнеться до іншого краю, лягає вкладкою на іншу або стає окремим вікном; є п'ять готових розкладок і власні. Студія й редактор у браузері тепер мають вигляд меню F10. _Бачили в грі._
+- **Звуки й музика гри у квестах**: панель «Звуки» з усіма звуками гри (1031) та її музикою (92), клік грає рядок у грі. Крокові квесту можна дати звук і музику, кадрові заставки звук. У квест потрапляє лише номер, своїх файлів додати не можна. _У грі чули звук із панелі; «Стоп», вибір зі списку у властивостях кроку і звук у самому квесті ще ні._
+- **План будівлі на мапі студії**: у приміщенні панель «Мапа» показує план поверху, той самий, що мапа гри в паузі. _У грі ще не перевірено._
+- **Заставки у квестах**: крок «Заставка» складається з кадрів (камера, тривалість, хто рухається, репліка). Мод збирає з них скрипт мовою самої гри, і грає його гра. _Квест із заставкою автор пройшов у грі до кінця; пізніші правки поз, жестів і рухів рота ще ні._
+- **Квести виглядають як завдання гри**: рідна підказка розмови, тексти шрифтом гри, екран отримання предмета, мелодія завершення, над мешканцем напис «Квест». Розмову можна дати самому мешканцеві там, де він є за розкладом. _Бачили в грі._
+- **Нові цілі квестів**: спіймати рибу, набрати очки в дартсі, мати предмет або гроші, сісти за кермо, здолати ворогів; крокові можна дати обмеження часу. _У грі ще не перевірено._
+- **Меню F10**: рядки машини зібрано у вкладці **Гра і світ → Машина**; налаштування можна закріпити на головній; **Ctrl+Z** скасовує останню зміну; пошук знаходить і сторінки; «Спільна історія» кооперативу вмикається просто в лобі (**Мультиплеєр → Лобі**). _Дивилися лише на знімках меню поза грою._
+- **Кооператив** (_експериментальний і типово вимкнений_): рахунок іншого гравця в дартсі тепер видно. _У грі ще не перевірено._ Усім гравцям потрібна та сама версія мода.
+- **Для тих, хто розбирає гру**: `tools/dsc.py` перетворює всі 617 скриптів подій гри на текст і назад байт у байт; описано мову скриптів, звук гри та плани поверхів (`docs/technical`, документи 6, 12 і 13).
+- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
+
 **1.0.1**
 
 - **Просимо протестувати кооператив** (_експериментальний і типово вимкнений_). Усе нове нижче зроблено за кодом гри й перевірено поза грою, **у самій грі ще ні**. Спершу зробіть копію `savedata\dp.sav`.
@@ -638,23 +653,6 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 - **Низ мосту June Bridge** (_експериментально, типово вимкнено_, [#19](https://github.com/LittleBitUA/UltimateFIXDP/issues/19)): знизу крізь цей міст видно небо, бо на ПК плиту вирізано прозорістю. Увімкнути: **F10 → Гра і світ → Експериментальне → «Низ мосту June Bridge»**, тоді перезапустіть гру.
 - **Відомі межі кооперативу**: не видно, як інший кидає вудку, поплавка, дротика в польоті й рахунку; риба в руці нерухома; деякі сцени й далі переносять до себе всіх гравців.
 - **Усім гравцям кооперативу потрібна 1.0.1**: зі старішою версією спільна історія не почнеться. Увімкнути: **F10 → Гра і світ → Експериментальне → «Кооператив: пройти гру разом»**, тоді перезапустіть гру.
-- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
-
-**1.0.0**
-
-- **Нове меню F10** на весь екран: вісім розділів угорі, вкладки під ними, налаштування ліворуч, опис вибраного праворуч. Перемикач «Основне / Усе / Змінені», пошук на **Ctrl+F**, картинки на плитках. Миша, клавіатура й ґеймпад.
-- **Більше налаштувань без перезапуску**: роздільність 3D (тепер до 4×), тіні, розмиття й ще сім виправлень. «Якість графіки» міняє все одним рядком. Перезапуск і далі потрібен для вихідної роздільності, мапи, звуку, кооперативу й кількох захисних виправлень.
-- **Нова стартова картка**: налаштування, фоторежим і моди одним клацанням, доки не завантажено світ гри.
-- **Панелі там, де вам зручно**: «Система → Панель → Розташування панелей» пересуває стартову картку, сповіщення, лічильник FPS і статистику кадру та міняє їхній розмір і тло. Статистика кадру має три вигляди: докладно, коротко, лише графік.
-- **Клавіші меню змінилися**: Q / E — розділ, Tab — вкладка, Del — типове значення, F1 — увесь опис. На ґеймпаді LB / RB — розділ, LT / RT — вкладка, X — типове значення, Y — пошук.
-- **Кооператив має власне збереження**, `savedata\dp_coop.sav` (_кооператив експериментальний і типово вимкнений_). Спільна гра більше не змінює ваш `dp.sav`. Щоб піти вдвох далі зі свого місця, виберіть «Продовжити разом із мого збереження».
-- **Події сюжету чекають на всіх**: ніщо не починається, доки не підійдуть усі, і видно, на кого чекаємо. `/start` у чаті починає подію одразу.
-- **Пропуск сцени лише за згодою всіх.** Раніше досить було одного гравця.
-- **Спільного побільшало**: отримані предмети, тексти огляду з голосом, мітки F7, дії в головному меню, місце й дії босів, тіла ворогів. Ворога, який схопив одного гравця, інший поранити не може.
-- **Після першої гри двох гравців** прибрано падіння за мапу в будівлях, непрохідний червоний бар'єр, ймовірну причину вильоту біля шафи з костюмами й неправильно повернутих ворогів. Чат відкривається і в сценах.
-- **Що перевірено в грі**: нове меню. Кооператив двоє гравців на двох комп'ютерах пробували на ранішій тестовій збірці: з'єднання, спільні сцени й пропуск працювали. **Ще не перевірено**: зміни кооперативу, зроблені після тієї гри (окреме збереження, очікування подій, боси та решта), і зміна налаштувань без перезапуску в усіх місцях гри.
-- **Відомі межі кооперативу**: магазини, риболовлю й мініігри грає хтось один, а результат спільний; дрібні рухи мешканців у кожного свої; деякі сцени й далі переносять до себе всіх гравців; у першого боса спільне лише здоров'я.
-- **Усім гравцям кооперативу потрібна 1.0.0**: зі старішою версією спільна історія не почнеться. Увімкнути: **F10 → Гра і світ → Експериментальне → «Кооператив: пройти гру разом»**, тоді перезапустіть гру.
 - **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
 
 Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md). На сторінці Releases лежить лише найновіша версія.
