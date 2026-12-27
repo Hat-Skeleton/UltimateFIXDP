@@ -594,6 +594,21 @@ void __attribute__((cdecl)) CameraWorker() {
         }
     }
 
+    float turn, tilt, ahead, side, rise, times;
+    if (StudioSteer(&turn, &tilt, &ahead, &side, &rise, &times)) {  // the picture in DPQuest Studio's window, whichever window is in front
+        const float lim = 89.f * kPi / 180.f;
+        g_yaw += turn;
+        g_pitch += tilt;
+        if (g_pitch > lim) g_pitch = lim;
+        if (g_pitch < -lim) g_pitch = -lim;
+        if (g_yaw > kPi) g_yaw -= 2.f * kPi;
+        if (g_yaw < -kPi) g_yaw += 2.f * kPi;
+        const float step = (float)g_cfg.freeCamSpeed * times * dt;
+        g_pos[0] += (Cos(g_pitch) * Sin(g_yaw) * ahead - Cos(g_yaw) * side) * step;
+        g_pos[1] += (Sin(g_pitch) * ahead + rise) * step;
+        g_pos[2] += (Cos(g_pitch) * Cos(g_yaw) * ahead + Sin(g_yaw) * side) * step;
+    }
+
     float f[3] = {Cos(g_pitch) * Sin(g_yaw), Sin(g_pitch), Cos(g_pitch) * Cos(g_yaw)};
     for (int i = 0; i < 3; ++i) {
         eye[i] = g_pos[i];

@@ -358,6 +358,7 @@ Every source file under `src/modules`, `src/ui` and `src/d3d`, with what it does
 | `display.cpp` | The Present and pre-Reset hooks, the borderless window and scaled presentation, the per-frame layer. |
 | `dualsense.cpp` | Native DualSense input over HID on a reader thread, handed to the game in the Xbox 360 layout. |
 | `dualsense_out.cpp` | DualSense output over HID: rumble and adaptive triggers on a writer thread. |
+| `studio_view.cpp` | The game's picture and the free camera for DPQuest Studio, through shared memory ([06, 23](06-multiplayer-and-quest-editor.md)). |
 | `editor_server.cpp` | Local HTTP server (127.0.0.1 only) for the browser quest editor and DPQuest Studio, and its small API. |
 | `experimental.cpp` | The `[Experimental]` section: operand redirects and stubs for the findings of the Xbox 360 comparison (document 09). |
 | `frame_pacer.cpp` | Replaces the game's frame-time call: frame limit, a game clock that does not accumulate rounding, the right speed without a limit. |

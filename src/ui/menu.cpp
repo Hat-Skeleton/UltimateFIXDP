@@ -1490,8 +1490,8 @@ Item g_pageMsMission[] = {
      {L"Дев'ять власних квестів (файли missionN.ini), а після них квести з модів: файли .dpquest із теки quests мода.", L"Nine quests of your own (files missionN.ini), and after them the quests of mods: .dpquest files from a mod's quests folder."},
      NOTR, nullptr, 0, nullptr, FormatMsSlot},
     MS_BUTTON(L"Відкрити DPQuest Studio", L"Open DPQuest Studio", 8, MsStudio, kMsBrowserNames,
-              L"Окрема програма для квестів: блоки на полотні, зв'язки між ними, властивості кроку, гра поруч (де стоїть Йорк, який крок іде), кнопка «Запустити в грі». Зберігає файли .dpquest. Згорніть гру через Alt+Tab. Квест зі студії запускається в слоті 9.",
-              L"A separate program for quests: blocks on a canvas, the links between them, a step's properties, the game beside it (where York stands, which step runs), a \"Run in the game\" button. Saves .dpquest files. Switch away with Alt+Tab. A quest from the studio runs in slot 9."),
+              L"Окрема програма для квестів: блоки на полотні, зв'язки між ними, властивості кроку, кадр гри у вікні програми з вільною камерою, кнопка «Запустити в грі». Зберігає файли .dpquest. Гра має бути у вікні без рамки. Квест зі студії запускається в слоті 9.",
+              L"A separate program for quests: blocks on a canvas, the links between them, a step's properties, the game's picture in the program's window with a free camera, a \"Run in the game\" button. Saves .dpquest files. The game has to be in a borderless window. A quest from the studio runs in slot 9."),
     MS_BUTTON(L"Відкрити редактор квестів (браузер)", L"Open the quest editor (browser)", 7, MsBrowser, kMsBrowserNames,
               L"Редактор це сторінка, яку мод показує у вашому браузері (лише на цьому комп'ютері): список кроків, властивості кроку, тексти, і жива гра поруч: де стоїть Йорк, котра година, кнопки «поставити тут», «запустити», «зупинити». Згорніть гру через Alt+Tab. У грі ще не перевірено.",
               L"The editor is a page the mod shows in your browser (this computer only): the list of steps, a step's properties, the texts, and the live game beside them: where York stands, the time, the buttons \"put here\", \"run\", \"stop\". Switch away from the game with Alt+Tab. Not yet checked in the game."),
@@ -5324,6 +5324,7 @@ void CoopSwitch() {
     SetValue(it, *it.value ? 0 : 1);
     if (*it.value) AskRestart();
 }
+void HideMenu() { g_open = false; }
 void CloseMenu() { if (g_open && !g_studio && !g_editor) g_open = false; }
 bool PadHintsShown() { return g_open && g_padMode; }
 void SwallowEscapeKey() { g_swallowEsc = true; }

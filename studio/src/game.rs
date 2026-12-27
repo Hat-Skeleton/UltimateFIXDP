@@ -41,6 +41,8 @@ pub enum Request {
     Lists,
     /// One of the 64 tiles of the game's own map of the town.
     MapTile(usize),
+    /// The game's picture through shared memory: answered with the number of the block.
+    View,
     /// Writes the quest into a slot and starts it from its first step.
     Run { slot: u32, ini: String },
     Stop { slot: u32 },
@@ -51,6 +53,7 @@ pub enum Answer {
     State(GameState),
     Lists(Lists),
     Tile(usize, Vec<u8>),
+    View(u32),
     Offline,
     Done(&'static str),
     Failed(String),
@@ -179,6 +182,10 @@ pub fn start(fixed: u16, wake: impl Fn() + Send + 'static) -> (Sender<Request>, 
                 Request::MapTile(n) => match http(port, "GET", &format!("/api/maptile?n={n}"), b"").ok().and_then(|body| decode_tile(&body)) {
                     Some(pixels) => Answer::Tile(n, pixels),
                     None => Answer::Failed(format!("map tile {n}")),
+                },
+                Request::View => match http(port, "POST", "/api/view", b"").ok().and_then(|body| String::from_utf8_lossy(&body).trim().parse().ok()) {
+                    Some(id) if id != 0 => Answer::View(id),
+                    _ => Answer::Failed("view".into()),
                 },
                 Request::Run { slot, ini } => http(port, "POST", &format!("/api/mission?slot={slot}"), ini.as_bytes())
                     .and_then(|_| http(port, "POST", &format!("/api/cmd?do=restart&slot={slot}"), b""))

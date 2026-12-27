@@ -8,6 +8,7 @@
 //                              archive on this thread: nothing of the running game is touched
 //   GET  /api/mission?slot=N   the file of the quest, as it is on disk (404 = an empty slot)
 //   POST /api/mission?slot=N   the file written from the request's body
+//   POST /api/view             the picture of the game through shared memory, for DPQuest Studio (studio_view.cpp); its number
 //   POST /api/cmd?do=...       run, restart, stop (slot=N); tele (x y z yaw, thousandths); hour, weather, car, item (v, n)
 //
 // It listens on 127.0.0.1 only, and only after "Open the quest editor" was pressed in this run. A request that names another
@@ -18,6 +19,7 @@
 #include "../item_limits.h"
 #include "../item_names.h"
 #include "../sites.h"
+#include "../ui/ui.h"
 #include <winsock2.h>
 
 namespace ufx {
@@ -379,6 +381,11 @@ void Handle(SOCKET s) {
         } else {
             ReplyText(s, "405 Method Not Allowed", "GET or POST");
         }
+    } else if (post && Find(url, 9, "/api/view") == 0) {  // DPQuest Studio wants the game's picture: the number of the memory it comes through
+        char number[16];
+        const u32 id = StudioViewOpen();
+        wsprintfA(number, "%u", id);
+        ReplyText(s, id ? "200 OK" : "500 Error", number);
     } else if (post && Find(url, 8, "/api/cmd") == 0) {
         Command(s, url);
     } else {
@@ -480,9 +487,10 @@ void EditorOpenStudio() {
     ShellFn open = shell ? (ShellFn)(void*)GetProcAddress(shell, "ShellExecuteW") : nullptr;
     const INT_PTR r = open ? (INT_PTR)open(nullptr, L"open", exe, args, nullptr, SW_SHOWNORMAL) : 0;
     Log("editor: DPQuest Studio was asked to start (ShellExecute answered %d)", (int)r);
+    if (r > 32) ui::HideMenu();  // the Studio shows the game's picture: not with the menu over it
     if (r > 32)
-        ShowNotice(L"DPQuest Studio відкрито", L"DPQuest Studio is open", L"Згорніть гру (Alt+Tab): студія в окремому вікні.",
-                   L"Switch away from the game (Alt+Tab): the studio is in a window of its own.", 8);
+        ShowNotice(L"DPQuest Studio відкрито", L"DPQuest Studio is open", L"Кадр гри видно у вікні студії. Повернутись у гру: Alt+Tab.",
+                   L"The game's picture is shown in the Studio's window. Back to the game: Alt+Tab.", 8);
 }
 
 }  // namespace ufx

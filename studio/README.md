@@ -17,6 +17,11 @@ hold a space.) `cargo test` checks the file formats.
 The game side is the small HTTP interface of `src/modules/editor_server.cpp` on 127.0.0.1, ports 47800 to 47809; the
 program looks for it by itself. A quest from the studio runs in the mod's quest slot 9.
 
+The page "Game" shows the running game's picture (`src/game_view.rs`, `src/view.rs`): hold the right mouse button and fly with
+WASD, E and Q; a click chooses a character or a place on the floor for the chosen step. The picture comes through shared memory
+on this computer (`../src/viewblock.h`); `tests/block.bin` is written by `build/test_viewblock studio/tests/block.bin write`.
+Without the game, on a Mac or on Linux: `--view tests/block.bin`.
+
 Steps a quest can hold (`kind`): `talk`, `line`, `reach`, `wait`, and the goals `fish` (`goal_item` 0 any fish, 1 any catch,
 117 to 119 that fish), `darts` (points in one game), `have_item`, `have_money`, `drive` and `defeat`. `goal_count` is how many,
 `take` 1 takes the item or the money away when the step is done. Any step without a character may have a `limit` in seconds: when

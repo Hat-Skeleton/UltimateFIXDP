@@ -607,7 +607,7 @@ How it was checked: with a copy of the game's archive and a mock server in a hea
 
 ### The program
 
-DPQuest Studio is a separate Windows program written in Rust (`mod/studio/`, the `eframe` / `egui` user interface library; built with `cargo build --release --target x86_64-pc-windows-gnu`), shipped in the release archive as `UltimateFix\studio\DPQuestStudio.exe`. It is not part of the DLL and does not touch the game's memory. It shows a quest as blocks on a canvas with the links between them, the properties of the selected step, and the game's own map of the town.
+DPQuest Studio is a separate Windows program written in Rust (`mod/studio/`, the `eframe` / `egui` user interface library; built with `cargo build --release --target x86_64-pc-windows-gnu`), shipped in the release archive as `UltimateFix\studio\DPQuestStudio.exe`. It is not part of the DLL and does not touch the game's own memory. It shows a quest as blocks on a canvas with the links between them, the properties of the selected step, and the game's own map of the town.
 
 "Open DPQuest Studio" in the F10 panel (Tools → quest editor) starts the local HTTP interface of section 20 if it is not running, then starts the program with `--port <n>` (and `--en` when the menu is in English). Started by hand, the program looks for the interface on the ports 47800 to 47809 by itself. Everything it does with the game goes through the same API the browser page uses:
 
@@ -620,6 +620,24 @@ DPQuest Studio is a separate Windows program written in Rust (`mod/studio/`, the
 | Stop | `POST /api/cmd?do=stop&slot=9` |
 
 So a quest sent from the Studio lives in **slot 9** of the mod, as `missions\mission9.ini`, and runs like any other. The server reads and writes the slots 1 to 9 only (any other slot number is taken as 1), so a quest file of slot 10 or above cannot be written through the API.
+
+### The game's picture in the Studio (after 1.0.1)
+
+The page "Game" shows the running game in the middle of the window, with a free camera flown from there. Status: **not run in the game yet**; the parts that do not need the game are tested on the host.
+
+**The way of a picture.** `POST /api/view` makes a named block of shared memory (`Local\UltimateFIXDP.View.<process number>`, layout in `src/viewblock.h`) and answers with the number. The Present hook (`src/modules/studio_view.cpp`, after the menu was drawn) then, for every picture the Studio has shown and at most about 40 times a second:
+
+1. stretches the back buffer into a small render target (`StretchRect`; no larger than the Studio's view, 1600x1000 at most);
+2. asks for its contents in a system-memory surface (`GetRenderTargetData`), one of three;
+3. locks that surface one or more frames later with `D3DLOCK_DONOTWAIT`, so the processor does not wait for the video card, and copies the rows into the next of three places of the block.
+
+A place has a sequence number that is 0 while it is written; the Studio compares it before and after copying. With the picture comes the matrix it was drawn with (`0x01481238`), and beside it the list of the characters near the player: type, resident number, place, heading, name. Nobody asks for pictures: nothing is copied. The render target is released before a device Reset.
+
+**The way back.** Numbers only: how far the mouse has gone, which keys are held, the speed, and three switches (free camera, stopped time, no interface). They are narrowed in `ViewRead` and applied in the camera hook of `freecam.cpp`, whichever window is in front. A counter that a thread of the Studio raises five times a second says that it is there; three seconds without it and a camera it took goes back to the game.
+
+**Choosing.** A click takes the nearest character whose upright box (18 units high) is under the pointer. Elsewhere it takes a place on the floor: the line of sight met with the level **York stands on**. No ray is cast into the game's collision, so on a slope or another storey the place is off by the difference in height.
+
+**Limits.** The game has to draw: in exclusive full screen it stops when another window is in front. `viewblock.h` and `studio/src/view.rs` describe the same bytes twice; `tests/test_viewblock.cpp` and `cargo test` compare both with `studio/tests/block.bin`.
 
 ### The `.dpquest` format
 
@@ -684,7 +702,7 @@ For mods, `dpquest` is one of the allowed kinds of file and `quests` one of the 
 | `src/modules/missions.cpp` | Quest file format and the step runner; quest files of slots 10 and up |
 | `src/dpquest.h` | The quest structure and the `.dpquest` reader |
 | `src/scenebuild.h` | A scene's shots into commands of the game's event language |
-| `studio/` | DPQuest Studio (Rust): `src/main.rs`, `src/model.rs`, `src/game.rs` |
+| `studio/` | DPQuest Studio (Rust): `src/main.rs`, `src/model.rs`, `src/game.rs`, `src/game_view.rs`, `src/view.rs` |
 | `src/modules/editor_server.cpp` | The local HTTP server, its API, the map tile reader |
 | `src/inflate.h` | zlib unpacking for map tiles |
 | `editor/index.html` | The editor page |

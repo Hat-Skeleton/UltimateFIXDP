@@ -724,6 +724,10 @@ void TwoAtStart();
 void TwoSettings();
 bool TwoStart();
 void TwoFrame();
+u32 StudioViewOpen();                 // studio_view.cpp: the game's picture for DPQuest Studio
+void StudioViewFrame(void* device);
+void StudioViewRelease();
+bool StudioSteer(float* yaw, float* pitch, float* forward, float* side, float* up, float* speed);
 bool TwoInputFront();                            // one of the two is in front (false with one window)
 bool TwoPlace(RECT* out);                        // where this window belongs (false with one window)
 bool NetTitleShown();                            // net_title.cpp: the main menu has been drawn
@@ -900,6 +904,7 @@ bool PanelEditOn();                                             // the panels ar
 bool HintArrow();                                               // the start card shows the mouse arrow (the menu is closed)
 float FrameStatsBottom();  // where the frame statistics panel ends when it sits in the top right corner, 0 = it is not there
 bool PanelRoom(float* right, float* top);  // where the measuring panels go while the menu is open; false = no room now
+void HideMenu();                                 // as F10 does, whatever window is open
 void CloseMenu();
 bool CompareActive();  // "before / after" is on: the game stands still so that both halves show one moment
 int TriggerPreview();  // the trigger row selected in the menu: 0 none, 1 shot, 2 aim, 3 gas, 4 brake

@@ -172,6 +172,7 @@ void __cdecl PreResetHook() {
         g_filter = kTexfLinear;
     }
     ui::ReleasePostResources();
+    StudioViewRelease();
     ((void(__cdecl*)())(uintptr_t)kPreResetTarget)();
     // The game tries the Reset again every 50 ms for as long as it fails, and nothing said so: the tries are counted here, with
     // how many references the back buffer still has after the game and the mod let go of theirs (above 0: somebody keeps one,
@@ -430,6 +431,7 @@ HRESULT WINAPI OurPresent(void* dev, const RECT* src, const RECT* dst, HWND wnd,
     if (windowThread && !src && !dst) TwoFrame();
     if (windowThread && !src && !dst) NetChatFrame(dev);
     if (windowThread && !src && !dst) SessionFrame(dev);  // after the menu: its notice box is drawn on top
+    if (windowThread && !src && !dst) StudioViewFrame(dev);  // the finished picture, for DPQuest Studio
     const u64 profLimit = TickNow();
     if (windowThread && !src && !dst) PacerBeforePresent();  // the 60 frames/s limit (mode 1), then the Present time is measured
     // The Present time must cover the scaled path too (the extra swap chain does the waiting for the video card and the screen).

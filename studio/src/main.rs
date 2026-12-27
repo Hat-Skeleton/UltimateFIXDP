@@ -4,7 +4,9 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod game;
+mod game_view;
 mod model;
+mod view;
 
 use eframe::egui::{self, pos2, vec2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use game::{Answer, GameState, Lists, Request};
@@ -67,6 +69,8 @@ struct Studio {
     map_centre: [f32; 2], // world x, z
     map_scale: f32,       // points per world unit
     map_followed: bool,
+    page: usize,                   // 0 the game's picture, 1 the blocks
+    world: game_view::GameView,
     map_drag: Option<(usize, u8)>, // a mark being dragged: (step, 0 character / 1 zone / 2 York's arrival)
 }
 
@@ -205,6 +209,8 @@ impl Studio {
             map_centre: [0.0, 0.0],
             map_scale: 0.05,
             map_followed: false,
+            page: if port != 0 { 0 } else { 1 }, // started from the game: its picture first
+            world: game_view::GameView::new(),
             map_drag: None,
         };
         if let Some(path) = open {
@@ -307,6 +313,7 @@ impl Studio {
             self.note(text);
             return;
         }
+        self.world.land();
         let _ = self.to_game.send(Request::Run { slot: STUDIO_SLOT, ini: self.quest.to_ini() });
     }
 
@@ -339,7 +346,9 @@ impl Studio {
                     self.game = Some(state);
                     self.waiting = false;
                 }
+                Answer::View(id) => self.world.connect(id),
                 Answer::Offline => {
+                    self.world.lost();
                     if self.game.take().is_some() {
                         let text = self.t("Гру відключено.", "The game is gone.").to_string();
                         self.note(text);
@@ -361,7 +370,7 @@ impl Studio {
                     self.note(text);
                 }
                 Answer::Failed(e) => {
-                    if !e.starts_with("map tile") && e != "lists" {
+                    if !e.starts_with("map tile") && e != "lists" && e != "view" {
                         self.note(format!("{}: {e}", self.t("Гра не відповіла", "The game did not answer")));
                     }
                 }
@@ -1220,7 +1229,7 @@ impl Studio {
     // ---- the log -----------------------------------------------------------------------------------------------
 
     fn log_panel(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::bottom("log").exact_height(190.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(16, 10)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| {
+        egui::TopBottomPanel::bottom("log").exact_height(if self.page == 0 { 120.0 } else { 190.0 }).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(16, 10)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| {
             let problems = self.quest.problems();
             ui.horizontal(|ui| {
                 let names = [self.t("Журнал гри", "Game log").to_string(), format!("{} ({})", self.t("Помилки", "Problems"), problems.len()), self.t("Тексти", "Texts").to_string()];
@@ -1288,6 +1297,9 @@ impl Studio {
     }
 
     fn canvas(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::top("canvas_tools").exact_height(46.0).frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 0)).stroke(Stroke::new(1.0_f32, HAIR))).show(ctx, |ui| {
+            ui.horizontal_centered(|ui| self.page_tabs(ui));
+        });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(CANVAS)).show(ctx, |ui| {
             let area = ui.available_rect_before_wrap();
             let background = ui.allocate_rect(area, Sense::click_and_drag());
@@ -1475,7 +1487,11 @@ impl eframe::App for Studio {
         self.left_panel(ctx);
         self.right_panel(ctx);
         self.log_panel(ctx);
-        self.canvas(ctx);
+        if self.page == 0 {
+            self.game_page(ctx);
+        } else {
+            self.canvas(ctx);
+        }
 
         // --screenshot: a picture of the window after a few frames, then the program ends (for checking the look)
         if let Some(path) = self.screenshot.clone() {
@@ -1503,12 +1519,16 @@ fn main() -> eframe::Result {
     let mut open = None;
     let mut screenshot = None;
     let mut english = false;
+    #[cfg(not(windows))]
+    let mut block: Option<PathBuf> = None; // --view FILE: a filled block in place of the game's, for a look at the page "Game"
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--port" => port = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
             "--en" => english = true,
+            #[cfg(not(windows))]
+            "--view" => block = args.next().map(PathBuf::from),
             _ => open = Some(PathBuf::from(arg)),
         }
     }
@@ -1519,5 +1539,14 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_title("DPQuest Studio").with_inner_size([1280.0, 800.0]).with_min_inner_size([1000.0, 620.0]).with_maximized(!shot),
         ..Default::default()
     };
-    eframe::run_native("DPQuest Studio", options, Box::new(move |cc| Ok(Box::new(Studio::new(cc, port, open, screenshot, english)))))
+    eframe::run_native("DPQuest Studio", options, Box::new(move |cc| {
+        #[allow(unused_mut)]
+        let mut studio = Studio::new(cc, port, open, screenshot, english);
+        #[cfg(not(windows))]
+        if let Some(file) = block {
+            studio.page = 0;
+            studio.world.demo(&file);
+        }
+        Ok(Box::new(studio))
+    }))
 }
