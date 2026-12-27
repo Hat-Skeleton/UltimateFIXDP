@@ -23,13 +23,17 @@ of each vertex and its weights (every new vertex takes them from the nearest ver
 vertex colours and second texture coordinates (same rule), materials, flags, nodes, collision, physics shapes.
 
 `smooth` refines the meshes of one level of detail (0, the nearest, unless --lod says otherwise; --only keeps to the
-meshes whose names hold one of the texts). Every triangle is cut into four at the middles of its edges, and a middle is
-moved off the straight edge onto the curve that the normals at the two ends describe (the edge curve of a PN triangle),
-so outlines get rounder while every original vertex stays where it was. A middle is left on the straight edge where
-the surface ends (an edge with one triangle) and next to a vertex whose normals disagree (a hard edge); --flat leaves
-all of them there. A new vertex gets the mean of its two ends for texture coordinates, normal, tangent and colour, and
-the two ends' bones with their weights joined (the heaviest ones the mesh has room for, made to add up to 100). Two
-meshes that meet stay closed: a middle is worked out from the place alone, the same for every mesh.
+meshes whose names hold one of the texts). Every triangle is cut into four at the middles of its edges, and a middle
+leaves its straight edge by as much as the smooth surface that the mesh describes (its Loop subdivision surface) rises
+over its own chord there, so outlines get rounder while every original vertex stays where it was. Edges that stay
+sharp: where the model's normals say so (two triangles use normals more than 30 degrees apart at an end), where the
+surface folds by more than 60 degrees, and where it ends; a line of such edges is rounded along itself only, and its
+corners (a turn of more than 60 degrees, three sharp edges at a point) do not move. A middle never slides along its
+edge, leaves it by a fifth of the edge's length at most, and is pulled back where a new triangle would turn over;
+--flat leaves all middles on their edges. A new vertex gets the mean of its two ends for texture coordinates, normal,
+tangent and colour, and the two ends' bones with their weights joined (the heaviest ones the mesh has room for, made
+to add up to 100). Meshes that meet stay closed: the vertices of all chosen meshes at one point are one place of one
+surface, and a place that a mesh left alone also uses does not move, nor does an edge between two such places bend.
 A skinned model that keeps its positions as 16-bit numbers (kind C of the format; a figure's head then lies on a grid
 of 1/64 of a unit, more than the refinement moves a point) is first rewritten with 32-bit positions (kind B, which the
 game's own models of the same sort also use); --halves keeps the 16-bit positions.
@@ -1017,94 +1021,257 @@ def to_float_positions(m):
     return True
 
 
+SHARP_TURN_COS = -0.5     # a sharp line that turns by more than 60 degrees at a point makes the point a corner
+
+
+def loop_beta(n):
+    """Loop's weight of one neighbour when a point with n neighbours is refined."""
+    if n == 3:
+        return 3.0 / 16
+    return (5.0 / 8 - (3.0 / 8 + 0.25 * math.cos(2 * math.pi / n)) ** 2) / n
+
+
+class Surface:
+    """The chosen meshes as the control mesh of one Loop subdivision surface. `pos`: the places (the vertices of all
+    the meshes that lie at one point are one place); `tris`: the triangles between places; `crease`: the edges that
+    stay sharp (given ones, and every edge that has not exactly two triangles); `corner`: the places that never move
+    (given ones, a place where three or more sharp edges meet or a sharp line turns sharply, a place with no surface
+    round it: a vertex that no triangle uses). The other places on a sharp line slide along it only; the rest are smooth."""
+
+    def __init__(self, pos, tris, crease, corner):
+        self.pos, self.tris = pos, tris
+        self.opp = {}
+        for t in tris:
+            for u, v, w in ((t[0], t[1], t[2]), (t[1], t[2], t[0]), (t[2], t[0], t[1])):
+                self.opp.setdefault((u, v) if u < v else (v, u), []).append(w)
+        self.crease = set(e for e in crease if e in self.opp) | set(e for e, o in self.opp.items() if len(o) != 2)
+        self.nbr = [[] for _ in pos]
+        self.line = [[] for _ in pos]
+        for u, v in self.opp:
+            self.nbr[u].append(v)
+            self.nbr[v].append(u)
+        for u, v in self.crease:
+            self.line[u].append(v)
+            self.line[v].append(u)
+        self.kind = []                      # 0 smooth, 1 on a sharp line, 2 corner
+        for i in range(len(pos)):
+            c = self.line[i]
+            if i in corner or len(c) > 2 or len(self.nbr[i]) < 3:
+                k = 2
+            elif len(c) == 2:
+                d1, d2 = normalize(sub(pos[c[0]], pos[i])), normalize(sub(pos[c[1]], pos[i]))
+                k = 2 if dot(d1, d2) > SHARP_TURN_COS else 1
+            else:
+                k = 0
+            self.kind.append(k)
+        self.corner = set(i for i, k in enumerate(self.kind) if k == 2)
+
+    def limit(self):
+        """Where each place ends up on the finished surface."""
+        out = []
+        for i, p in enumerate(self.pos):
+            k = self.kind[i]
+            if k == 2:
+                out.append(p)
+            elif k == 1:
+                q, r = self.pos[self.line[i][0]], self.pos[self.line[i][1]]
+                out.append(tuple(p[j] * (2.0 / 3) + (q[j] + r[j]) / 6 for j in range(3)))
+            else:
+                ns = self.nbr[i]
+                n = len(ns)
+                w = 3.0 / (8 * loop_beta(n))
+                out.append(tuple((p[j] * w + sum(self.pos[q][j] for q in ns)) / (w + n) for j in range(3)))
+        return out
+
+    def refine(self, flat=False):
+        """One step: (the finer surface, the place made on each edge). Old places keep their numbers."""
+        pos = []
+        for i, p in enumerate(self.pos):
+            k = 2 if flat else self.kind[i]
+            if k == 2:
+                pos.append(p)
+            elif k == 1:
+                q, r = self.pos[self.line[i][0]], self.pos[self.line[i][1]]
+                pos.append(tuple(p[j] * 0.75 + (q[j] + r[j]) / 8 for j in range(3)))
+            else:
+                ns = self.nbr[i]
+                bt = loop_beta(len(ns))
+                pos.append(tuple(p[j] * (1 - len(ns) * bt) + bt * sum(self.pos[q][j] for q in ns) for j in range(3)))
+        made = {}
+        crease = set()
+        for e in sorted(self.opp):
+            o = self.opp[e]
+            pa, pb = self.pos[e[0]], self.pos[e[1]]
+            i = made[e] = len(pos)
+            if flat or e in self.crease:
+                pos.append(tuple((pa[j] + pb[j]) / 2 for j in range(3)))
+            else:
+                pc, pd = self.pos[o[0]], self.pos[o[1]]
+                pos.append(tuple((pa[j] + pb[j]) * 0.375 + (pc[j] + pd[j]) * 0.125 for j in range(3)))
+            if e in self.crease:
+                crease.add((e[0], i))
+                crease.add((e[1], i))
+        tris = []
+        for a, b, c in self.tris:
+            ab = made[(a, b) if a < b else (b, a)]
+            bc = made[(b, c) if b < c else (c, b)]
+            ca = made[(c, a) if c < a else (a, c)]
+            tris += [tuple(sorted(t)) for t in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))]
+        return Surface(pos, tris, crease, self.corner), made
+
+
+FOLD_COS = math.cos(math.radians(60.0))     # two triangles that meet at a sharper fold than this make a sharp edge
+ROUND_CAP = 0.2           # a new point leaves its edge by at most this part of the edge's length (a quarter circle: 0.207)
+UPRIGHT_COS = 0.2         # a new triangle may lean away from the triangle it was cut from by no more than this cosine allows
+
+
 def smooth_once(m, ks, flat=False):
-    """One refinement of the meshes numbered ks. Original vertices keep their numbers and values."""
+    """Cut every triangle of the meshes numbered ks in four. A new point leaves the middle of its edge by as much
+    as the Loop surface of the mesh rises over its own chord there, with three limits: the point does not slide
+    along its edge (its texture place and weights are the edge's middle), it leaves the edge by ROUND_CAP of the
+    edge's length at most, and it is pulled back where a new triangle would turn over. Original vertices keep
+    their numbers and their values. Returns (the largest distance of a new point from its straight edge, how many
+    new points were held back)."""
     skinned = bool(m.skin)
     halfpos = bool(skinned and m.stride0 == 20)
     uvk = 4 if halfpos else 3
     rest = uvk + 2
     store = half if halfpos else f32
-    # places: vertices of all the meshes that lie at one point are one place
-    place, ppos, pnormals, vplace = {}, [], [], {}
+    # places
+    place, ppos, vplace = {}, [], {}
     for k in ks:
-        x = m.meshes[k]
         got = []
-        for i, v in enumerate(x.verts0):
-            key = v[:3]
-            g = place.get(key)
+        for v in m.meshes[k].verts0:
+            g = place.get(v[:3])
             if g is None:
-                g = place[key] = len(ppos)
-                ppos.append(key)
-                pnormals.append([])
-            if x.verts1 and all(math.isfinite(c) for c in x.verts1[i][:3]):
-                pnormals[g].append(x.verts1[i][:3])
+                g = place[v[:3]] = len(ppos)
+                ppos.append(v[:3])
             got.append(g)
         vplace[k] = got
-    pn = []
-    for ns in pnormals:
-        n = None
-        if ns:
-            tot = (sum(q[0] for q in ns), sum(q[1] for q in ns), sum(q[2] for q in ns))
-            if dot(tot, tot) > 1e-12:
-                n = normalize(tot)
-                if min(dot(n, normalize(q)) for q in ns) < HARD_COS:
-                    n = None
-        pn.append(n)
-    tris = {k: m.meshes[k].triangles() for k in ks}
-    use = {}
+    # a place that a mesh left as it is also uses must not move, or the two would part
+    lod = m.meshes[ks[0]].lod
+    fixed = set()
+    for k, x in enumerate(m.meshes):
+        if k not in ks and x.lod == lod:
+            drawn = set(i for t in x.triangles() for i in t)
+            fixed.update(place[x.verts0[i][:3]] for i in drawn if x.verts0[i][:3] in place)
+    # triangles between places; an edge is sharp when the two triangles on it use different normals at an end
+    mtris = {k: m.meshes[k].triangles() for k in ks}
+    tris, seen, hard, faces = set(), {}, set(), {}
     for k in ks:
-        g = vplace[k]
-        for a, b, c in tris[k]:
-            for u, v in ((a, b), (b, c), (c, a)):
-                e = (g[u], g[v]) if g[u] < g[v] else (g[v], g[u])
-                use[e] = use.get(e, 0) + 1
-    middle = {}
-
-    def mid_place(ga, gb):
-        e = (ga, gb) if ga < gb else (gb, ga)
-        p = middle.get(e)
-        if p is None:
-            p1, p2 = ppos[e[0]], ppos[e[1]]
-            p = [(p1[i] + p2[i]) / 2 for i in range(3)]
-            if not flat and use.get(e, 0) >= 2:
-                d = sub(p2, p1)
-                off = [0.0, 0.0, 0.0]
-                for n, w in ((pn[e[0]], dot(d, pn[e[0]]) if pn[e[0]] else 0.0),
-                             (pn[e[1]], -dot(d, pn[e[1]]) if pn[e[1]] else 0.0)):
-                    if n:
-                        for i in range(3):
-                            off[i] -= w * n[i] / 8
-                # (unit normals cannot move a middle by more than an eighth of the edge's length)
-                p = [p[i] + off[i] for i in range(3)]
-            p = middle[e] = tuple(store(c) for c in p)
-        return p
-
+        x, g = m.meshes[k], vplace[k]
+        for t in mtris[k]:
+            gt = (g[t[0]], g[t[1]], g[t[2]])
+            if len(set(gt)) == 3 and tuple(sorted(gt)) not in tris:
+                tris.add(tuple(sorted(gt)))
+                fn = cross(sub(ppos[gt[1]], ppos[gt[0]]), sub(ppos[gt[2]], ppos[gt[0]]))
+                if dot(fn, fn) > 1e-24:
+                    fn = normalize(fn)
+                    for u, v in ((gt[0], gt[1]), (gt[1], gt[2]), (gt[2], gt[0])):
+                        faces.setdefault((u, v) if u < v else (v, u), []).append(fn)
+            for u, v in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                if g[u] == g[v]:
+                    continue
+                if g[u] > g[v]:
+                    u, v = v, u
+                e = (g[u], g[v])
+                if e[0] in fixed and e[1] in fixed:
+                    hard.add(e)
+                if not x.verts1:
+                    continue
+                nu, nv = x.verts1[u][:3], x.verts1[v][:3]
+                if not all(math.isfinite(c) for c in nu + nv):
+                    continue
+                rec = (normalize(nu), normalize(nv))
+                old = seen.get(e)
+                if old is None:
+                    seen[e] = rec
+                elif dot(old[0], rec[0]) < HARD_COS or dot(old[1], rec[1]) < HARD_COS:
+                    hard.add(e)
+    # ... and when the surface itself folds there
+    for e, fs in faces.items():
+        if len(fs) == 2 and dot(fs[0], fs[1]) < FOLD_COS:
+            hard.add(e)
+    tris = sorted(tris)
+    surf = Surface(list(ppos), tris, hard, fixed)
+    finer, made = surf.refine(flat)
+    lim = finer.pos if flat else finer.limit()      # the first len(ppos) of them: where the original places ended up
+    # the new points: off the edge only, and not too far
+    mids, move, held = {}, {}, set()
+    for e, i in made.items():
+        pa, pb = ppos[e[0]], ppos[e[1]]
+        mid = mids[i] = tuple((pa[j] + pb[j]) / 2 for j in range(3))
+        d = tuple(lim[i][j] - (lim[e[0]][j] + lim[e[1]][j]) / 2 for j in range(3))     # the surface over its own chord
+        ed = sub(pb, pa)
+        l2 = dot(ed, ed)
+        if l2 > 0:
+            along = dot(d, ed) / l2
+            d = tuple(d[j] - along * ed[j] for j in range(3))
+        n, cap = math.sqrt(dot(d, d)), ROUND_CAP * math.sqrt(l2)
+        if n > cap:
+            d = tuple(c * cap / n for c in d)
+            held.add(i)
+        move[i] = d
+    # no new triangle may turn over
+    rounds = 0
+    while not flat:
+        bad = set()
+        for a, b, c in tris:
+            pn = cross(sub(ppos[b], ppos[a]), sub(ppos[c], ppos[a]))
+            pl = math.sqrt(dot(pn, pn))
+            if pl < 1e-12:
+                continue
+            ab, bc, ca = made[(a, b)], made[(b, c)], made[(a, c)]
+            if not (any(move[ab]) or any(move[bc]) or any(move[ca])):
+                continue
+            qa, qb, qc = ppos[a], ppos[b], ppos[c]
+            qab, qbc, qca = (tuple(mids[i][j] + move[i][j] for j in range(3)) for i in (ab, bc, ca))
+            for u, v, w in ((qa, qab, qca), (qab, qb, qbc), (qca, qbc, qc), (qab, qbc, qca)):
+                cn = cross(sub(v, u), sub(w, u))
+                cl = math.sqrt(dot(cn, cn))
+                if cl < 1e-14 or dot(cn, pn) < UPRIGHT_COS * cl * pl:
+                    bad.update((ab, bc, ca))
+                    break
+        if not bad:
+            break
+        held |= bad
+        for i in bad:
+            move[i] = tuple(c * 0.5 for c in move[i]) if rounds < 4 else (0.0, 0.0, 0.0)
+        rounds += 1
+    final = {i: tuple(mids[i][j] + move[i][j] for j in range(3)) for i in mids}
+    off = max([math.sqrt(dot(d, d)) for d in move.values()] or [0.0])
     for k in ks:
-        x = m.meshes[k]
-        g = vplace[k]
-        v0, v1 = list(x.verts0), list(x.verts1)
-        extra = len(x.extra1) // len(x.verts0) if x.verts0 and x.extra1 else 0
+        x, g = m.meshes[k], vplace[k]
+        v0, v1 = x.verts0, x.verts1
+        extra = len(x.extra1) // len(v0) if v0 and x.extra1 else 0
         tails = [x.extra1]
         idle = {}
-        for v in x.verts0:
-            if skinned:
+        if skinned:
+            for v in v0:
                 for i in range(3):
                     if not v[rest + 4 + i]:
                         idle[v[rest + i]] = idle.get(v[rest + i], 0) + 1
         filler = max(idle, key=idle.get) if idle else 0
-        made = {}
+        mine = {}
 
         def mid(a, b):
             e = (a, b) if a < b else (b, a)
-            i = made.get(e)
+            i = mine.get(e)
             if i is not None:
                 return i
             va, vb = v0[e[0]], v0[e[1]]
-            p = mid_place(g[e[0]], g[e[1]])
+            ga, gb = g[e[0]], g[e[1]]
+            gm = made.get((ga, gb) if ga < gb else (gb, ga))
+            if ga == gb:
+                p = va[:3]
+            elif gm is None:            # an edge of triangles with no area only (two corners at one place): no surface there
+                p = tuple(store((va[j] + vb[j]) / 2) for j in range(3))
+            else:
+                p = tuple(store(c) for c in final[gm])
             uv = (half((va[uvk] + vb[uvk]) / 2), half((va[uvk + 1] + vb[uvk + 1]) / 2))
             tail = join_weights(va[rest:], vb[rest:], x.weights, filler) if skinned else va[rest:]
-            i = made[e] = len(v0)
-            v0.append(p + ((0.0,) if halfpos else ()) + uv + tail)
+            i = mine[e] = len(v0)
+            v0.append(p + va[3:uvk] + uv + tail)
             if v1:
                 wa, wb = v1[e[0]], v1[e[1]]
                 n = (wa[0] + wb[0], wa[1] + wb[1], wa[2] + wb[2])
@@ -1118,14 +1285,15 @@ def smooth_once(m, ks, flat=False):
             return i
 
         out = []
-        for a, b, c in tris[k]:
+        for a, b, c in mtris[k]:
             ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
             out += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
         if len(v0) >= RESTART:
             raise XmdError("mesh %s: %d vertices after the refinement, a mesh holds at most 65534" % (x.name, len(v0)))
-        x.verts0, x.verts1, x.extra1 = v0, v1, b"".join(tails)
+        x.extra1 = b"".join(tails)
         x.strip = stripify(out)
         m.set_bounds(x)
+    return off, len(held)
 
 
 def cmd_smooth(path, out, levels=1, lod=None, only=None, flat=False, halves=False):
@@ -1142,8 +1310,10 @@ def cmd_smooth(path, out, levels=1, lod=None, only=None, flat=False, halves=Fals
         raise XmdError("--levels is 1, 2 or 3")
     exact = m.box_is_union()
     before = {k: (len(m.meshes[k].verts0), len(m.meshes[k].triangles())) for k in ks}
+    off, held = 0.0, 0
     for _ in range(levels):
-        smooth_once(m, ks, flat)
+        o, h = smooth_once(m, ks, flat)
+        off, held = max(off, o), held + h
     for k in ks:
         x = m.meshes[k]
         print("  %-20s vertices %5d -> %5d, triangles %5d -> %5d, indices %d" %
@@ -1156,8 +1326,8 @@ def cmd_smooth(path, out, levels=1, lod=None, only=None, flat=False, halves=Fals
         raise XmdError("the result would be refused by the mod (%s); nothing written" % bad)
     with open(out, "wb") as f:
         f.write(data)
-    print("%s: %d meshes refined, %d -> %d triangles, %d bytes" %
-          (out, len(ks), sum(b[1] for b in before.values()), sum(len(m.meshes[k].triangles()) for k in ks), len(data)))
+    print("%s: %d meshes refined, %d -> %d triangles, a new point at most %.4f off its straight edge, %d held back, %d bytes" %
+          (out, len(ks), sum(b[1] for b in before.values()), sum(len(m.meshes[k].triangles()) for k in ks), off, held, len(data)))
 
 
 # ---- glTF ----

@@ -7,7 +7,8 @@
 Checks: the made-up model is rebuilt to the same bytes; its triangles survive OBJ export and import; a changed OBJ (moved
 points, more triangles) is imported with bones, weights and colours taken from the nearest original vertex, new strips, new
 boxes and counts; the strip builder returns exactly the triangles it was given; `smooth` makes four triangles of one, keeps
-the old vertices, keeps a closed thing closed and joins the weights; every rule of the validator refuses the damage aimed at it. With OUT.XMD the made-up model is also written there (tests/test_xmdcheck.cpp reads it).
+the old vertices, keeps a closed thing closed, rounds a ball and an open rim, leaves folds, corners and a seam with an
+unchosen mesh alone, holds a new point within its limit and joins the weights; every rule of the validator refuses the damage aimed at it. With OUT.XMD the made-up model is also written there (tests/test_xmdcheck.cpp reads it).
 """
 import contextlib, io, math, os, random, shutil, struct, sys, tempfile
 
@@ -96,6 +97,86 @@ def made_up(skin=2, colour=True, uv2=True, collision=True):
         m.cattrs = [0x31, 0, 0, 0, 4, 0x31, 0, 0, 0, 4]
         m.groups = [(-1, 0, 6, 0, 0)]
     return m
+
+
+def points(pts):
+    """Vertices for made-up points: one a point, the normal pointing away from the middle."""
+    mid = (0.0, 2.0, 0.0)
+    v0, v1 = [], []
+    for p in pts:
+        nrm = xmd.normalize(xmd.sub(p, mid))
+        uv = (0.5 + math.atan2(nrm[2], nrm[0]) / (2 * math.pi), 0.5 - nrm[1] / 2)
+        bones = (1, 0, 0, 0) if p[1] > 2 else (0, 1, 0, 0)
+        v0.append((p[0], p[1], p[2], 0.0, uv[0], uv[1]) + bones + (100, 0, 0, 0))
+        v1.append(nrm + (1.0, 0.0, 0.0) + (uv[0] * 0.5, uv[1] * 0.5) + (200, 200, 200, 255))
+    return v0, v1
+
+
+def reshape(m, pts, tris):
+    """Give the made-up model's mesh other points."""
+    x = m.meshes[0]
+    x.verts0, x.verts1 = points(pts)
+    x.strip = xmd.stripify(tris)
+    m.set_bounds(x)
+    m.set_model_bounds(True)
+    return m
+
+
+def add_mesh(m, pts, tris):
+    """A second mesh, named _02_REST, with points of its own."""
+    xa = m.meshes[0]
+    x = xmd.Mesh()
+    x.name_raw = b"_02_REST".ljust(14, b"\0")
+    x.material, x.unk10, x.node, x.flags = xa.material, xa.unk10, xa.node, xa.flags
+    x.palette, x.weights, x.tail = xa.palette, xa.weights, xa.tail
+    x.verts0, x.verts1 = points(pts)
+    x.extra1, x.asis = b"", {}
+    x.center = x.extent = (0.0, 0.0, 0.0)
+    x.radius = 0.0
+    x.strip = xmd.stripify(tris)
+    m.meshes.append(x)
+    m.set_bounds(x)
+    m.set_model_bounds(True)
+    return m
+
+
+def ball(squeezed, faceted=False):
+    """Twenty triangles round the point (0, 2, 0), every corner at the distance 1; `squeezed`: one corner is moved
+    next to another, which leaves one very short edge between long ones."""
+    f = (1 + math.sqrt(5)) / 2
+    pts = [(-1, f, 0), (1, f, 0), (-1, -f, 0), (1, -f, 0), (0, -1, f), (0, 1, f), (0, -1, -f), (0, 1, -f), (f, 0, -1), (f, 0, 1), (-f, 0, -1), (-f, 0, 1)]
+    tris = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+            (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    pts = [xmd.normalize(p) for p in pts]
+    if squeezed:
+        pts[1] = xmd.normalize(tuple(pts[0][i] * 0.97 + pts[1][i] * 0.03 for i in range(3)))
+    pts = [(p[0], p[1] + 2.0, p[2]) for p in pts]
+    if not faceted:
+        return reshape(made_up(3), pts, tris)
+    m = reshape(made_up(3), [pts[i] for t in tris for i in t], [(i * 3, i * 3 + 1, i * 3 + 2) for i in range(len(tris))])
+    x = m.meshes[0]
+    for i in range(len(tris)):
+        a, b, c = (x.verts0[i * 3 + j][:3] for j in range(3))
+        nrm = tuple(v * xmd.FRONT for v in xmd.normalize(xmd.cross(xmd.sub(b, a), xmd.sub(c, a))))
+        for j in range(3):
+            x.verts1[i * 3 + j] = nrm + x.verts1[i * 3 + j][3:]
+    return m
+
+
+def tube(sides):
+    """An open tube round the Y axis, radius 1, from y = 1 to y = 3."""
+    pts = [(math.cos(2 * math.pi * i / sides), y, math.sin(2 * math.pi * i / sides)) for y in (1.0, 3.0) for i in range(sides)]
+    tris = []
+    for i in range(sides):
+        j = (i + 1) % sides
+        tris += [(i, sides + i, j), (j, sides + i, sides + j)]
+    return reshape(made_up(3), pts, tris)
+
+
+def fan(sides):
+    """A flat fan of triangles round the point (0, 2, 0), radius 1, looking up."""
+    pts = [(0.0, 2.0, 0.0)] + [(math.cos(2 * math.pi * i / sides), 2.0, math.sin(2 * math.pi * i / sides)) for i in range(sides)]
+    return reshape(made_up(3), pts, [(0, 1 + (i + 1) % sides, 1 + i) for i in range(sides)])
 
 
 def soup(m, x):
@@ -345,8 +426,8 @@ def run(tmp, quiet):
                 check(all(sum(1 for w in v[k + 4:k + 8] if w) <= skin for v in xb.verts0), "a new vertex has more weights than the mesh")
             check(all(abs(math.sqrt(sum(c * c for c in v[:3])) - 1) < 2e-3 for v in xb.verts1), "a new normal is not unit")
             check(all(v[8:12] in [(200 - 5 * j,) * 3 + (255,) for j in range(8)] for v in xb.verts1), "colours of new vertices are means")
-    # a round thing: the same box with normals that point away from its middle. The new points go outwards, never past
-    # the corners, and the two triangles on an edge still meet
+    # the same box with normals that point away from its middle: its folds are sharper than 60 degrees, so it stays a
+    # box whatever the normals say
     rm = made_up(3)
     rx = rm.meshes[0]
     mid = (0.0, 2.0, 0.0)
@@ -354,47 +435,242 @@ def run(tmp, quiet):
     src3 = os.path.join(tmp, "R.XMD")
     with open(src3, "wb") as f:
         f.write(rm.build())
-    for flat in (False, True):
-        dst = os.path.join(tmp, "R_out.XMD")
-        xmd.cmd_smooth(src3, dst, 2, None, None, flat, False)
-        rb = xmd.load(dst)
-        ps = rb.positions(rb.meshes[0])
-        far = [math.sqrt(sum((pp[i] - mid[i]) ** 2 for i in range(3))) for pp in ps]
-        corner = math.sqrt(1 + 4 + 1)
-        check(len(rb.meshes[0].triangles()) == 192, "two levels make sixteen triangles of one")
-        check(all(n == 2 for n in edge_use(rb).values()), "the round box is no longer closed (flat %s)" % flat)
-        check(max(far) <= corner + 1e-4, "a new point lies further out than the corners (flat %s)" % flat)
-        on_faces = all(any(abs(abs(pp[i] - mid[i]) - (2.0 if i == 1 else 1.0)) < 1e-5 for i in range(3)) for pp in ps)
-        check(on_faces == flat, "flat %s: the new points %s the box's faces" % (flat, "left" if flat else "stayed on"))
-        # every triangle still looks outwards
-        tri_out = 0
-        for t in rb.meshes[0].triangles():
-            pa, pb, pc = (ps[i] for i in t)
+    dst = os.path.join(tmp, "R_out.XMD")
+    xmd.cmd_smooth(src3, dst, 2, None, None, False, False)
+    rb = xmd.load(dst)
+    ps = rb.positions(rb.meshes[0])
+    check(len(rb.meshes[0].triangles()) == 192, "two levels make sixteen triangles of one")
+    check(all(any(abs(abs(pp[i] - mid[i]) - (2.0 if i == 1 else 1.0)) < 1e-5 for i in range(3)) for pp in ps),
+          "a box with soft normals did not stay a box")
+
+    def outward(mm):
+        xx = mm.meshes[0]
+        pp = mm.positions(xx)
+        n = 0
+        for t in xx.triangles():
+            pa, pb, pc = (pp[i] for i in t)
             nrm = xmd.cross(xmd.sub(pb, pa), xmd.sub(pc, pa))
             cen = tuple((pa[i] + pb[i] + pc[i]) / 3 - mid[i] for i in range(3))
-            tri_out += xmd.dot(nrm, cen) * xmd.FRONT > 0
-        check(tri_out == 192, "smooth turned %d triangles inside out (flat %s)" % (192 - tri_out, flat))
-        if not flat:
-            centre_of_face = min(far[24:])
-            check(centre_of_face > 1.0 + 0.05, "the round box did not swell (nearest new point %.3f from the middle)" % centre_of_face)
-    # an open thing: the round box without its top. The edges round the hole have one triangle each, and their new points
-    # stay on the straight edge, while the edges below still swell
-    om = xmd.load(src3)
-    ox = om.meshes[0]
-    keep = [t for t in ox.triangles() if not all(ox.verts0[i][1] > 3.9 for i in t)]
-    check(len(keep) == 10, "the box without its top has ten triangles")
-    ox.strip = xmd.stripify(keep)
-    src4 = os.path.join(tmp, "OPEN.XMD")
-    with open(src4, "wb") as f:
-        f.write(om.build())
-    dst = os.path.join(tmp, "OPEN_out.XMD")
-    xmd.cmd_smooth(src4, dst, 1, None, None, False, False)
-    ob = xmd.load(dst)
-    ops = ob.positions(ob.meshes[0])
-    rim = [pp for pp in ops[24:] if abs(pp[1] - 4.0) < 1e-6]
-    check(len(rim) >= 4 and all(abs(abs(pp[0]) - 1.0) < 1e-6 or abs(abs(pp[2]) - 1.0) < 1e-6 for pp in rim), "a point on an open edge left the edge: %s" % (rim,))
-    check(any(abs(pp[1]) < 1e-6 and (abs(pp[0]) > 1.0 + 1e-3 or abs(pp[2]) > 1.0 + 1e-3) for pp in ops[24:]) or
-          any(pp[1] < -1e-3 for pp in ops[24:]), "the closed part of the open box did not swell")
+            n += xmd.dot(nrm, cen) * xmd.FRONT > 0
+        return n
+
+    def new_points(flat_model, model, old):
+        """(distance from the straight edge's middle, the edge's length, how far it slid along the edge) of every new
+    point of a one-level result."""
+        gx, yx = flat_model.meshes[0], model.meshes[0]
+        gp, yp = flat_model.positions(gx), model.positions(yx)
+        out = {}
+        for t in gx.triangles():
+            was = [i for i in t if i < old]
+            if len(was) == 1:
+                for i in t:
+                    if i >= old:
+                        ed = xmd.normalize(xmd.sub(gp[i], gp[was[0]]))
+                        out[i] = (math.dist(yp[i], gp[i]), 2 * math.dist(gp[i], gp[was[0]]), abs(xmd.dot(xmd.sub(yp[i], gp[i]), ed)))
+        return out
+
+    # a round thing: a ball of twenty triangles (its folds are 42 degrees). The new points go outwards, never past
+    # the ball the corners lie on, the triangles keep looking outwards and the thing stays closed
+    for squeezed in (False, True):
+        src5 = os.path.join(tmp, "BALL.XMD")
+        with open(src5, "wb") as f:
+            f.write(ball(squeezed).build())
+        b0 = xmd.load(src5)
+        check(xmd.problem(b0.build()) is None and outward(b0) == 20, "the made-up ball is sound")
+        res = {}
+        for flat in (False, True):
+            for levels in (1, 2):
+                dst = os.path.join(tmp, "BALL_out.XMD")
+                xmd.cmd_smooth(src5, dst, levels, None, None, flat, False)
+                bb = res[flat, levels] = xmd.load(dst)
+                nt = 20 * 4 ** levels
+                check(len(bb.meshes[0].triangles()) == nt, "the ball has %d triangles after %d level(s)" % (nt, levels))
+                check(all(n == 2 for n in edge_use(bb).values()), "the ball is no longer closed (flat %s)" % flat)
+                check(outward(bb) == nt, "smooth turned %d triangles of the ball inside out (flat %s, squeezed %s)" % (nt - outward(bb), flat, squeezed))
+                far = [math.dist(pp, mid) for pp in bb.positions(bb.meshes[0])]
+                check(max(far) <= (1.01 if squeezed else 1.002), "a new point lies outside the ball (flat %s): %.4f" % (flat, max(far)))
+        moved = new_points(res[True, 1], res[False, 1], 12)
+        check(len(moved) == 30, "a ball of twenty triangles has thirty edges, got %d new points" % len(moved))
+        check(all(d <= xmd.ROUND_CAP * e + 1e-6 for d, e, _ in moved.values()), "a new point left its edge by more than the limit allows")
+        check(all(al < 1e-5 for _, _, al in moved.values()), "a new point slid along its edge: %.5f" % max(al for _, _, al in moved.values()))
+        if squeezed:
+            short = [d / e for d, e, _ in moved.values() if e < 0.1]
+            check(len(short) == 1 and short[0] > xmd.ROUND_CAP * 0.99, "the squeezed ball's short edge should be held at the limit: %s" % short)
+        else:
+            f1 = [math.dist(pp, mid) for pp in res[False, 1].positions(res[False, 1].meshes[0])][12:]
+            g1 = [math.dist(pp, mid) for pp in res[True, 1].positions(res[True, 1].meshes[0])][12:]
+            check(min(f1) > max(g1) + 0.05, "the ball did not swell: new points %.3f from the middle, %.3f when flat" % (min(f1), max(g1)))
+            check(all(d < 0.12 * e for d, e, _ in moved.values()), "no point of the even ball should come near the limit")
+    # the ball with a vertex of its own for every corner of every triangle and the triangle's normal in it: the
+    # model says its edges are hard (the normals at a place are 42 degrees apart), and it stays as it is
+    src8 = os.path.join(tmp, "FACETS.XMD")
+    with open(src8, "wb") as f:
+        f.write(ball(False, True).build())
+    fo, ff = os.path.join(tmp, "FACETS_out.XMD"), os.path.join(tmp, "FACETS_flat.XMD")
+    xmd.cmd_smooth(src8, fo, 1, None, None, False, False)
+    xmd.cmd_smooth(src8, ff, 1, None, None, True, False)
+    fa, fb = xmd.load(fo), xmd.load(ff)
+    check(len(fa.meshes[0].triangles()) == 80 and fa.positions(fa.meshes[0]) == fb.positions(fb.meshes[0]), "a ball with hard normals should stay as it is")
+    # an open thing: a tube of twelve sides. Its two rims are lines of open edges that turn by 30 degrees: their new
+    # points stay in the rim's plane and go outwards, the round curve through the rim's corners
+    src6 = os.path.join(tmp, "TUBE.XMD")
+    with open(src6, "wb") as f:
+        f.write(tube(12).build())
+    t0 = xmd.load(src6)
+    check(xmd.problem(t0.build()) is None and sum(1 for n in edge_use(t0).values() if n == 1) == 24, "the made-up tube is sound")
+    dst = os.path.join(tmp, "TUBE_out.XMD")
+    xmd.cmd_smooth(src6, dst, 1, None, None, False, False)
+    tb = xmd.load(dst)
+    tps = tb.positions(tb.meshes[0])
+    rim = [pp for pp in tps[24:] if abs(pp[1] - 1.0) < 1e-6 or abs(pp[1] - 3.0) < 1e-6]
+    straight = math.cos(math.pi / 12)
+    check(len(rim) == 24, "the tube's rims have 24 new points, got %d" % len(rim))
+    check(all(straight + 0.01 < math.hypot(pp[0], pp[2]) <= 1.0 + 1e-3 for pp in rim),
+          "the rim's new points should lie between the straight edge and the circle: %s" % sorted(set(round(math.hypot(pp[0], pp[2]), 3) for pp in rim)))
+    check(all(straight - 1e-3 < math.hypot(pp[0], pp[2]) <= 1.0 + 1e-3 for pp in tps), "a point of the tube left the tube's wall")
+    # the same tube with five sides: a side meets the next at a fold of 72 degrees, three sharp edges meet at every
+    # corner, which makes it one that never moves: nothing is rounded
+    with open(src6, "wb") as f:
+        f.write(tube(5).build())
+    xmd.cmd_smooth(src6, dst, 1, None, None, False, False)
+    tb = xmd.load(dst)
+    fl = os.path.join(tmp, "TUBE_flat.XMD")
+    xmd.cmd_smooth(src6, fl, 1, None, None, True, False)
+    check(tb.positions(tb.meshes[0]) == xmd.load(fl).positions(xmd.load(fl).meshes[0]), "a tube of five sides should stay as it is")
+    # a flat fan of triangles round a point: the outline is a line of open edges. With twelve triangles it turns by 30
+    # degrees and is rounded in its own plane; with five it turns by 72, every point of it is a corner, nothing moves
+    for sides in (12, 5):
+        with open(src6, "wb") as f:
+            f.write(fan(sides).build())
+        xmd.cmd_smooth(src6, dst, 1, None, None, False, False)
+        xmd.cmd_smooth(src6, fl, 1, None, None, True, False)
+        fa, fb = xmd.load(dst), xmd.load(fl)
+        pa, pb = fa.positions(fa.meshes[0]), fb.positions(fb.meshes[0])
+        check(len(fa.meshes[0].triangles()) == sides * 4 and all(abs(pp[1] - 2.0) < 1e-6 for pp in pa), "the fan of %d should stay flat" % sides)
+        out_most = [math.hypot(pp[0], pp[2]) for pp in pa]
+        if sides == 5:
+            # (the made-up points are rounded to 16 bits, the fan is not quite even: its spokes may move by that much)
+            check(all(math.dist(p_, q_) < 1e-4 for p_, q_ in zip(pa, pb)), "the outline of a fan of five should stay as it is")
+        else:
+            rim = sorted(o for o in out_most[sides + 1:] if o > 0.9)
+            check(len(rim) == sides and rim[0] > math.cos(math.pi / sides) + 0.01 and rim[-1] <= 1.0 + 1e-3,
+                  "the outline of a fan of twelve should be rounded: %s" % [round(o, 3) for o in rim])
+    # a part of the model that is left alone holds its neighbours: with --only, a place that an unchosen mesh also
+    # uses does not move, and an edge between two such places stays straight
+    two = ball(False)
+    xa = two.meshes[0]
+    xb2 = xmd.Mesh()
+    xb2.name_raw = b"_02_REST".ljust(14, b"\0")
+    xb2.material, xb2.unk10, xb2.node, xb2.flags = xa.material, xa.unk10, xa.node, xa.flags
+    xb2.palette, xb2.weights, xb2.tail = xa.palette, xa.weights, xa.tail
+    axis = xmd.sub(xa.verts0[0][:3], mid)                # the half round the first corner, and the other half
+    side = lambda t: sum(xmd.dot(xmd.sub(xa.verts0[i][:3], mid), axis) for i in t)
+    upper = [t for t in xa.triangles() if side(t) > 0]
+    lower = [t for t in xa.triangles() if side(t) <= 0]
+    xb2.verts0, xb2.verts1, xb2.extra1, xb2.asis = list(xa.verts0), list(xa.verts1), b"", {}
+    xb2.center = xb2.extent = (0.0, 0.0, 0.0)
+    xb2.radius = 0.0
+    xa.strip, xb2.strip = xmd.stripify(upper), xmd.stripify(lower)
+    two.meshes.append(xb2)
+    two.set_bounds(xa)
+    two.set_bounds(xb2)
+    two.set_model_bounds(True)
+    src7 = os.path.join(tmp, "TWO.XMD")
+    with open(src7, "wb") as f:
+        f.write(two.build())
+    check(xmd.problem(two.build()) is None and len(upper) == 10 and len(lower) == 10, "the ball in two meshes is sound")
+    dst = os.path.join(tmp, "TWO_out.XMD")
+    xmd.cmd_smooth(src7, dst, 1, None, "BOX", False, False)
+    tw = xmd.load(dst)
+    check(len(tw.meshes[0].triangles()) == 40 and len(tw.meshes[1].triangles()) == 10, "--only refines the named mesh alone")
+    held = set(tw.positions(tw.meshes[1])[i] for t in tw.meshes[1].triangles() for i in t)
+    seam = [e for e, n in edge_use(tw).items() if n == 1]
+    def on_old_edge(pp):
+        return any(abs(math.dist(pp, qa) + math.dist(pp, qb) - math.dist(qa, qb)) < 1e-5 for qa in held for qb in held if qa < qb)
+    check(len(seam) == 20 and all(on_old_edge(pa) and on_old_edge(pb) for pa, pb in seam),
+          "the edge of the refined half left the straight edges of the half that was left alone")
+    swell = sorted(round(math.dist(pp, mid), 4) for pp in tw.positions(tw.meshes[0])[12:])
+    check(swell[-1] > swell[0] + 0.001, "the refined half did not swell away from the seam: %s" % swell)
+    # a vertex that no triangle uses (the game's models have them) is carried along
+    um = ball(False)
+    ux = um.meshes[0]
+    v0, v1 = points([(0.25, 2.5, 0.25)])
+    ux.verts0.append(v0[0])
+    ux.verts1.append(v1[0])
+    # ... and so is a triangle with no area: two of its corners at one place, the third reached by nothing else
+    v0, v1 = points([ux.verts0[0][:3], (0.5, 2.25, 0.25)])
+    ux.verts0 += v0
+    ux.verts1 += v1
+    ux.strip = xmd.stripify(ux.triangles() + [(0, 13, 14)])
+    um.set_bounds(ux)
+    um.set_model_bounds(True)
+    with open(src5, "wb") as f:
+        f.write(um.build())
+    check(xmd.problem(um.build()) is None and len(ux.triangles()) == 21, "the ball with an idle vertex and a triangle with no area is sound")
+    dst = os.path.join(tmp, "IDLE_out.XMD")
+    xmd.cmd_smooth(src5, dst, 2, None, None, False, False)
+    ub = xmd.load(dst)
+    check(len(ub.meshes[0].triangles()) == 336 and ub.positions(ub.meshes[0])[12] == (0.25, 2.5, 0.25), "an idle vertex should be carried along")
+    spike = [pp for pp in ub.positions(ub.meshes[0]) if math.dist(pp, mid) < 0.8 and pp != (0.25, 2.5, 0.25)]
+    c0 = ub.positions(ub.meshes[0])[0]
+    check(len(spike) >= 4 and all(abs(math.dist(pp, c0) + math.dist(pp, (0.5, 2.25, 0.25)) - math.dist(c0, (0.5, 2.25, 0.25))) < 1e-4 for pp in spike),
+          "the points of a triangle with no area should lie on its straight line")
+    # a lid on the tube, in a mesh that is left alone: the rim under the lid stays straight, the free rim is rounded
+    ring = lambda y, r, n=12: [(r * math.cos(2 * math.pi * i / n), y, r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+    lid = add_mesh(tube(12), [(0.0, 3.0, 0.0)] + ring(3.0, 1.0), [(0, 1 + i, 1 + (i + 1) % 12) for i in range(12)])
+    with open(src6, "wb") as f:
+        f.write(lid.build())
+    check(xmd.problem(lid.build()) is None, "the tube with a lid is sound")
+    xmd.cmd_smooth(src6, dst, 1, None, "BOX", False, False)
+    tb = xmd.load(dst)
+    tps = tb.positions(tb.meshes[0])[24:]
+    top = sorted(math.hypot(pp[0], pp[2]) for pp in tps if abs(pp[1] - 3.0) < 1e-6)
+    low = sorted(math.hypot(pp[0], pp[2]) for pp in tps if abs(pp[1] - 1.0) < 1e-6)
+    check(len(top) == 12 and abs(top[0] - straight) < 5e-4 and abs(top[-1] - straight) < 5e-4, "the rim under the lid should stay straight: %.4f to %.4f" % (top[0], top[-1]))
+    check(len(low) == 12 and low[0] > straight + 0.01, "the free rim should be rounded: %.4f" % low[0])
+    # a fin that stands on one edge of the ball, in a mesh that is left alone: that edge stays straight
+    bm = ball(False)
+    e0, e1 = bm.meshes[0].verts0[0][:3], bm.meshes[0].verts0[1][:3]
+    tip = tuple(mid[i] + ((e0[i] + e1[i]) / 2 - mid[i]) * 1.6 for i in range(3))
+    add_mesh(bm, [e0, e1, tip], [(0, 1, 2)])
+    with open(src5, "wb") as f:
+        f.write(bm.build())
+    check(xmd.problem(bm.build()) is None, "the ball with a fin is sound")
+    dst = os.path.join(tmp, "FIN_out.XMD")
+    xmd.cmd_smooth(src5, dst, 1, None, "BOX", False, False)
+    fb = xmd.load(dst)
+    fp = fb.positions(fb.meshes[0])
+    e0, e1 = fp[0], fp[1]
+    under = min(fp[12:], key=lambda pp: math.dist(pp, tuple((e0[i] + e1[i]) / 2 for i in range(3))))
+    check(math.dist(under, tuple((e0[i] + e1[i]) / 2 for i in range(3))) < 1e-5, "the edge under the fin left the fin")
+    check(sum(1 for pp in fp[12:] if math.dist(pp, mid) > 0.9) >= 15, "the ball with a fin did not swell elsewhere")
+    # a narrow flange round the tube's top whose outer edge a mesh that is left alone holds straight: the rim beside it
+    # would be rounded across that edge, which turns the thin triangles between them over. No new triangle may lean
+    # further from the triangle it was cut from than UPRIGHT_COS allows
+    fl_pts = ring(1.0, 1.0) + ring(3.0, 1.0) + ring(3.0, 1.01)
+    fl_tris = []
+    for i in range(12):
+        j = (i + 1) % 12
+        fl_tris += [(i, 12 + i, j), (j, 12 + i, 12 + j), (12 + i, 24 + i, 12 + j), (12 + j, 24 + i, 24 + j)]
+    fm = reshape(made_up(3), fl_pts, fl_tris)
+    skirt = ring(3.0, 1.01) + ring(2.5, 1.01)
+    add_mesh(fm, skirt, [q for i in range(12) for q in ((i, 12 + i, (i + 1) % 12), ((i + 1) % 12, 12 + i, 12 + (i + 1) % 12))])
+    with open(src6, "wb") as f:
+        f.write(fm.build())
+    check(xmd.problem(fm.build()) is None, "the tube with a flange is sound")
+    xmd.cmd_smooth(src6, dst, 1, None, "BOX", False, False)
+    xmd.cmd_smooth(src6, fl, 1, None, "BOX", True, False)
+    ga, gb = xmd.load(dst), xmd.load(fl)
+    pa, pb = ga.positions(ga.meshes[0]), gb.positions(gb.meshes[0])
+    lean = 1.0
+    for t in ga.meshes[0].triangles():
+        n1 = xmd.cross(xmd.sub(pa[t[1]], pa[t[0]]), xmd.sub(pa[t[2]], pa[t[0]]))
+        n2 = xmd.cross(xmd.sub(pb[t[1]], pb[t[0]]), xmd.sub(pb[t[2]], pb[t[0]]))
+        size = math.sqrt(xmd.dot(n1, n1) * xmd.dot(n2, n2))
+        lean = min(lean, xmd.dot(n1, n2) / size if size > 1e-18 else -1.0)
+    check(ga.meshes[0].triangles() == gb.meshes[0].triangles() and lean >= xmd.UPRIGHT_COS - 1e-4, "a new triangle of the flange turned over: cosine %.3f" % lean)
+    low = sorted(math.hypot(pp[0], pp[2]) for pp in pa[36:] if abs(pp[1] - 1.0) < 1e-6)
+    check(len(low) == 12 and low[0] > straight + 0.01, "the flange's tube should still be rounded at its free rim: %.4f" % (low[0] if low else 0))
     # weights of a middle
     check(xmd.join_weights((1, 2, 9, 7, 60, 40, 0, 0), (2, 9, 9, 7, 100, 0, 0, 0), 3, 9) == (2, 1, 9, 7, 70, 30, 0, 0), "two sets of weights joined")
     check(xmd.join_weights((1, 2, 9, 7, 60, 40, 0, 0), (2, 9, 9, 7, 100, 0, 0, 0), 1, 9) == (2, 9, 9, 7, 100, 0, 0, 0), "no room: the heaviest bone alone")
