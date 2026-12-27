@@ -132,7 +132,11 @@ bool g_offerIn = false;   // the hook is in
 int g_offered = 0;        // times the running step's talk was handed to the game
 constexpr u32 kEventPtrVa = 0xBD9E58;  // CEvent; +34h = a script holds the scene
 constexpr int kOfferIcon = 122;  // "side mission 122": its "taken" flag (B79h) belongs to nothing, so the icon is always the one of a new mission
-                                 // (the game writes the number next to the icon: "No.122"; its own missions end at 57)
+                                 // (the game writes the number next to the icon, "No.122"; the sign's text below hides it)
+// What the sign over a resident says, a format the game gives the mission's number. The sign asks OfferHook right before it is drawn,
+// so the hook leaves here the text for this very resident. Plain letters: it is the game's own printf, as its "Lunch" sign.
+char g_sign[12] = "No.%03d";
+void SetSign(bool ours) { lstrcpyA(g_sign, ours ? "Quest" : "No.%03d"); }
 
 u8* TheGame();
 bool OwnTalk(const MissionStep& s) { return s.kind <= 1 && s.placed == 2; }
@@ -143,10 +147,12 @@ int __attribute__((thiscall)) OfferHook(void* events, EventRef* out, const u8* n
         const MissionStep& s = g_mission.steps[g_step];
         if (OwnTalk(s) && *(const volatile u16*)(npc + 0x30) == 2 && *(const volatile u16*)(npc + 0x2E) == (0x7F00 | s.resident) && LabReady()) {
             *out = {0, (u16)kLabDsbNo, (u16)(s.kind == kMkTalk ? kMrEvTalk : kMrEvSay), 0, {0, 0, 0}, (u16)(0x7F00 | s.resident), 0};
+            if (icon & 0xFF) SetSign(true);
             if (!(icon & 0xFF) && ++g_offered <= 3) Log("mission: step %d: the talk of resident %d is handed to the game", g_step + 1, s.resident);
             return kOfferIcon;
         }
     }
+    if (icon & 0xFF) SetSign(false);
     return g_offerWas(events, out, npc, dog, icon, more);
 }
 
@@ -866,6 +872,11 @@ void InstallMissions() {
     g_offerWas = (OfferFn)stub;
     g_offerIn = PatchJump(s.va, s.bytes, s.len, (const void*)OfferHook);
     Log("mission: the residents' side mission question %s", g_offerIn ? "goes through the mod" : "could not be hooked");
+    if (!g_offerIn) return;
+    u8 push[5] = {0x68};
+    const u32 text = (u32)(uintptr_t)g_sign;
+    for (int i = 0; i < 4; ++i) push[1 + i] = (u8)(text >> (8 * i));
+    if (!BytesMatch(kSiteQuestSign.va, kSiteQuestSign.bytes, 5) || !WriteCode(kSiteQuestSign.va, push, 5)) Log("mission: the sign over a quest's resident stays a number");
 }
 bool MissionActive() { return g_active; }
 int MissionStepNow() { return g_active ? g_step + 1 : 0; }

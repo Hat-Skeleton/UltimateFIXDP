@@ -137,8 +137,8 @@ The shape of the simplest mission: test "done" and "taken", call the branch; the
 
 Since 1.0.1-test57 a quest step can use **the resident himself** (`Placed = 2`, in the editor "the resident, wherever they are in the game"):
 
-- the hook on `0x43B3F0` lets the game answer first and, if it has no mission of its own, offers the quest's event for that resident;
-- so the game itself shows the icon over the head and on the map, starts the talk on the use key, turns the two to each other and closes the talk. The game writes a number next to the icon ("No.122");
+- the hook on `0x43B3F0` answers for the resident the running step waits for, and lets the game answer for everybody else;
+- so the game itself shows the icon over the head and on the map, starts the talk on the use key, turns the two to each other and closes the talk. Next to the icon the game writes the number of a side mission; since test60 the sign of a quest says "Quest" instead (test57 to test59: "No.122", which looked like a mission of the game);
 - the answer comes back in two flags of group 37, which the mod clears at once, so that nothing of the quest stays in the save.
 
 Since test58 (1.0.1) a quest can hold **a scene** (`src/scenebuild.h`). The mod keeps an empty room of 0x2000 bytes behind its own script 900; when the scene step begins it writes the commands there and runs the event that points to it. The order follows the game's own scenes:
