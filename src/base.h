@@ -865,6 +865,9 @@ bool SoundMusicName(int number, char* out13);   // "bgm00"
 bool SoundEffectNow(int number);     // the game's thread: plays it as the game's own code does
 void SoundAsk(int effect);           // any thread: the game's thread plays it (the Studio's "listen")
 void SoundAskMusic(int music);       // any thread: that piece now, -1 = the area's own music again
+void SoundAskStop();                 // any thread: the effect listened to last falls silent
+void SoundStudioSeen();              // any thread: the Studio asked for something (when it is gone, what it listened to stops)
+void SoundQuestEffect(int number);   // the game's thread: a step's effect, remembered until the quest is over
 void SoundQuestMusic(int number);    // the game's thread: the running quest's music from now on
 void SoundQuestEnd();                // ... and the area's own again
 void SoundTick(void* player);        // from the player update

@@ -4,13 +4,16 @@
 //   GET  /                     the page
 //   GET  /api/state            where York stands, the zone, the clock, what the quest runner does (JSON)
 //   GET  /api/lists            the residents, items and cars by name, the game's own effects and music by the names of its tables (JSON)
+//   GET  /api/plan?area=&set=&floor=   the floor plan the game's pause map shows there: numbers only (planmap.h)
+//   GET  /api/planfile?id=             one file of such a plan from the game's archives: a layout, or a picture as a DDS file
 //   GET  /api/maptile?n=0..63  one tile of the game's own map of Greenvale as a DDS file (1024x1024 DXT1), read from the game's
 //                              archive on this thread: nothing of the running game is touched
 //   GET  /api/mission?slot=N   the file of the quest, as it is on disk (404 = an empty slot)
 //   POST /api/mission?slot=N   the file written from the request's body
 //   POST /api/view             the picture of the game through shared memory, for DPQuest Studio (studio_view.cpp); its number
 //   POST /api/cmd?do=...       run, restart, stop (slot=N); tele (x y z yaw, thousandths); hour, weather, car, item (v, n);
-//                              sound (v = the game's effect 0..1030, heard now), music (v = its piece 0..91), musicback (the area's own)
+//                              sound (v = the game's effect 0..1030, heard now), music (v = its piece 0..91), musicback (the area's own),
+//                              soundstop (the effect heard last falls silent)
 //
 // It listens on 127.0.0.1 only, and only after "Open the quest editor" was pressed in this run. A request that names another
 // site as its origin is refused, so a page on the internet cannot drive the game through the player's browser. The server
@@ -19,6 +22,7 @@
 #include "../inflate.h"
 #include "../item_limits.h"
 #include "../item_names.h"
+#include "../planmap.h"
 #include "../questsound.h"
 #include "../sites.h"
 #include "../ui/ui.h"
@@ -85,56 +89,147 @@ void Reply(SOCKET s, const char* status, const char* type, const char* body, int
 }
 void ReplyText(SOCKET s, const char* status, const char* text) { Reply(s, status, "text/plain; charset=utf-8", text, lstrlenA(text)); }
 
-// A map tile: resource 937h + n ("UPDATA/BG/SMAP/00/SMAP00_00_0NN.XPC"). Its record in the game's resource index (in the exe
-// image, 20h bytes each from 008D8D78h: +0 where the record begins in the archive, the data 104h further; +8 size; +0Ch archive
-// number) says where it lies in UPDATA\_FLINK\DPSERIAL.00N; the file is an XPC2 with one zlib-packed DDS.
+// One file of the game's archives by its number in the resource index (in the exe image, 20h bytes each from 008D8D78h: +0
+// where the record begins in the archive, the data 104h further; +8 size; +0Ch archive number; +1Ch its name), read from
+// UPDATA\_FLINK\DPSERIAL.00N on this thread with ordinary file calls. The caller names the number; no path ever comes from outside.
+// Returns memory the caller frees with VirtualFree, null and a reason otherwise.
+u8* ResourceBytes(u32 id, u32 most, u32* size, const char** why) {
+    *size = 0;
+    const u32* e = (const u32*)(uintptr_t)(0x8D8D78u + id * 0x20u);
+    const u32 off = e[0], n = e[2], arch = e[3];
+    *why = "the game's index has no such record";
+    if (off == 0xFFFFFFFFu || n < 0x20 || n > most || arch > 2) return nullptr;
+    wchar_t path[MAX_PATH + 48];
+    wsprintfW(path, L"%sUPDATA\\_FLINK\\DPSERIAL.%03u", g_paths.gameDir, arch + 1);
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    *why = "the game's archive could not be opened";
+    if (f == INVALID_HANDLE_VALUE) return nullptr;
+    LONG high = 0;
+    DWORD got = 0;
+    u8* data = (u8*)VirtualAlloc(nullptr, n, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    SetFilePointer(f, (LONG)(off + 0x104u), &high, FILE_BEGIN);
+    *why = "the file could not be read";
+    const bool ok = data && ReadFile(f, data, n, &got, nullptr) && got == n;
+    CloseHandle(f);
+    if (!ok) {
+        if (data) VirtualFree(data, 0, MEM_RELEASE);
+        return nullptr;
+    }
+    *size = n;
+    return data;
+}
+
+// The first picture of an XPC2 file of the archives as a DDS file; the caller frees it.
+u8* ResourcePicture(u32 id, u32 mostPacked, u32 mostPicture, size_t* size, const char** why) {
+    *size = 0;
+    u32 n = 0;
+    u8* xpc = ResourceBytes(id, mostPacked, &n, why);
+    if (!xpc) return nullptr;
+    u8* dds = nullptr;
+    size_t need = 0;
+    XpcFirstPicture(xpc, n, nullptr, 0, &need);
+    *why = "the file is not a picture the editor knows";
+    if (need >= 128 && need <= mostPicture) {
+        dds = (u8*)VirtualAlloc(nullptr, need, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (dds) *size = XpcFirstPicture(xpc, n, dds, need, nullptr);
+    }
+    VirtualFree(xpc, 0, MEM_RELEASE);
+    if (dds && !*size) {
+        VirtualFree(dds, 0, MEM_RELEASE);
+        dds = nullptr;
+    }
+    return dds;
+}
+
+void ReplyBytes(SOCKET s, const u8* data, size_t n) {
+    char head[256];
+    const int h = wsprintfA(head, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\nCache-Control: max-age=86400\r\nConnection: close\r\n\r\n", (int)n);
+    SendAll(s, head, h);
+    SendAll(s, (const char*)data, (int)n);
+}
+
+// A map tile: resource 937h + n ("UPDATA/BG/SMAP/00/SMAP00_00_0NN.XPC"), an XPC2 with one zlib-packed DDS.
 void MapTile(SOCKET s, int n) {
     const char* why = "no such tile";
-    u8 *xpc = nullptr, *dds = nullptr;
-    size_t ddsSize = 0;
-    if (n >= 0 && n < 64) {
-        const u32* e = (const u32*)(uintptr_t)(0x8D8D78u + (0x937u + (u32)n) * 0x20u);
-        const u32 off = e[0], size = e[2], arch = e[3];
-        why = "the game's index has no such record";
-        if (off != 0xFFFFFFFFu && size >= 0x60 && size <= (4u << 20) && arch <= 2) {
-            wchar_t path[MAX_PATH + 48];
-            wsprintfW(path, L"%sUPDATA\\_FLINK\\DPSERIAL.%03u", g_paths.gameDir, arch + 1);
-            HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-            why = "the game's archive could not be opened";
-            if (f != INVALID_HANDLE_VALUE) {
-                LONG high = 0;
-                DWORD got = 0;
-                xpc = (u8*)VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-                SetFilePointer(f, (LONG)(off + 0x104u), &high, FILE_BEGIN);
-                why = "the tile could not be read";
-                if (xpc && ReadFile(f, xpc, size, &got, nullptr) && got == size) {
-                    size_t need = 0;
-                    XpcFirstPicture(xpc, size, nullptr, 0, &need);
-                    why = "the tile is not a picture the editor knows";
-                    if (need >= 128 && need <= (8u << 20)) {
-                        dds = (u8*)VirtualAlloc(nullptr, need, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-                        if (dds) ddsSize = XpcFirstPicture(xpc, size, dds, need, nullptr);
-                    }
-                }
-                CloseHandle(f);
-            }
+    size_t size = 0;
+    u8* dds = n >= 0 && n < 64 ? ResourcePicture(0x937u + (u32)n, 4u << 20, 8u << 20, &size, &why) : nullptr;
+    if (dds) {
+        ReplyBytes(s, dds, size);
+        VirtualFree(dds, 0, MEM_RELEASE);
+        return;
+    }
+    static int logged = 0;
+    if (logged < 3) {
+        ++logged;
+        Log("editor: map tile %d not served: %s", n, why);
+    }
+    Reply(s, "404 Not Found", "text/plain; charset=utf-8", why, lstrlenA(why));
+}
+
+// The name of a resource when it is a file of a floor plan (planmap.h), null otherwise.
+const char* PlanName(int id, int* kind) {
+    *kind = 0;
+    if (id < kPlanFirstId || id > kPlanLastId) return nullptr;
+    const char* name = (const char*)(uintptr_t) * (const u32*)(uintptr_t)(0x8D8D78u + (u32)id * 0x20u + 0x1Cu);
+    if (!name || IsBadReadPtr(name, 40)) return nullptr;
+    *kind = PlanFileKind(name, 40);
+    return *kind ? name : nullptr;
+}
+
+// The floor plan the game's own pause map would show for an area, its second field and a floor (planmap.h): the layout's number,
+// where its origin lies in the world, the units per pixel, the floors of the area, and the pictures of the layout's folder.
+// Numbers only, in thousandths (the scale in millionths).
+void Plan(SOCKET s, int area, int set, int floor) {
+    const PlanTables a = {(const int32_t*)(uintptr_t)kPlanFloorsA, (const int32_t*)(uintptr_t)kPlanIndexA, (const int32_t*)(uintptr_t)kPlanLayoutA,
+                          (const float*)(uintptr_t)kPlanPlaceA, kPlanRecordsA};
+    const PlanTables b = {(const int32_t*)(uintptr_t)kPlanFloorsB, (const int32_t*)(uintptr_t)kPlanIndexB, (const int32_t*)(uintptr_t)kPlanLayoutB,
+                          (const float*)(uintptr_t)kPlanPlaceB, kPlanRecordsB};
+    PlanChoice c;
+    int kind = 0;
+    const char* layout = PlanChoose(set == 1 ? b : a, area, floor, &c) ? PlanName(c.layout, &kind) : nullptr;
+    if (!layout || kind != 1) {
+        ReplyText(s, "404 Not Found", "the game has no plan for this floor");
+        return;
+    }
+    char j[700];
+    int n = wsprintfA(j, "{\"area\":%d,\"set\":%d,\"floor\":%d,\"layout\":%d,\"ox\":%d,\"oz\":%d,\"scale\":%d,\"first\":%d,\"count\":%d,\"pictures\":[", area, set == 1 ? 1 : 0, floor,
+                      c.layout, (int)(c.ox * 1000.f), (int)(c.oz * 1000.f), (int)(c.scale * 1000000.f + 0.5f), c.first, c.count);
+    int found = 0;
+    for (int id = kPlanFirstId; id <= kPlanLastId && found < 4; ++id) {
+        const char* name = PlanName(id, &kind);
+        if (!name || kind != 2 || !PlanSameFolder(name, layout)) continue;
+        char base[12];  // "smap00": the letters and digits before the dot, in small letters as the layout names them
+        int k = 0;
+        for (const char* c2 = name + 21; *c2 && *c2 != '.' && k < 11; ++c2) base[k++] = (char)(*c2 >= 'A' && *c2 <= 'Z' ? *c2 + 32 : *c2);
+        base[k] = 0;
+        n += wsprintfA(j + n, "%s{\"id\":%d,\"name\":\"%s\"}", found ? "," : "", id, base);
+        ++found;
+    }
+    n += wsprintfA(j + n, "]}");
+    Reply(s, "200 OK", "application/json; charset=utf-8", j, n);
+}
+
+// One file of a floor plan: a layout as it lies in the archive, a picture as a DDS file. Only numbers PlanName knows.
+void PlanFile(SOCKET s, int id) {
+    int kind = 0;
+    const char* why = "not a file of a floor plan";
+    if (PlanName(id, &kind)) {
+        size_t size = 0;
+        u32 n = 0;
+        u8* data = kind == 1 ? ResourceBytes((u32)id, 64u << 10, &n, &why) : ResourcePicture((u32)id, 4u << 20, 16u << 20, &size, &why);
+        if (kind == 1) size = n;
+        if (data) {
+            ReplyBytes(s, data, size);
+            VirtualFree(data, 0, MEM_RELEASE);
+            return;
         }
     }
-    if (ddsSize) {
-        char head[256];
-        const int h = wsprintfA(head, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\nCache-Control: max-age=86400\r\nConnection: close\r\n\r\n", (int)ddsSize);
-        SendAll(s, head, h);
-        SendAll(s, (const char*)dds, (int)ddsSize);
-    } else {
-        static int logged = 0;
-        if (logged < 3) {
-            ++logged;
-            Log("editor: map tile %d not served: %s", n, why);
-        }
-        Reply(s, "404 Not Found", "text/plain; charset=utf-8", why, lstrlenA(why));
+    static int logged = 0;
+    if (logged < 5) {
+        ++logged;
+        Log("editor: plan file %d not served: %s", id, why);
     }
-    if (xpc) VirtualFree(xpc, 0, MEM_RELEASE);
-    if (dds) VirtualFree(dds, 0, MEM_RELEASE);
+    Reply(s, "404 Not Found", "text/plain; charset=utf-8", why, lstrlenA(why));
 }
 
 
@@ -222,7 +317,9 @@ void State(SOCKET s) {
                   (int)(to[1] * 1000.f), (int)(to[2] * 1000.f), (int)(fov * 1000.f + 0.5f), g_cfg.photoActive ? 1 : 0);
     const bool have = PlayerPlace(p);
     const u8* game = *(const u8* volatile*)(uintptr_t)kGameManagerPtrVa;
-    const int zone = game && !IsBadReadPtr(game + 0x834FE0, 4) ? *(volatile int*)(game + 0x834FE0) : -1;
+    const bool area = game && !IsBadReadPtr(game + 0x834FE0, 0x18);
+    const int zone = area ? *(volatile int*)(game + 0x834FE0) : -1;
+    const int set = area ? *(volatile int*)(game + 0x834FE4) : 0, floor = area ? *(volatile int*)(game + 0x834FF4) : 0;  // for the floor plan (planmap.h)
     const u32 timer = *(volatile u32*)(uintptr_t)0xBE1EA0;
     const bool clock = timer > 0x10000 && !IsBadReadPtr((void*)(uintptr_t)timer, 0x18);
     const bool free = have && *(volatile u32*)(uintptr_t)kGameplayModeVa == 3 && !(*(volatile u32*)(uintptr_t)kEventModeVa & 0x80000000u);
@@ -231,9 +328,9 @@ void State(SOCKET s) {
     for (char* c = st; *c; ++c)
         if (*c == '"' || *c == '\\') *c = '\'';
     const int n = wsprintfA(j,
-                            "{%s\"version\":\"%s\",\"inGame\":%d,\"free\":%d,\"x\":%d,\"y\":%d,\"z\":%d,\"yaw\":%d,\"zone\":%d,\"hour\":%d,\"minute\":%d,"
+                            "{%s\"version\":\"%s\",\"inGame\":%d,\"free\":%d,\"x\":%d,\"y\":%d,\"z\":%d,\"yaw\":%d,\"zone\":%d,\"set\":%d,\"floor\":%d,\"hour\":%d,\"minute\":%d,"
                             "\"slot\":%d,\"running\":%d,\"step\":%d,\"steps\":%d,\"lang\":%d,\"state\":\"%s\"}",
-                            view, kVersion, have ? 1 : 0, free ? 1 : 0, (int)(p[0] * 1000.f), (int)(p[1] * 1000.f), (int)(p[2] * 1000.f), (int)(p[3] * 1000.f), zone,
+                            view, kVersion, have ? 1 : 0, free ? 1 : 0, (int)(p[0] * 1000.f), (int)(p[1] * 1000.f), (int)(p[2] * 1000.f), (int)(p[3] * 1000.f), zone, set, floor,
                             clock ? *(volatile int*)(timer + 0xC) : -1, clock ? *(volatile int*)(timer + 0x10) : -1, g_mission.slot, MissionActive() ? 1 : 0,
                             MissionStepNow(), g_mission.stepCount, g_cfg.language == 1 ? 1 : 0, st);
     Reply(s, "200 OK", "application/json; charset=utf-8", j, n);
@@ -305,6 +402,7 @@ void Command(SOCKET s, const char* url) {
     else if (QueryIs(url, "do", "sound") && SoundNarrow(Query(url, "v", -1)) >= 0) SoundAsk(Query(url, "v", -1));
     else if (QueryIs(url, "do", "music") && MusicNarrow(Query(url, "v", -1)) >= 0) SoundAskMusic(Query(url, "v", -1));
     else if (QueryIs(url, "do", "musicback")) SoundAskMusic(-1);
+    else if (QueryIs(url, "do", "soundstop")) SoundAskStop();
     else { ReplyText(s, "400 Bad Request", "unknown command"); return; }
     Log("editor: command %s", url);
     ReplyText(s, "200 OK", "ok");
@@ -373,11 +471,16 @@ void Handle(SOCKET s) {
     } else if (get && Find(url, 4, "/ui/") == 0) {
         MenuFile(s, url + 4);
     } else if (get && Find(url, 10, "/api/state") == 0) {
+        if (Query(url, "studio", 0) == 1) SoundStudioSeen();  // DPQuest Studio asks about once a second while it is open
         State(s);
     } else if (get && Find(url, 10, "/api/lists") == 0) {
         Lists(s);
     } else if (get && Find(url, 12, "/api/maptile") == 0) {
         MapTile(s, Query(url, "n", -1));
+    } else if (get && Find(url, 13, "/api/planfile") == 0) {
+        PlanFile(s, Query(url, "id", -1));
+    } else if (get && Find(url, 9, "/api/plan") == 0) {
+        Plan(s, Query(url, "area", -1), Query(url, "set", 0), Query(url, "floor", 0));
     } else if (Find(url, 12, "/api/mission") == 0) {
         int slot = Query(url, "slot", 1);
         if (slot < 1 || slot > 9) slot = 1;

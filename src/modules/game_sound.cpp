@@ -8,6 +8,11 @@
 //                                       or plays already changes nothing, so the wish can be repeated.
 //   46EDF0h (), ret                     the game's own "the area's music again" (its scripts' system command calls it): behind the
 //                                       wheel the car's, else 46DEB0h(1, the area's piece, 78h, 0, 1, 1.0). It reads York's object.
+//   46ADF0h (number, fade, mask), ret 0Ch   stops what is heard of an effect: it walks the voices (71FF00h), takes those whose cue is
+//                                       the number's (720C10h) and, with a mask, whose flags meet it, and stops each (7201F0h) over
+//                                       "fade" frames. Mask 0 = any voice: the game's own 46094Ah calls it as (number, 0, 0). The
+//                                       script command PlaySe stops with mask 400h, which the voices it began carry; the ones begun
+//                                       here have flags 0, so the mask here is 0.
 // Everything is called on the game's thread, from the player update; another thread only leaves a wish.
 #include "../base.h"
 #include "../questsound.h"
@@ -19,6 +24,13 @@ namespace {
 constexpr u32 kSoundPtrVa = 0x138A6E0;
 volatile int g_askEffect = 0;  // the Studio's wish: number + 1
 volatile int g_askMusic = 0;   // number + 1, or -1 = the area's own again
+volatile int g_askStop = 0;    // the Studio's wish: 1 = what it listened to last is to be silent
+volatile DWORD g_studioAt = 0; // when the Studio asked for anything last (it asks about once a second while it is open)
+int g_heard = 0;               // the effect the Studio listened to last + 1
+bool g_heardMusic = false;     // ... and it listened to a piece: the area's own music is owed when the Studio is gone
+QuestEffects g_questEffects;   // what the running quest's steps began
+constexpr int kStopFade = 6;   // frames
+constexpr DWORD kStudioGoneMs = 6000;
 int g_questMusic = 0;          // the running quest's piece + 1, 0 = it has none
 bool g_musicBack = false;      // the area's music is owed
 int g_musicTicks = 0;
@@ -48,6 +60,21 @@ bool MusicNow(int number, bool quiet) {
     }
     ((void(__attribute__((thiscall)) *)(void*, int, int, int, int, int, float))(uintptr_t)fn.va)(cs, 1, number, 0, 0, 0, 1.f);
     if (!quiet) Log("sound: music %d asked for", number);
+    return true;
+}
+
+// What is heard of an effect falls silent. The game's thread only.
+bool StopNow(int number, const char* why) {
+    const SiteDef& fn = kSiteSoundStop;
+    u8* cs = TheSound();
+    number = SoundNarrow(number);
+    const u8* se = cs ? *(const u8* volatile*)(cs + 0x6604) : nullptr;  // the function reads the number's record of SND_SE
+    if (number < 0 || !se || IsBadReadPtr(se + number * 12, 12) || !BytesMatch(fn.va, fn.bytes, (size_t)fn.len)) {
+        Log("sound: effect %d not stopped (%s)", number, !cs ? "the game has no sound yet" : "no such effect, or this is not DP.exe 1.01b");
+        return false;
+    }
+    ((void(__attribute__((thiscall)) *)(void*, int, int, int))(uintptr_t)fn.va)(cs, number, kStopFade, 0);
+    Log("sound: effect %d stopped (%s)", number, why);
     return true;
 }
 
@@ -108,11 +135,26 @@ bool SoundEffectNow(int number) {
 void SoundAsk(int effect) {
     if (SoundNarrow(effect) < 0) return;
     g_askEffect = effect + 1;
+    g_studioAt = StampNow();
     PhotoThaw(20);
 }
 void SoundAskMusic(int music) {
     g_askMusic = MusicNarrow(music) < 0 ? -1 : music + 1;
+    g_studioAt = StampNow();
     PhotoThaw(20);
+}
+// The effect listened to last is to be silent.
+void SoundAskStop() {
+    g_askEffect = 0;
+    g_askStop = 1;
+    PhotoThaw(20);
+}
+// The Studio is there: any request of its counts. When none came for a while, what it listened to is stopped (SoundTick).
+void SoundStudioSeen() { g_studioAt = StampNow(); }
+
+// A quest's step names an effect: played now, and remembered until the quest is over.
+void SoundQuestEffect(int number) {
+    if (SoundEffectNow(number)) g_questEffects.Began(number, GetTickCount());
 }
 
 // A quest's step names a piece: it plays from now on, until the quest is over.
@@ -127,18 +169,33 @@ void SoundQuestMusic(int number) {
 void SoundQuestEnd() {
     if (g_questMusic) g_musicBack = true;
     g_questMusic = 0;
+    g_questEffects.Over();
 }
 
 void SoundTick(void* player) {
+    if (g_askStop) {
+        g_askStop = 0;
+        if (g_heard) StopNow(g_heard - 1, "the Studio asked");
+        g_heard = 0;
+    }
     if (const int ask = g_askEffect) {
         g_askEffect = 0;
-        SoundEffectNow(ask - 1);
+        // one effect at a time: the one listened to before falls silent first, also when it is the same one again
+        if (g_heard) StopNow(g_heard - 1, "another one is listened to");
+        g_heard = SoundEffectNow(ask - 1) ? ask : 0;
     }
     if (const int ask = g_askMusic) {
-        g_askMusic = 0;
-        if (ask > 0) MusicNow(ask - 1, false);
-        else if (player) MusicBack();
+        if (ask > 0) g_askMusic = 0, g_heardMusic = MusicNow(ask - 1, false);
+        else if (player) g_askMusic = 0, g_heardMusic = false, MusicBack();  // (without York the wish waits for him)
     }
+    // The Studio was closed with something still on: an effect that never ends, or a piece instead of the area's own.
+    if ((g_heard || g_heardMusic) && g_studioAt && GetTickCount() - g_studioAt > kStudioGoneMs) {
+        if (g_heard) StopNow(g_heard - 1, "the Studio is gone");
+        g_heard = 0;
+        if (g_heardMusic && player && !g_questMusic) g_heardMusic = false, MusicBack();
+        else if (g_questMusic) g_heardMusic = false;  // (the quest's own piece comes back below)
+    }
+    for (int due; (due = g_questEffects.Due(GetTickCount())) >= 0;) StopNow(due, "its quest is over");
     if (g_musicBack && player) {
         g_musicBack = false;
         MusicBack();

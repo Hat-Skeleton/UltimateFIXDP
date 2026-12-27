@@ -115,6 +115,26 @@ pub fn sound_group(name: &str) -> usize {
     SOUND_GROUPS.iter().position(|g| g.0 == key && !key.is_empty()).unwrap_or(SOUND_GROUPS.len() - 1)
 }
 
+/// Does a row of the game's sounds fit what was typed: a part of its name in any case, or its whole number. Nothing typed fits all.
+pub fn sound_fits(query: &str, id: i32, name: &str) -> bool {
+    let query = query.trim().to_ascii_lowercase();
+    query.is_empty() || name.to_ascii_lowercase().contains(&query) || id.to_string() == query
+}
+
+/// The row the arrows come to in a list of `count` rows: `step` is +1 (down) or -1 (up) from the chosen row `at`. With no row
+/// chosen the first one (down) or the last (up); at an end the list does not go round. None = nothing to do.
+pub fn sound_walk(at: Option<usize>, step: i32, count: usize) -> Option<usize> {
+    if step == 0 || count == 0 {
+        return None;
+    }
+    Some(match at {
+        None if step > 0 => 0,
+        None => count - 1,
+        Some(i) if step > 0 => (i + 1).min(count - 1),
+        Some(i) => i.saturating_sub(1),
+    })
+}
+
 pub const MAX_SHOTS: usize = 8; // in one scene
 pub const MAX_ALL_SHOTS: usize = 48; // in a quest
 
@@ -877,6 +897,21 @@ mod tests {
         assert!(!ini.contains("1031") && !ini.contains("Music=") && ini.matches("Sound=").count() == 1);
         let odd = Quest::from_ini("[Mission]\r\nSteps=1\r\n[Step1]\r\nKind=1\r\nSound=5000\r\nMusic=-3\r\n");
         assert_eq!((odd.steps[0].sound, odd.steps[0].music), (None, None));
+    }
+
+    #[test]
+    fn sound_rows_are_found_and_walked() {
+        assert!(sound_fits("", 40, "plse031") && sound_fits("  ", 40, "plse031"));
+        assert!(sound_fits("PLSE", 40, "plse031") && sound_fits("031", 40, "plse031") && sound_fits(" 40 ", 40, "plse031"));
+        assert!(!sound_fits("4", 40, "plse031") && !sound_fits("bgm", 40, "plse031") && sound_fits("3", 3, "bgm03"));
+        assert_eq!(sound_walk(None, 1, 5), Some(0));
+        assert_eq!(sound_walk(None, -1, 5), Some(4));
+        assert_eq!(sound_walk(Some(0), 1, 5), Some(1));
+        assert_eq!(sound_walk(Some(4), 1, 5), Some(4));
+        assert_eq!(sound_walk(Some(0), -1, 5), Some(0));
+        assert_eq!(sound_walk(Some(3), -1, 5), Some(2));
+        assert_eq!(sound_walk(Some(2), 0, 5), None);
+        assert_eq!(sound_walk(None, 1, 0), None);
     }
 
     #[test]

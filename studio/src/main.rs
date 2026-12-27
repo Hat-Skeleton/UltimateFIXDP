@@ -8,6 +8,7 @@ mod dock;
 mod game;
 mod game_view;
 mod model;
+mod plan;
 mod view;
 
 use eframe::egui::{self, pos2, vec2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
@@ -57,6 +58,7 @@ struct Studio {
     to_game: Sender<Request>,
     from_game: Receiver<Answer>,
     asked_at: Instant,
+    started: Instant,
     waiting: bool,
     screenshot: Option<PathBuf>,
     frames: u32,
@@ -71,6 +73,12 @@ struct Studio {
     map_centre: [f32; 2], // world x, z
     map_scale: f32,       // points per world unit
     map_followed: bool,
+    // the floor plan of the building York is in, as the game's own map shows it
+    plan: Option<(plan::Plan, egui::TextureHandle)>,
+    plan_asked: Option<(i32, i32, i32)>,  // the area, its second field and the floor asked for last
+    plan_fitted: Option<(i32, i32, i32)>, // the plan the view was fitted to
+    plan_pending: bool,                   // asked for and not answered yet
+    map_town: Option<([f32; 2], f32)>,    // the town's view, kept while a building is shown
     layout: dock::Layout,
     world: game_view::GameView,
     map_drag: Option<(usize, u8)>, // a mark being dragged: (step, 0 character / 1 zone / 2 York's arrival)
@@ -78,6 +86,8 @@ struct Studio {
     sound_search: String,
     sound_group: usize,              // which group of `model::SOUND_GROUPS` is shown; one more = the music
     sound_pick: Option<(bool, i32)>, // the row chosen last: (music, its number)
+    heard_music: bool, // this program put a piece of music on in the game instead of the area's own
+    show_pick: bool,   // --pick: a --screenshot shows the list of sounds of the chosen step open
     sound_groups: Vec<usize>,        // the group of every effect of `lists`
 }
 
@@ -203,6 +213,7 @@ impl Studio {
             to_game,
             from_game,
             asked_at: Instant::now() - Duration::from_secs(10),
+            started: Instant::now(),
             waiting: false,
             screenshot,
             frames: 0,
@@ -216,12 +227,19 @@ impl Studio {
             map_centre: [0.0, 0.0],
             map_scale: 0.05,
             map_followed: false,
+            plan: None,
+            plan_asked: None,
+            plan_fitted: None,
+            plan_pending: false,
+            map_town: None,
             layout: dock::Layout::load(port != 0),
             world: game_view::GameView::new(),
             map_drag: None,
             sound_search: String::new(),
             sound_group: 0,
             sound_pick: None,
+            heard_music: false,
+            show_pick: false,
             sound_groups: Vec::new(),
         };
         if let Some(path) = open {
@@ -351,6 +369,13 @@ impl Studio {
                             let _ = self.to_game.send(Request::MapTile(n));
                         }
                     }
+                    // inside a building the game's map shows a floor plan: asked for once per floor
+                    let floor = (state.zone, state.set, state.floor);
+                    if state.zone > 0 && self.plan_asked != Some(floor) {
+                        self.plan_asked = Some(floor);
+                        self.plan_pending = true;
+                        let _ = self.to_game.send(Request::Plan(floor.0, floor.1, floor.2));
+                    }
                     if state.in_game && !self.map_followed {
                         self.map_followed = true;
                         self.map_centre = [state.x, state.z];
@@ -374,6 +399,18 @@ impl Studio {
                 Answer::Tile(n, pixels) => {
                     let image = egui::ColorImage::from_rgba_unmultiplied([game::TILE, game::TILE], &pixels);
                     self.tiles[n] = Some(ctx.load_texture(format!("tile{n}"), image, egui::TextureOptions::LINEAR));
+                }
+                Answer::Plan(floor, found) => {
+                    if self.plan_asked == Some(floor) {
+                        self.plan_pending = false;
+                        self.plan = found.map(|plan| {
+                            let image = egui::ColorImage::from_rgba_unmultiplied([plan.picture.w, plan.picture.h], &plan.picture.rgba);
+                            let texture = ctx.load_texture("plan", image, egui::TextureOptions::LINEAR);
+                            let mut plan = *plan;
+                            plan.picture.rgba = Vec::new(); // the picture lives in the texture now
+                            (plan, texture)
+                        });
+                    }
                 }
                 Answer::Done("sound") => {} // it is heard in the game
                 Answer::Done(what) => {
@@ -441,33 +478,102 @@ impl Studio {
         ui.add(egui::DragValue::new(value).range(range));
     }
 
-    /// One of the game's own sounds by its number, or none: the field with the name the game gives the number, then "listen"
-    /// and "none". True = "listen" was pressed. Without the game the field still takes a number.
-    fn sound_prop(ui: &mut egui::Ui, label: &str, value: &mut Option<i32>, count: i32, names: Option<&Vec<(i32, String)>>, online: bool, english: bool) -> bool {
+    /// One of the game's own sounds, or none. With the game's list: a button that opens the list with a search, where a click on
+    /// a row takes the sound and plays it in the game, so a sound is chosen by ear. Without the list: a field for the number.
+    /// Under it "listen", "stop" and "none". Gives back what is to be asked of the game. `salt` tells the rows of a pane apart.
+    #[allow(clippy::too_many_arguments)]
+    fn sound_prop(ui: &mut egui::Ui, label: &str, value: &mut Option<i32>, music: bool, salt: usize, names: Option<&Vec<(i32, String)>>, online: bool, english: bool) -> Option<Request> {
         let t = |uk: &'static str, en: &'static str| if english { en } else { uk };
-        Self::prop(ui, label, |ui| {
-            let mut n = value.unwrap_or(-1);
-            let field = egui::DragValue::new(&mut n).range(-1..=count - 1).custom_formatter(|v, _| if v < 0.0 { "-".to_string() } else { format!("{v:.0}") });
-            if ui.add_sized([56.0, 24.0], field).changed() {
-                *value = (n >= 0).then_some(n);
+        let count = if music { model::MUSIC } else { model::EFFECTS };
+        let play = |n: i32| if music { Request::Music(Some(n)) } else { Request::Sound(n) };
+        let stop = || if music { Request::Music(None) } else { Request::SoundStop };
+        let mut ask = None;
+        let mut gone = false;
+        Self::prop(ui, label, |ui| match names.filter(|l| !l.is_empty()) {
+            Some(list) => {
+                let text = match *value {
+                    None => t("немає · вибрати", "none · choose").to_string(),
+                    Some(n) => list.iter().find(|e| e.0 == n).map(|e| format!("{n} · {}", e.1)).unwrap_or_else(|| n.to_string()),
+                };
+                let id = egui::Id::new(("sound_pick", music, salt));
+                // the look of the lists beside it: the name at the left, the chevron at the right; then a small "remove"
+                let width = (ui.available_width() - if value.is_some() { 32.0 } else { 0.0 }).max(60.0);
+                let (rect, button) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+                ui.painter().rect(rect, 0.0, if button.hovered() { HOVER } else { PANEL }, Stroke::new(1.0_f32, LINE), egui::StrokeKind::Inside);
+                ui.painter().with_clip_rect(rect.shrink2(vec2(6.0, 0.0))).text(rect.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, text, FontId::proportional(14.0), if value.is_some() { TEXT } else { FAINT });
+                ui.painter().text(rect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, "⌄", FontId::proportional(12.5), FAINT);
+                let turn_id = id.with("turn");
+                if button.clicked() {
+                    ui.memory_mut(|m| m.toggle_popup(id));
+                    ui.data_mut(|d| d.insert_temp(turn_id, true)); // the list opens turned to the chosen row
+                }
+                if value.is_some() && ui.add_sized([24.0, 24.0], egui::Button::new("×").fill(PANEL).stroke(Stroke::new(1.0_f32, LINE))).on_hover_text(t("Прибрати: крок без цього звуку.", "Remove: the step without this sound.")).clicked() {
+                    gone = true;
+                }
+                let room = ui.ctx().screen_rect().bottom() - rect.bottom();
+                let side = if room < 350.0 && rect.top() > room { egui::AboveOrBelow::Above } else { egui::AboveOrBelow::Below };
+                egui::popup::popup_above_or_below_widget(ui, id, &button, side, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                    ui.set_min_width(rect.width().max(270.0));
+                    let mut query = ui.data_mut(|d| d.get_temp::<String>(id).unwrap_or_default());
+                    let hint = if online { t("Пошук · клік грає в грі", "Search · a click plays it in the game") } else { t("Пошук: назва або номер", "Search: a name or a number") };
+                    let typed = ui.add(egui::TextEdit::singleline(&mut query).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(8.0, 4.0))).changed();
+                    ui.data_mut(|d| d.insert_temp(id, query.clone()));
+                    let rows: Vec<&(i32, String)> = list.iter().filter(|e| model::sound_fits(&query, e.0, &e.1)).collect();
+                    if rows.is_empty() {
+                        ui.label(RichText::new(t("Нічого не знайдено.", "Nothing found.")).color(FAINT));
+                    }
+                    let row_height = 31.0 + ui.spacing().item_spacing.y;
+                    let mut area = egui::ScrollArea::vertical().max_height(row_height * 8.0).auto_shrink([false, true]);
+                    if typed {
+                        area = area.vertical_scroll_offset(0.0);
+                    } else if ui.data_mut(|d| d.remove_temp::<bool>(turn_id)).is_some() {
+                        let at = rows.iter().position(|e| Some(e.0) == *value).unwrap_or(0);
+                        area = area.vertical_scroll_offset((at as f32 - 3.0).max(0.0) * row_height);
+                    }
+                    area.show_rows(ui, 31.0, rows.len(), |ui, range| {
+                        for e in &rows[range] {
+                            let group = model::SOUND_GROUPS[model::sound_group(&e.1)];
+                            let text = if music { format!("{} · {}", e.0, e.1) } else { format!("{} · {}  ·  {}", e.0, e.1, if english { group.2 } else { group.1 }) };
+                            if Self::list_row(ui, &text, *value == Some(e.0), false).clicked() {
+                                *value = Some(e.0);
+                                if online {
+                                    ask = Some(play(e.0));
+                                }
+                            }
+                        }
+                    });
+                });
             }
-            let name = match *value {
-                None => t("немає", "none").to_string(),
-                Some(n) => names.and_then(|l| l.iter().find(|e| e.0 == n)).map(|e| e.1.clone()).unwrap_or_else(|| format!("0–{}", count - 1)),
-            };
-            ui.label(RichText::new(name).color(FAINT).size(13.0));
+            None => {
+                let mut n = value.unwrap_or(-1);
+                let field = egui::DragValue::new(&mut n).range(-1..=count - 1).custom_formatter(|v, _| if v < 0.0 { "-".to_string() } else { format!("{v:.0}") });
+                if ui.add_sized([56.0, 24.0], field).changed() {
+                    *value = (n >= 0).then_some(n);
+                }
+                let range = if value.is_some() { format!("0–{}", count - 1) } else { t("немає", "none").to_string() };
+                ui.label(RichText::new(range).color(FAINT).size(13.0));
+            }
         });
-        let mut listen = false;
+        if gone {
+            *value = None;
+            if online {
+                ask = Some(stop()); // what was listened to does not go on without its row
+            }
+        }
         if value.is_some() {
             Self::prop(ui, "", |ui| {
                 let button = |text: &str| egui::Button::new(text.to_string()).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE));
-                listen = ui.add_enabled(online, button(t("Слухати в грі", "Listen in the game"))).on_disabled_hover_text(t("Гру не підключено.", "The game is not connected.")).clicked();
-                if ui.add(button(t("Немає", "None"))).clicked() {
-                    *value = None;
+                let off = t("Гру не підключено.", "The game is not connected.");
+                if ui.add_enabled(online, button(t("Слухати", "Listen"))).on_hover_text(t("Грає в грі зараз.", "Plays in the game now.")).on_disabled_hover_text(off).clicked() {
+                    ask = value.map(play);
+                }
+                let what = if music { t("Гра повертає музику місця.", "The game gives the area its own music back.") } else { t("Звук у грі замовкає.", "The sound falls silent in the game.") };
+                if ui.add_enabled(online, button(t("Стоп", "Stop"))).on_hover_text(what).on_disabled_hover_text(off).clicked() {
+                    ask = Some(stop());
                 }
             });
         }
-        listen
+        ask
     }
 
     fn place_fields(ui: &mut egui::Ui, place: &mut Place) {
@@ -709,8 +815,33 @@ impl Studio {
     }
 
     fn map(&mut self, ui: &mut egui::Ui) {
+        // In a building the pane shows what the game's own map shows there: the plan of York's floor. The numbers of a place
+        // are the building's own then, so the town's view is put aside and comes back with the town.
+        let floor = self.game.as_ref().filter(|g| g.zone > 0).map(|g| (g.zone, g.set, g.floor));
+        let plan_here = floor.is_some() && self.plan.as_ref().is_some_and(|(p, _)| Some(p.key) == floor);
+        match (floor.is_some(), self.map_town) {
+            (true, None) => {
+                self.map_town = Some((self.map_centre, self.map_scale));
+                self.plan_fitted = None;
+                self.map_scale = 2.0;
+                if let Some(g) = &self.game {
+                    self.map_centre = [g.x, g.z];
+                }
+            }
+            (false, Some((centre, scale))) => {
+                self.map_town = None;
+                self.map_centre = centre;
+                self.map_scale = scale;
+            }
+            _ => {}
+        }
         ui.horizontal(|ui| {
-            ui.label(RichText::new(self.t("Мапа Ґрінвейла", "Map of Greenvale")).font(title(21.0)).color(LIGHT));
+            let title_text = match floor {
+                Some((_, _, f)) if plan_here => format!("{} · {}", self.t("План будівлі", "Plan of the building"), plan::floor_label(f)),
+                Some(_) => self.t("План будівлі", "Plan of the building").to_string(),
+                None => self.t("Мапа Ґрінвейла", "Map of Greenvale").to_string(),
+            };
+            ui.label(RichText::new(title_text).font(title(21.0)).color(LIGHT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let york = self.game.as_ref().filter(|g| g.in_game).map(|g| [g.x, g.z]);
@@ -735,29 +866,53 @@ impl Studio {
                 self.map_scale *= (scroll * 0.004).exp();
             }
         }
-        self.map_scale = self.map_scale.clamp(0.0026, 0.6);
+        if let Some((plan, _)) = self.plan.as_ref().filter(|_| plan_here && self.plan_fitted != floor) {
+            // a new floor: the whole plan in the pane
+            let (corner, size) = plan.world();
+            self.plan_fitted = floor;
+            self.map_centre = [corner[0] + size[0] / 2.0, corner[1] + size[1] / 2.0];
+            self.map_scale = (rect.width() / size[0].max(1.0)).min(rect.height() / size[1].max(1.0)) * 0.94;
+        }
+        self.map_scale = if floor.is_some() { self.map_scale.clamp(0.05, 24.0) } else { self.map_scale.clamp(0.0026, 0.6) };
         let scale = self.map_scale;
         let centre = self.map_centre;
         let to_screen = |x: f32, z: f32| rect.center() + vec2((x - centre[0]) * scale, (z - centre[1]) * scale); // z grows down the map
         let to_world = |p: Pos2| [centre[0] + (p.x - rect.center().x) / scale, centre[1] + (p.y - rect.center().y) / scale];
 
-        // the game's own map: 8 x 8 tiles of 10000 units from -40000
-        let mut any = false;
-        for (n, tile) in self.tiles.iter().enumerate() {
-            let Some(texture) = tile else { continue };
-            any = true;
-            let min = to_screen(-40000.0 + (n % 8) as f32 * 10000.0, -40000.0 + (n / 8) as f32 * 10000.0);
-            let tile_rect = Rect::from_min_size(min, Vec2::splat(10000.0 * scale));
-            if tile_rect.intersects(rect) {
-                painter.image(texture.id(), tile_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        if floor.is_some() {
+            match self.plan.as_ref().filter(|_| plan_here) {
+                Some((plan, texture)) => {
+                    let (corner, size) = plan.world();
+                    let on_screen = Rect::from_min_size(to_screen(corner[0], corner[1]), vec2(size[0] * scale, size[1] * scale));
+                    painter.image(texture.id(), on_screen, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                }
+                None => {
+                    let text = self.t("Гра не дала плану цього поверху. Позначки й стрілка показані за числами місця.", "The game gave no plan of this floor. The marks and the arrow are shown by the numbers of the place.");
+                    painter.text(rect.center_top() + vec2(0.0, 14.0), egui::Align2::CENTER_TOP, text, FontId::proportional(12.5), FAINT);
+                }
+            }
+        } else {
+            // the game's own map: 8 x 8 tiles of 10000 units from -40000
+            let mut any = false;
+            for (n, tile) in self.tiles.iter().enumerate() {
+                let Some(texture) = tile else { continue };
+                any = true;
+                let min = to_screen(-40000.0 + (n % 8) as f32 * 10000.0, -40000.0 + (n / 8) as f32 * 10000.0);
+                let tile_rect = Rect::from_min_size(min, Vec2::splat(10000.0 * scale));
+                if tile_rect.intersects(rect) {
+                    painter.image(texture.id(), tile_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                }
+            }
+            if !any {
+                let text = if self.game.is_some() { self.t("Мапа завантажується з гри…", "The map is loading from the game…") } else { self.t("Мапа з'явиться, коли підключиться гра", "The map appears once the game is connected") };
+                painter.text(rect.center(), egui::Align2::CENTER_CENTER, text, FontId::proportional(12.5), FAINT);
             }
         }
-        if !any {
-            let text = if self.game.is_some() { self.t("Мапа завантажується з гри…", "The map is loading from the game…") } else { self.t("Мапа з'явиться, коли підключиться гра", "The map appears once the game is connected") };
-            painter.text(rect.center(), egui::Align2::CENTER_CENTER, text, FontId::proportional(12.5), FAINT);
-        }
 
-        let marks = self.marks();
+        // a step's numbers belong to its zone: in a building only the steps of that building are marked, in the town the others
+        let area = floor.map(|f| f.0);
+        let steps = &self.quest.steps;
+        let marks: Vec<_> = self.marks().into_iter().filter(|m| steps.get(m.0).is_some_and(|s| match area { Some(a) => s.zone < 0 || s.zone == a, None => s.zone <= 0 })).collect();
         let pointer = response.interact_pointer_pos();
         if response.drag_started() {
             self.map_drag = pointer.and_then(|p| marks.iter().find(|m| (to_screen(m.2, m.3) - p).length() < 12.0).map(|m| (m.0, m.1)));
@@ -808,8 +963,14 @@ impl Studio {
                     let yaw = s.character_at.map(|c| c.yaw).unwrap_or(0.0);
                     s.own = 0;
                     s.character_at = Some(Place { x, y: s.character_at.map(|c| c.y).unwrap_or(y), z, yaw });
+                    if let Some(a) = area {
+                        s.zone = a; // the numbers are this building's
+                    }
                 } else if s.kind == Kind::Reach {
                     s.target = Place { x, y: if s.target == Place::default() { y } else { s.target.y }, z, yaw: 0.0 };
+                    if let Some(a) = area {
+                        s.zone = a;
+                    }
                 }
             }
         }
@@ -923,7 +1084,7 @@ impl Studio {
             if step.kind == Kind::Scene {
                 let mut heard = None;
                 Self::scene_props(ui, step, residents.as_ref(), here, view, english, effects, online, &mut heard);
-                listen = heard.map(Request::Sound).or(listen);
+                listen = heard.or(listen);
             }
 
             if step.kind.has_character() {
@@ -1144,12 +1305,8 @@ impl Studio {
             }
 
             if self.open_begin {
-                if Self::sound_prop(ui, t("Звук", "Sound"), &mut step.sound, model::EFFECTS, effects, online, english) {
-                    listen = step.sound.map(Request::Sound);
-                }
-                if Self::sound_prop(ui, t("Музика", "Music"), &mut step.music, model::MUSIC, music, online, english) {
-                    listen = step.music.map(|n| Request::Music(Some(n)));
-                }
+                listen = Self::sound_prop(ui, t("Звук", "Sound"), &mut step.sound, false, 1000, effects, online, english).or(listen);
+                listen = Self::sound_prop(ui, t("Музика", "Music"), &mut step.music, true, 1000, music, online, english).or(listen);
                 if step.music.is_some() {
                     Self::prop(ui, "", |ui| {
                         ui.label(RichText::new(t("Грає від цього кроку до кінця квесту; потім гра повертає музику місця.", "Plays from this step to the end of the quest; then the game gives the area its own music back.")).color(FAINT).size(13.0));
@@ -1190,7 +1347,7 @@ impl Studio {
                 let _ = self.to_game.send(Request::Teleport { x: p.x, y: p.y, z: p.z, yaw: p.yaw });
             }
             if let Some(request) = listen {
-                let _ = self.to_game.send(request);
+                self.ask_sound(request);
             }
             if remove {
                 self.remove_step(index);
@@ -1200,7 +1357,7 @@ impl Studio {
 
     /// The shots of a scene. A view is caught in the game: its camera, or the photo mode's, as it stands now.
     #[allow(clippy::too_many_arguments)]
-    fn scene_props(ui: &mut egui::Ui, step: &mut Step, residents: Option<&Vec<(i32, String)>>, here: Option<Place>, view: Option<([f32; 3], [f32; 3], i32)>, english: bool, effects: Option<&Vec<(i32, String)>>, online: bool, heard: &mut Option<i32>) {
+    fn scene_props(ui: &mut egui::Ui, step: &mut Step, residents: Option<&Vec<(i32, String)>>, here: Option<Place>, view: Option<([f32; 3], [f32; 3], i32)>, english: bool, effects: Option<&Vec<(i32, String)>>, online: bool, heard: &mut Option<Request>) {
         let t = |uk: &'static str, en: &'static str| if english { en } else { uk };
         let button = |text: &str| egui::Button::new(text.to_string()).fill(PANEL).stroke(Stroke::new(1.0_f32, LINE));
         Self::prop(ui, t("Персонаж", "Character"), |ui| {
@@ -1293,8 +1450,8 @@ impl Studio {
                         Self::number(ui, &mut shot.motion, 0..=322);
                     });
                 }
-                if Self::sound_prop(ui, t("Звук кадру", "The shot's sound"), &mut shot.sound, model::EFFECTS, effects, online, english) {
-                    *heard = shot.sound;
+                if let Some(request) = Self::sound_prop(ui, t("Звук кадру", "The shot's sound"), &mut shot.sound, false, k, effects, online, english) {
+                    *heard = Some(request);
                 }
             });
         }
@@ -1317,6 +1474,14 @@ impl Studio {
 
     /// Every effect and every piece of music of the game, by the names of its own tables. A click on a row plays it in the game,
     /// the button puts it into the chosen step. Only the number goes into the quest.
+    /// A request about the game's sounds goes out; what is on in the game because of this program is remembered for "stop".
+    fn ask_sound(&mut self, request: Request) {
+        if let Request::Music(piece) = &request {
+            self.heard_music = piece.is_some();
+        }
+        let _ = self.to_game.send(request);
+    }
+
     pub fn sounds_pane(&mut self, ui: &mut egui::Ui) {
         let english = self.english;
         let t = |uk: &'static str, en: &'static str| if english { en } else { uk };
@@ -1327,8 +1492,14 @@ impl Studio {
         let target = self.selected.filter(|&i| i < self.quest.steps.len());
         let mut play: Option<Request> = None;
         let mut put = false;
+        let mut stop = false;
+        // The arrows walk the rows and play each, while the pointer is over the pane and nothing but the search is typed into.
+        let search_id = egui::Id::new("sound_search");
+        let free = ui.memory(|m| m.focused().is_none_or(|id| id == search_id));
+        let walk = if free && ui.rect_contains_pointer(ui.max_rect()) { ui.input(|i| i.key_pressed(egui::Key::ArrowDown) as i32 - i.key_pressed(egui::Key::ArrowUp) as i32) } else { 0 };
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.sound_search).hint_text(t("Пошук: назва або номер", "Search: a name or a number")).desired_width(190.0).margin(vec2(8.0, 4.0)));
+            ui.add(egui::TextEdit::singleline(&mut self.sound_search).id(search_id).hint_text(t("Пошук: назва або номер", "Search: a name or a number")).desired_width(190.0).margin(vec2(8.0, 4.0)));
+            stop = Self::outline(ui, t("Стоп", "Stop"), online).on_hover_text(t("Звук замовкає, музика місця повертається.", "The sound falls silent, the area gets its own music back.")).clicked();
             let label = match (self.sound_pick, target) {
                 (Some((is_music, n)), Some(i)) => format!("{} {n} → {} {}", if is_music { t("Музику", "Music") } else { t("Звук", "Sound") }, t("крок", "step"), i + 1),
                 _ => t("У вибраний крок", "Into the chosen step").to_string(),
@@ -1337,7 +1508,7 @@ impl Studio {
             if Self::outline(ui, t("Музика місця", "The area's music"), online).on_hover_text(t("Гра повертає музику місця, де стоїть Йорк.", "The game gives back the music of the place York is in.")).clicked() {
                 play = Some(Request::Music(None));
             }
-            let hint = if effects.is_empty() { "" } else if online { t("Клік по рядку грає його в грі.", "A click on a row plays it in the game.") } else { t("Гру не підключено: слухати не можна.", "The game is not connected: nothing can be heard.") };
+            let hint = if effects.is_empty() { "" } else if online { t("Клік або стрілки ↑ ↓ грають рядок у грі.", "A click or the arrows ↑ ↓ play a row in the game.") } else { t("Гру не підключено: слухати не можна.", "The game is not connected: nothing can be heard.") };
             ui.label(RichText::new(hint).color(FAINT).size(13.0));
         });
         ui.add_space(4.0);
@@ -1350,7 +1521,7 @@ impl Studio {
             ui.label(RichText::new(text).color(MUTED));
         } else {
             let query = self.sound_search.trim().to_ascii_lowercase();
-            let fits = |id: i32, name: &str| name.to_ascii_lowercase().contains(&query) || id.to_string() == query;
+            let fits = |id: i32, name: &str| model::sound_fits(&query, id, name);
             // (music, number, name)
             let rows: Vec<(bool, i32, &str)> = if !query.is_empty() {
                 effects.iter().map(|e| (false, e.0, e.1.as_str())).chain(music.iter().map(|e| (true, e.0, e.1.as_str()))).filter(|r| fits(r.1, r.2)).collect()
@@ -1361,6 +1532,17 @@ impl Studio {
             };
             let height = ui.available_height().max(62.0);
             let left = (ui.available_width() * 0.4).min(220.0);
+            // the row the arrows came to: chosen, played, and the list turned so that it is in sight
+            let row_height = 31.0 + ui.spacing().item_spacing.y;
+            let mut turn = None;
+            if let Some(at) = model::sound_walk(rows.iter().position(|r| self.sound_pick == Some((r.0, r.1))), walk, rows.len()) {
+                let (is_music, id, _) = rows[at];
+                self.sound_pick = Some((is_music, id));
+                if online {
+                    play = Some(if is_music { Request::Music(Some(id)) } else { Request::Sound(id) });
+                }
+                turn = Some((at as f32 * row_height - (height - row_height) / 2.0).max(0.0));
+            }
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(vec2(left, height), egui::Layout::top_down(egui::Align::Min), |ui| {
                     egui::ScrollArea::vertical().id_salt("sound_groups").auto_shrink([false, false]).show(ui, |ui| {
@@ -1383,7 +1565,11 @@ impl Studio {
                     if rows.is_empty() {
                         ui.label(RichText::new(t("Нічого не знайдено.", "Nothing found.")).color(FAINT));
                     }
-                    egui::ScrollArea::vertical().id_salt(("sound_rows", self.sound_group, query.len())).auto_shrink([false, false]).show_rows(ui, 31.0, rows.len(), |ui, range| {
+                    let mut area = egui::ScrollArea::vertical().id_salt(("sound_rows", self.sound_group, query.len())).auto_shrink([false, false]);
+                    if let Some(offset) = turn {
+                        area = area.vertical_scroll_offset(offset);
+                    }
+                    area.show_rows(ui, 31.0, rows.len(), |ui, range| {
                         for &(is_music, id, name) in &rows[range] {
                             let text = if is_music && !query.is_empty() { format!("{} {id} · {name}", t("музика", "music")) } else { format!("{id} · {name}") };
                             if Self::list_row(ui, &text, self.sound_pick == Some((is_music, id)), false).clicked() {
@@ -1397,8 +1583,14 @@ impl Studio {
                 });
             });
         }
+        if stop {
+            self.ask_sound(Request::SoundStop);
+            if self.heard_music {
+                self.ask_sound(Request::Music(None));
+            }
+        }
         if let Some(request) = play {
-            let _ = self.to_game.send(request);
+            self.ask_sound(request);
         }
         if let (true, Some((is_music, n)), Some(i)) = (put, self.sound_pick, target) {
             let step = &mut self.quest.steps[i];
@@ -1674,11 +1866,17 @@ impl eframe::App for Studio {
         }
         self.top_bar(ctx);
         self.game_tick(ctx);
+        if self.show_pick && self.frames >= 4 {
+            ctx.memory_mut(|m| m.open_popup(egui::Id::new(("sound_pick", false, 1000usize))));
+        }
         self.panes(ctx);
 
         // --screenshot: a picture of the window after a few frames, then the program ends (for checking the look)
         if let Some(path) = self.screenshot.clone() {
-            self.frames += 1;
+            // (a floor plan that is on its way is waited for, but not for ever)
+            if !(self.plan_pending && self.frames == 7 && self.started.elapsed().as_secs() < 20) {
+                self.frames += 1;
+            }
             if self.frames == 8 {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
             }
@@ -1702,6 +1900,7 @@ fn main() -> eframe::Result {
     let mut open = None;
     let mut screenshot = None;
     let mut english = false;
+    let mut pick = false; // --pick: with --screenshot and --pane Properties, the step's list of sounds is open in the picture
     let mut step = None; // --step N: the step chosen at the start, from 1
     let mut arrangement = None; // --layout N: one of the ready-made arrangements, 1 to 5
     let mut front = None; // --pane NAME: the pane brought to the front at the start, by its English name
@@ -1714,6 +1913,7 @@ fn main() -> eframe::Result {
             "--port" => port = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
             "--en" => english = true,
+            "--pick" => pick = true,
             "--step" => step = args.next().and_then(|v| v.parse::<usize>().ok()),
             "--layout" => arrangement = args.next().and_then(|v| v.parse::<usize>().ok()).filter(|n| (1..=dock::PRESETS.len()).contains(n)),
             "--size" => {
@@ -1749,6 +1949,7 @@ fn main() -> eframe::Result {
             studio.layout.bring(pane);
             studio.open_begin = pane == dock::Pane::Props; // the picture of the properties shows what a step begins with
         }
+        studio.show_pick = pick && shot;
         if shot {
             studio.layout.quiet(); // a look for a picture leaves the user's arrangement alone
         }

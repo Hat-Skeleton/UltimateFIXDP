@@ -151,6 +151,34 @@ int main() {
         CHECK(!SoundNameClean("", 13, name) && !name[0] && !SoundNameClean("a\"b", 13, name) && !name[0] && !SoundNameClean("a\\b", 13, name) && !SoundNameClean("..\\x", 13, name));
         CHECK(!SoundNameClean("a b", 13, name) && !SoundNameClean("abc\x80", 13, name) && !SoundNameClean("abcdefghijklm", 13, name) && !SoundNameClean("abcdefghijkl", 12, name));
         CHECK(SoundNameClean("abcdefghijkl", 13, name) && !std::strcmp(name, "abcdefghijkl"));
+        {   // the effects a quest began: nothing is due while it runs; after its end each one once it has sounded for kSoundLeftMs
+            QuestEffects q = {};
+            CHECK(q.Due(0) == -1 && q.Due(4000000000u) == -1);
+            q.Began(40, 1000), q.Began(41, 6000), q.Began(-1, 6000), q.Began(1031, 6000);
+            CHECK(q.Due(1000000) == -1);  // the quest runs: however long ago
+            q.Over();
+            CHECK(q.Due(1000 + kSoundLeftMs - 1) == -1);
+            CHECK(q.Due(1000 + kSoundLeftMs) == 40 && q.Due(1000 + kSoundLeftMs) == -1);  // once only
+            CHECK(q.Due(6000 + kSoundLeftMs - 1) == -1 && q.Due(6000 + kSoundLeftMs) == 41 && q.Due(4000000000u) == -1);
+            // the same effect again takes its old place and its new time; one begun by the next quest is not owed by the last one
+            q.Began(7, 100), q.Began(7, 5000), q.Over();
+            CHECK(q.Due(100 + kSoundLeftMs) == -1);
+            q.Began(7, 20000);
+            CHECK(q.Due(20000 + kSoundLeftMs) == -1);
+            q.Over();
+            CHECK(q.Due(20000 + kSoundLeftMs) == 7 && q.Due(4000000000u) == -1);
+            // more than the list holds: the oldest gives its place, the rest are all stopped
+            QuestEffects many = {};
+            for (int i = 0; i < kSoundHeld + 2; ++i) many.Began(100 + i, 1000u * (unsigned)(i + 1));
+            many.Over();
+            int got = 0, low = 9999;
+            for (int due; (due = many.Due(1000000)) >= 0; ++got) low = due < low ? due : low;
+            CHECK(got == kSoundHeld && low == 102);
+            // the clock goes round (49 days): differences still hold
+            QuestEffects round = {};
+            round.Began(5, 0xFFFFFF00u), round.Over();
+            CHECK(round.Due(0xFFFFFF00u + kSoundLeftMs - 1) == -1 && round.Due(0xFFFFFF00u + kSoundLeftMs) == 5);
+        }
         // the scene's script: one PlaySe for every shot that has a name, before the shot's line, none without names
         const int motion[kSceneShots] = {};
         static unsigned char code[0x2000];

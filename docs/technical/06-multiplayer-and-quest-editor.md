@@ -535,12 +535,14 @@ Progress is kept in `missions\progress.ini`, never in the game's save. One chara
 |---|---|
 | `GET /` | The page |
 | `GET /ui/NAME` | The letters and the background of the menu for the page: five files by fixed names, nothing else of the folder |
-| `GET /api/state` | JSON: mod version, whether a game world is played, whether it is free play, the player's place and heading (thousandths), zone, hour and minute, the quest slot, whether a quest runs, the step and step count, the menu language, the runner's state text; `cam`: the camera as integers, eye x y z, target x y z (thousandths) and field of view (thousandths of a radian); `photo`: whether the photo mode is open |
+| `GET /api/state` | (since test67 also the area's `set` and the `floor`; DPQuest Studio adds `?studio=1`, which tells the mod it is still open) JSON: mod version, whether a game world is played, whether it is free play, the player's place and heading (thousandths), zone, hour and minute, the quest slot, whether a quest runs, the step and step count, the menu language, the runner's state text; `cam`: the camera as integers, eye x y z, target x y z (thousandths) and field of view (thousandths of a radian); `photo`: whether the photo mode is open |
 | `GET /api/lists` | JSON: the 49 residents by name, the items by name with how many the game lets the player own, the 16 cars of the spawner; since test66 also `effects` and `music`: number and name from the game's own sound tables in memory, a name sent only when it is letters, digits and underlines, at most 12 |
 | `GET /api/maptile?n=0..63` | One tile of the game's own map as a DDS file (section 21) |
+| `GET /api/plan?area=&set=&floor=` | Since test67. JSON with numbers only: the floor plan the pause map shows there (the layout's resource number, the origin in thousandths, the scale in millionths, the first floor and the count of floors, the pictures by number and short name); 404 when that floor has none (section 21) |
+| `GET /api/planfile?id=N` | Since test67. One file of a floor plan by its resource number, and only if the game's own index gives that number a name of the form `UPDATA/BG/SMAP/dd/dd/SMAP*.XLY` or `.XPC`: the layout as it is (at most 64 KB) or the picture unpacked to a DDS (at most 16 MB). No path ever comes from outside |
 | `GET /api/mission?slot=N` | The quest file as it is on disk; 404 for an empty slot |
 | `POST /api/mission?slot=N` | The file written from the request's body |
-| `POST /api/cmd?do=...` | `run`, `restart`, `stop` (with `slot`); `tele` (x, y, z, yaw); `hour`, `weather`, `car`, `item` (with `v` and `n`); since test66 `sound` (with `v` 0 to 1030: that effect of the game now), `music` (with `v` 0 to 91) and `musicback` (the area's own music again), each narrowed and carried out by the game's thread |
+| `POST /api/cmd?do=...` | `run`, `restart`, `stop` (with `slot`); `tele` (x, y, z, yaw); `hour`, `weather`, `car`, `item` (with `v` and `n`); since test66 `sound` (with `v` 0 to 1030: that effect of the game now), `music` (with `v` 0 to 91) and `musicback` (the area's own music again), each narrowed and carried out by the game's thread; since test67 `soundstop` (the effect listened to last falls silent) |
 
 **The page.** A top bar (quest slot, save, run, run from the first step, stop, export, import, a live "game connected" dot), a left pane with the quest and its steps, a centre with two workspaces, and a right pane with the properties of the selected step.
 
@@ -572,6 +574,36 @@ How it was checked: with a copy of the game's archive and a mock server in a hea
 **Code.** The map tile part of `src/modules/editor_server.cpp`; `ddsImage`, `loadTiles`, `drawMap` in `editor/index.html`; `tests/test_inflate.cpp`.
 
 **Status.** confirmed in the game by the tester (the map shows and the player's place on it is right).
+
+### Floor plans of buildings (after 1.0.1, test67)
+
+The first player's report on test65: inside a building the Studio went on showing the town's map, while the game's own pause map shows the floor ("1F"). What the game does was read in its draw code (`0x65C446` to `0x65C4DB`) and in its tables.
+
+**Which plan.** Three numbers of the game object choose it: the area (`+834FE0h`; 0 is the town, 1 to 2Ch are interiors), the set of areas (`+834FE4h`, 0 = A, 1 = B) and the floor (`+834FF4h`; 1 is "1F", 0 is "B1"). Four tables per set, in `.data` and at the same addresses in the Steam and the GOG build:
+
+| Table | Set A | Set B | A record |
+|---|---|---|---|
+| floors of an area | `8C5730h` | `8C5898h` | first floor, count (8 bytes per area) |
+| first record of an area | `8C5A00h` | `8C5CD0h` | a number, -1 = the area has no plan |
+| the layout | `8C5AB8h` | `8C5D88h` | a resource number, 97Ah to A2Ch |
+| the place | `8C5B40h` | `8C5E38h` | origin x, origin z, world units per pixel (three floats) |
+
+The record of a floor is `first record[area] + (floor - first floor)`. Set A has 33 records and set B 44: 77 floors in 30 areas have a plan (`tools/xly.py floors DP.exe` lists them; the same list comes out of the GOG executable).
+
+**The files.** The layout is `UPDATA/BG/SMAP/NN/0S/SMAPF1.XLY` (at most 1648 bytes); beside it lie one or two pictures, `SMAP00.XPC` and `SMAP01.XPC`, each one zlib-packed DXT1 picture of up to 4096x4096. A layout says which rectangles of the pictures lie where:
+
+- header: the offset of the second block; a count and that many file names (one length byte, then the letters); a count and that many picture names;
+- the second block: a count (and 12 bytes of padding) of groups, 20h each: scale x and y, place x and y, turn; then a count of parts, 50h each: `+00` the corners x0, y0, x1, y1 about the part's own place, `+10` the picture's corners (0 to 1), `+20` a colour, `+30` the file, `+32` the picture's name, `+34` the group, `+38` a scale, `+40` the place, `+48` a turn in radians, `+4C` shown or not; then points, 10h each.
+
+**The rule.** A part lies at `part.place - group.place + corner`; a turned part turns about its own place. A place in the world is the pixel `((x - origin x) / scale, (z - origin z) / scale)` of that plan, with no turn. Composed by a script from the game's files, the sheriff's department (area 6, 10 parts, 2532x1570) came out the same as the first player's screenshot of the game's map; a building of two pictures and one with a turned part came out whole too. **Not yet compared**: a known place of the player against the plan in a running game.
+
+**What the mod does.** `/api/plan` reads the three tables for the asked area, set and floor (`PlanChoose` in `src/planmap.h`: every number is narrowed, a table that says nonsense gives "no plan"), finds the pictures of the same folder in the game's resource index and answers with numbers. `/api/planfile` gives one such file by its number after the name test above. `/api/state` now also says `set` and `floor`.
+
+**What the Studio does** (`studio/src/plan.rs`). When the player is inside (zone above 0), it asks for the plan once per area, set and floor, reads the layout (at most 64 parts, each record whole), reads the pictures pixel by pixel out of DXT1, composes the plan (at most 2048 pixels on a side) and draws it in the pane "Map" at its rectangle of the world, so the player's arrow, the steps' marks and a click on the map work as they do in the town. The title says "Plan of the building" with the floor; the town's view is put aside and comes back outside. Marks are shown by zone: inside, the steps of this area and those of any area; a click inside also writes the area into the step.
+
+**Tests.** `tests/test_planmap.cpp` (made-up tables, names, and the game's own tables read from both executables: 77 floors each); thirteen deliberate faults put into `planmap.h` one by one were all caught. `cargo test` in `studio`: a layout and its refusal when cut anywhere, a DXT1 picture, the placing and turning of parts, the mod's answer, the plan's place in the world.
+
+**Status.** built; checked without the game by tests and by a picture of the window fed with the game's own files; **not seen in the game**.
 
 ---
 
@@ -709,7 +741,8 @@ The user's wish: an editor that adds sounds to a quest, "everything from the gam
 - **Format.** A step: `sound` (0 to 1030, an effect when the step begins) and `music` (0 to 91, from that step to the end of the quest, when the game gets the area's own music back). A shot of a scene: `sound`. A key that is absent means none, and the Studio writes the keys only when they are set, so an older quest is written byte for byte as before. In the mod's ini form: `Sound=` and `Music=` of a step, `Sound=` of a shot.
 - **Narrowing.** `SoundNarrow` and `MusicNarrow` (`src/questsound.h`) turn anything outside the tables into "none", in the JSON reader, in the ini reader and once more in `MissionTidy`; the Studio's `problems()` names such a number as an error before a quest is run.
 - **The pane "Sounds".** At the left the groups with their counts, by the first letters of the names the game's table gives: York, ambience, menus and prompts, things, detecting, residents, enemies, heavy enemies, places in the story, the dog, short cries, other, and the game's music. At the right the rows "number · name"; a click on one plays it in the game and chooses it; "Into the chosen step" writes it into the step. A search by name or number. Without the game the pane says so: the names come from the game's memory, none are stored in the program.
-- **Properties.** In "When the step begins": the rows Sound and Music with the number, the game's name for it, "Listen in the game" and "None"; without the game the number can still be typed. A shot of a scene has the same row.
+- **Properties.** In "When the step begins": the rows Sound and Music; a shot of a scene has the same row. Since test67 (the first player found typing a number "very inconvenient") the row is a button with the number and the game's name that opens the list with a search; a click on a row takes the sound and plays it in the game, so a sound is chosen by ear, and the list stays open for the next try. Beside it a small "remove", under it "Listen" and "Stop". Without the game the number can still be typed.
+- **Stop** (test67). "Stop" in the properties and in the pane "Sounds"; an effect listened to stops the one before it; removing a row's sound stops it; closing the Studio stops what it put on. For music "stop" means the area's own music again. In the pane the arrows up and down walk the rows and play each. How the game stops an effect: [13, section 6](13-sound.md).
 - **Not there.** A sound at a place in the world, loudness, voices; music is not started again when a quest is resumed in the middle.
 
 ### The `.dpquest` format

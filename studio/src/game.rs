@@ -16,6 +16,9 @@ pub struct GameState {
     pub z: f32,
     pub yaw: f32,
     pub zone: i32,
+    /// The second field of the area and York's floor: with the zone they say which floor plan the game's own map shows.
+    pub set: i32,
+    pub floor: i32,
     pub hour: i32,
     pub minute: i32,
     pub running: bool,
@@ -43,6 +46,8 @@ pub enum Request {
     Lists,
     /// One of the 64 tiles of the game's own map of the town.
     MapTile(usize),
+    /// The floor plan of a building, as the game's own map shows it: the area, its second field, the floor.
+    Plan(i32, i32, i32),
     /// The game's picture through shared memory: answered with the number of the block.
     View,
     /// Writes the quest into a slot and starts it from its first step.
@@ -53,12 +58,16 @@ pub enum Request {
     Sound(i32),
     /// One of the game's own pieces of music; None = the area's own again.
     Music(Option<i32>),
+    /// The effect listened to last falls silent.
+    SoundStop,
 }
 
 pub enum Answer {
     State(GameState),
     Lists(Lists),
     Tile(usize, Vec<u8>),
+    /// The plan that was asked for, or none for that floor.
+    Plan((i32, i32, i32), Option<Box<crate::plan::Plan>>),
     View(u32),
     Offline,
     Done(&'static str),
@@ -66,6 +75,11 @@ pub enum Answer {
 }
 
 fn http(port: u16, method: &str, path: &str, body: &[u8]) -> Result<Vec<u8>, String> {
+    http_most(port, method, path, body, 4 << 20)
+}
+
+/// `most` = the longest answer that is read.
+fn http_most(port: u16, method: &str, path: &str, body: &[u8], most: u64) -> Result<Vec<u8>, String> {
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_millis(400)).map_err(|e| e.to_string())?;
     stream.set_read_timeout(Some(Duration::from_secs(3))).ok();
@@ -74,7 +88,7 @@ fn http(port: u16, method: &str, path: &str, body: &[u8]) -> Result<Vec<u8>, Str
     stream.write_all(head.as_bytes()).map_err(|e| e.to_string())?;
     stream.write_all(body).map_err(|e| e.to_string())?;
     let mut answer = Vec::new();
-    stream.take(4 << 20).read_to_end(&mut answer).map_err(|e| e.to_string())?;
+    stream.take(most).read_to_end(&mut answer).map_err(|e| e.to_string())?;
     let split = answer.windows(4).position(|w| w == b"\r\n\r\n").ok_or("a broken answer")?;
     let status = String::from_utf8_lossy(&answer[..split.min(40)]).to_string();
     if !status.contains(" 200") {
@@ -96,6 +110,8 @@ fn parse_state(body: &[u8]) -> Option<GameState> {
         z: place("z"),
         yaw: place("yaw"),
         zone: int("zone") as i32,
+        set: int("set") as i32,
+        floor: int("floor") as i32,
         hour: int("hour") as i32,
         minute: int("minute") as i32,
         running: int("running") != 0,
@@ -162,6 +178,22 @@ pub fn decode_tile(b: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// The plan of one floor: what the mod says about it, its layout and the pictures the layout names, all from the game's own
+/// files. None when the game has no plan there or a file makes no sense.
+fn fetch_plan(port: u16, area: i32, set: i32, floor: i32) -> Option<crate::plan::Plan> {
+    let choice = crate::plan::parse_choice(&http(port, "GET", &format!("/api/plan?area={area}&set={set}&floor={floor}"), b"").ok()?)?;
+    if choice.key != (area, set, floor) {
+        return None;
+    }
+    let layout = http(port, "GET", &format!("/api/planfile?id={}", choice.layout), b"").ok()?;
+    let pictures: Vec<(String, Vec<u8>)> = choice
+        .pictures
+        .iter()
+        .filter_map(|(id, name)| Some((name.clone(), http_most(port, "GET", &format!("/api/planfile?id={id}"), b"", 17 << 20).ok()?)))
+        .collect();
+    crate::plan::build(&choice, &layout, pictures)
+}
+
 /// The ports the mod's editor interface listens on (the first free one of them).
 pub const PORTS: std::ops::Range<u16> = 47800..47810;
 
@@ -173,11 +205,11 @@ pub fn start(fixed: u16, wake: impl Fn() + Send + 'static) -> (Sender<Request>, 
         for request in requests {
             let answer = match request {
                 Request::State => {
-                    let mut state = http(port, "GET", "/api/state", b"").ok().and_then(|body| parse_state(&body));
+                    let mut state = http(port, "GET", "/api/state?studio=1", b"").ok().and_then(|body| parse_state(&body));
                     if state.is_none() && fixed == 0 {
                         // the game may have been started again and taken another of its ports
                         for candidate in PORTS {
-                            if let Some(found) = http(candidate, "GET", "/api/state", b"").ok().and_then(|body| parse_state(&body)) {
+                            if let Some(found) = http(candidate, "GET", "/api/state?studio=1", b"").ok().and_then(|body| parse_state(&body)) {
                                 port = candidate;
                                 state = Some(found);
                                 break;
@@ -194,6 +226,7 @@ pub fn start(fixed: u16, wake: impl Fn() + Send + 'static) -> (Sender<Request>, 
                     Some(pixels) => Answer::Tile(n, pixels),
                     None => Answer::Failed(format!("map tile {n}")),
                 },
+                Request::Plan(area, set, floor) => Answer::Plan((area, set, floor), fetch_plan(port, area, set, floor).map(Box::new)),
                 Request::View => match http(port, "POST", "/api/view", b"").ok().and_then(|body| String::from_utf8_lossy(&body).trim().parse().ok()) {
                     Some(id) if id != 0 => Answer::View(id),
                     _ => Answer::Failed("view".into()),
@@ -219,6 +252,7 @@ pub fn start(fixed: u16, wake: impl Fn() + Send + 'static) -> (Sender<Request>, 
                     http(port, "POST", &format!("/api/cmd?do=music&v={n}"), b"").map(|_| Answer::Done("sound")).unwrap_or_else(Answer::Failed)
                 }
                 Request::Music(None) => http(port, "POST", "/api/cmd?do=musicback", b"").map(|_| Answer::Done("sound")).unwrap_or_else(Answer::Failed),
+                Request::SoundStop => http(port, "POST", "/api/cmd?do=soundstop", b"").map(|_| Answer::Done("sound")).unwrap_or_else(Answer::Failed),
                 Request::Sound(_) | Request::Music(Some(_)) => Answer::Failed("sound".into()),
             };
             if answers.send(answer).is_err() {
@@ -277,9 +311,10 @@ mod tests {
 
     #[test]
     fn reads_the_state() {
-        let body = br#"{"version":"1.0.0","inGame":1,"free":1,"x":1203400,"y":12000,"z":-884200,"yaw":3100,"zone":0,"hour":14,"minute":5,"slot":9,"running":1,"step":2,"steps":3,"lang":0,"state":"step 2 of 3"}"#;
+        let body = br#"{"version":"1.0.0","inGame":1,"free":1,"x":1203400,"y":12000,"z":-884200,"yaw":3100,"zone":6,"set":0,"floor":1,"hour":14,"minute":5,"slot":9,"running":1,"step":2,"steps":3,"lang":0,"state":"step 2 of 3"}"#;
         let s = parse_state(body).unwrap();
         assert!(s.in_game && s.running);
+        assert_eq!((s.zone, s.set, s.floor), (6, 0, 1));
         assert_eq!((s.x, s.z, s.hour, s.step), (1203.4, -884.2, 14, 2));
         assert_eq!(s.state, "step 2 of 3");
         assert!(parse_state(b"not json").is_none());

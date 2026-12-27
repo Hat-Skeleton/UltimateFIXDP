@@ -523,7 +523,7 @@ bool BeginStep(int index) {
         DollTalkDefault();
         RequestDoll(2);  // no character in this step
     }
-    if (SoundNarrow(s.sound) >= 0) SoundEffectNow(s.sound);
+    if (SoundNarrow(s.sound) >= 0) SoundQuestEffect(s.sound);
     if (MusicNarrow(s.music) >= 0) SoundQuestMusic(s.music);
     g_sceneTicks = 0;
     g_talkDone = 0;

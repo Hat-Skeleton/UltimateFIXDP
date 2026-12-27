@@ -29,7 +29,15 @@ with that pane in front (its English name: `--pane Sounds`); `--size 1500x900` i
 The pane "Sounds" lists the game's own effects (1031, by groups) and music (92) with the names the running game gives them;
 a click plays one in the game, a button writes its number into the chosen step (`sound`, `music`; a shot of a scene has a
 `sound` too). Nothing but the number goes into a quest, and no name is stored in the program: without the game the pane is
-empty and the number can still be typed in the step's properties.
+empty and the number can still be typed in the step's properties. In the properties a sound is chosen from the same list:
+the row's button opens it with a search, and a click plays the sound in the game. "Stop" (in the pane and in the properties)
+silences the effect listened to last and gives the area its own music back; the arrows up and down walk the pane's rows and
+play each. `--pick` with `--screenshot` shows the step's list open.
+
+Inside a building the pane "Map" shows the floor plan the game's own pause map shows there (`src/plan.rs`): the mod says
+which plan belongs to the area, its set and the floor and gives the layout and its pictures out of the game's archives; the
+program composes them and draws the plan at its place in the world, so the player's arrow, the marks and a click work as on
+the town's map. Outside the town's map is back. Nothing of the plans is stored in the program.
 
 The pane "Game" shows the running game's picture (`src/game_view.rs`, `src/view.rs`): hold the right mouse button and fly with
 WASD, E and Q; a click chooses a thing of the world (a character, a car, a house, a door, an item) or a place on the floor. The

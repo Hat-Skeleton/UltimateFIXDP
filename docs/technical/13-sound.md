@@ -36,6 +36,7 @@ All are thiscall on `CSound`.
 | music | `0x46DEB0` | 1, number, fade, start, 0, volume |
 | the area's own music | `0x46B580` | - (returns its number) |
 | the area's music again | `0x46EDF0` | - |
+| what is heard of an effect falls silent | `0x46ADF0` | number (-1 = every effect), fade in frames, a mask of voice flags (0 = any voice) |
 | effect by a record, the script's way | `0x46AD30` | five arguments (`ret 14h`) |
 
 An effect that is out of reach (farther than near + fade from the camera) is not started at all, and a point that is not a number is refused.
@@ -75,7 +76,7 @@ Every room has a preset and a strength in SND_REV, and the game sets them each u
 - `0x46F110` and `0x46E310`: the decompiler fails on both; only the beginning of the first was read.
 - What each effect sounds like: there are names and numbers, no description. The pane "Sounds" of DPQuest Studio now plays them one by one in the game (section 6); nobody has listened through the list yet.
 
-## 6. What the mod uses (after 1.0.1, test66)
+## 6. What the mod uses (after 1.0.1, test66 and test67)
 
 A quest may start the game's own effects and music, by their numbers only: no file, no path, no name typed by anybody goes to the game. Status: built and checked by tests; **not heard in the game by anybody**.
 
@@ -98,5 +99,25 @@ How the mod uses them (`src/modules/game_sound.cpp`, `src/questsound.h`):
 - **A step's music**: asked as Bgm does. The game gives an area its own music back after scenes and when the area changes, so in free play the quest's piece is asked again about every 15 updates of the player; the call changes nothing while that piece plays.
 - **The end**: when the quest ends, fails or is stopped, `0x46EDF0` is called once, at the next update of the player. Music is not started again when a quest is resumed in the middle: only a step that names a piece starts it.
 - **Listening**: the Studio's pane sends `do=sound`, `do=music` or `do=musicback` to the editor interface on this computer; the number is narrowed there and the call is made by the game's thread.
+
+### Stopping an effect (test67)
+
+The first player's report on test66: "the sound works, but it does not stop properly". An effect that never ends by itself (an engine, a siren, a hum) went on for ever, and the Studio had nothing to stop it with.
+
+The game's own way is `0x46ADF0`, thiscall, `(number, fade, mask)`, `ret 0Ch`, read by disassembly:
+
+- the number is narrowed by the function itself (0 to 406h; a negative one means "every effect") and turned into its cue through SND_SE;
+- it walks the voices that sound (`0x71FF00`), takes those whose cue is that one (`0x720C10`) and, when the mask is not 0, whose flags meet the mask (`0x720BC0`), and stops each with `0x7201F0(voice, fade)`: with a fade the voice is turned down over that many frames (`0x720080`) and marked with 4000h, with 0 it takes another branch, which was not read further;
+- nine places of the game call it. `0x46094A` calls it as `(number, 0, 0)`. The script command PlaySe stops a named effect with the mask 400h, a flag the voices it started carry; `0x46DE8D` stops every effect of a scene with `(-1, 3Ch, 400h)`.
+
+The voices the mod starts with `0x46BB30(number, 0)` carry no such flag, so the mod calls `(number, 6, 0)`. It stops **every** voice of that cue, also one the game itself started with the same sound; for a listening tool and for the end of a quest that is accepted.
+
+Where it is used (`src/modules/game_sound.cpp`):
+
+- **One effect at a time while listening.** The effect the Studio listened to last is remembered. A new `do=sound` stops it first (also when it is the same one again, so a looping sound does not pile up), and `do=soundstop` stops it.
+- **The Studio is gone.** The Studio marks its state request (`/api/state?studio=1`, about once a second). When something it put on is still on and no such request came for 6 seconds, the effect is stopped and the area gets its own music back: closing the Studio does not leave a siren in the game.
+- **The end of a quest.** The effects its steps started are remembered (`QuestEffects` in `src/questsound.h`, 8 of them; with more the oldest gives its place). The game has no "is this number still heard", so the rule is by time: after the quest ends, fails or is stopped, each effect is stopped once it has sounded for 10 seconds, long enough for a sound that ends by itself. Tested in `tests/test_dpquest.cpp`, the clock's wrap-around included.
+
+Status: built and tested without the game; the function was read, **not yet tried in the game**.
 
 Left alone: effects at a place in the world (`0x46BB80`), volume and pitch, voices, ambience, the echo.

@@ -163,6 +163,13 @@ test: test-viewblock
 test-viewblock: $(OUT)/test_viewblock
 	$(OUT)/test_viewblock studio/tests/block.bin
 
+$(OUT)/test_planmap: tests/test_planmap.cpp src/planmap.h
+	@mkdir -p $(OUT)
+	$(HOSTCXX) -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ tests/test_planmap.cpp
+test: test-planmap
+test-planmap: $(OUT)/test_planmap
+	$(OUT)/test_planmap $(DPEXE) $(GOGEXE)
+
 $(OUT)/test_dpquest: tests/test_dpquest.cpp src/dpquest.h src/questgoal.h src/questsound.h src/scenebuild.h
 	@mkdir -p $(OUT)
 	$(HOSTCXX) -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ tests/test_dpquest.cpp

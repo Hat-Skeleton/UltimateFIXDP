@@ -30,4 +30,42 @@ inline bool SoundNameClean(const char* in, int room, char out[kSoundNameMax + 1]
     return n > 0 && n < room;  // (a name that fills its whole room has no end)
 }
 
+// The effects a quest's steps began, kept so that one which never ends by itself (a siren, an engine) is not left on when the quest
+// is over. The game has no "is it still heard" for a number; so: after the quest's end an effect is stopped once it has sounded for
+// kSoundLeftMs, long enough for one that ends by itself. All zero = empty. Times are GetTickCount's, only their differences are used.
+constexpr int kSoundHeld = 8;
+constexpr unsigned kSoundLeftMs = 10000;
+struct QuestEffects {
+    struct One { short number; bool on, owed; unsigned at; } e[kSoundHeld];
+
+    // A step began this effect. The same number again takes its old place; with no place free the oldest gives its own.
+    void Began(int number, unsigned now) {
+        if (SoundNarrow(number) < 0) return;
+        int at = -1;
+        for (int i = 0; i < kSoundHeld; ++i)
+            if (e[i].on && e[i].number == number) at = i;
+        for (int i = 0; at < 0 && i < kSoundHeld; ++i)
+            if (!e[i].on) at = i;
+        if (at < 0) {
+            at = 0;
+            for (int i = 1; i < kSoundHeld; ++i)
+                if (now - e[i].at > now - e[at].at) at = i;
+        }
+        e[at].number = (short)number, e[at].on = true, e[at].owed = false, e[at].at = now;
+    }
+    // The quest is over: everything it began is owed a stop.
+    void Over() {
+        for (One& one : e) one.owed = one.on;
+    }
+    // One effect whose stop is due now, taken out of the list; -1 = none (ask again until it says so).
+    int Due(unsigned now) {
+        for (One& one : e)
+            if (one.on && one.owed && now - one.at >= kSoundLeftMs) {
+                one.on = one.owed = false;
+                return one.number;
+            }
+        return -1;
+    }
+};
+
 }  // namespace ufx
