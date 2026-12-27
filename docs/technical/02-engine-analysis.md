@@ -944,11 +944,11 @@ A command is an 8-byte header followed by its parameters (confirmed):
 | `+0` u16 | `blockLen` | length of an embedded block; used only when `flags & 1` (in the data: opcodes 0x1C, 0x27, 0x41) |
 | `+2` u16 | `paramLen` | an unknown opcode just skips this many bytes |
 | `+4` u8 | opcode | |
-| `+5` u8 | editor group | not read by the dispatchers (guess: editor only) |
+| `+5` u8 | number of arguments | constant for each opcode; not read by the dispatchers (checked on all 203,905 commands) |
 | `+6` u8 | `flags` | bit 0 = an embedded block follows |
 | `+7` u8 | 0 | |
 
-An embedded block is the body of a parallel thread: it ends with opcode 0x01 and the main thread jumps over it. Event ids 30000..30002 are an area's `setup`, `enter` and `exit`. Actor id `0x7F65` is the thread's own actor; a condition word is 0 = always, 1 = if the condition register is set, 2 = if clear (confirmed).
+An embedded block is the body of a parallel thread: it ends with opcode 0x01 and the main thread jumps over it. Event ids 30000..30002 are an area's `setup`, `enter` and `exit`. `exit` is never started by the game, and `enter` normally not after loading a save ([12](12-event-scripts.md#5-what-the-native-code-does-around-the-scripts)). Actor id `0x7F65` is the thread's own actor; a condition word is 0 = always, 1 = if the condition register is set, 2 = if clear (confirmed).
 
 `PROJECT.DPB` (magic `6BPD`) defines the flag space: 101 records of 0x20 bytes at `+0x60`, each `u32 firstFlag, u32 flagCount, u32 firstVar, u32 varCount, char name[16]` (confirmed).
 
@@ -958,65 +958,7 @@ The game dispatcher `FUN_00447B50` (opcodes 0x02..0xCD, byte index `0x448120`, a
 
 ### Opcodes
 
-"G" is a game handler, "B" a base handler; "G → B" means the game layer runs first and then passes the command on.
-
-| Opcode | Arguments | Meaning | Status |
-|---|---|---|---|
-| 01 | none | End of a thread or block (B `0x724EE0`) | confirmed |
-| 02 | u16 flag, u8 value | SetFlag; the game layer first calls `FUN_0043D270` when the value is non-zero (G `0x43E850` → B `0x724FF0`) | confirmed |
-| 03 | u16 flag | ToggleFlag | confirmed |
-| 04 | u16 var, u32 value | SetVar | confirmed |
-| 05 | u16 flag | Once: end the thread if the flag is set, otherwise set it (G `0x43E7B0` → B) | confirmed |
-| 06 | u16 flag | TestFlag → condition register | confirmed |
-| 07, 08 | two flag/value pairs | AND / OR of two flag tests | confirmed |
-| 09 | u16 var, u16 op, u32 value | CmpVar: 0 `==`, 1 `!=`, 2 `>=`, 3 `<=`, 4 `>`, 5 `<`, 6 `&`, 7 `\|`, 8 `^` | confirmed |
-| 0B | u16 cond, 4×u16 target | Call another event (G `0x4353C0` → B `0x725760`); target `(0, 3, N, -1)` = event N of the shared file `0_0003` | structure confirmed; "call with return" is a guess |
-| 0C | u16 cond, u16 code | Exit the event | structure confirmed |
-| 0D | u16 cond, u16 x | core request 4 | guess |
-| 0E | 2 bytes | stores the position of this command in the process | writes confirmed; purpose a guess |
-| 0F, 33 | u32 frames | Wait | confirmed |
-| 10 | 10 bytes | calls `FUN_00700620` (input or vibration) | guess |
-| 11 | u16 kind, u16 actor | Wait for: 0 all threads, 1/2 an actor's thread, 3 timer, 4/5 render; game kinds 100, 0x65 (fade), 0x66, 0x67 | confirmed |
-| 12 | u8 | SetSkippable (process flag 2) | confirmed |
-| 13, 14 | 10 / 14 bytes | render fade; colour fade (frames, direction, RGB) | 13 guess; 14 structure confirmed |
-| 18, 19 | 20 / 2 bytes | start / stop through `CEvTimer` (sound) | guess |
-| 1A | 10 bytes | start or stop another event | calls confirmed |
-| 1C, 41 | u16 actor, 2 bytes | Fork: the embedded block becomes an actor's thread (two variants) | confirmed |
-| 1D | 16..25 bytes | puts an actor somewhere; for a car see [Creation and placement](#creation-and-placement) (`FUN_0042E280`) | confirmed for cars |
-| 1E..21 | 17..25 bytes | actor position and rotation | details a guess |
-| 22, 23, 24 | 11 / 26 / 13 bytes | actor motion (animation) and actions | guess |
-| 25 | 4 bytes | send object event 0x16 to the actor | confirmed |
-| 27 | 2 bytes | Fork of a plain block | confirmed |
-| 28..2F, 32 | 8..28 bytes | scripted camera and render rectangle (0x2D) | subsystem confirmed; details a guess |
-| 34 | 2 bytes | wait for the camera | confirmed |
-| 38 | u16 length + text | editor comment, skipped | confirmed |
-| 3A | u32 mask | test buttons → condition register | confirmed |
-| 3B, 3C | 14..22 bytes | actor motion by name with a duration | structure confirmed |
-| 3D, 3E | 9 bytes | AND / OR of three flags | confirmed |
-| 3F, 40 | 4 / 8 bytes | CopyVar; VarOp: 0 `+`, 1 `-`, 2 `*`, 3 `/`, 4 `%` | confirmed |
-| 42 | 9 bytes | base only reads the parameters; the game layer works with the actor | base confirmed |
-| 80 | u32 message id, u16 actor, u16 mode | ShowMessage: a line of MES text (G `0x43E8D0`) | confirmed |
-| 81 | 18 bytes | message with a vector | guess |
-| 82, 83 | 22 / 18 bytes | answer choice; 0x83 takes up to 4 message ids, sets `CEvent+4 \|= 2` | 0x83 confirmed |
-| 84 | sub, id, count, x | Item: 0 give (with the "obtained" window), 1 take, 4 count → process variable | confirmed |
-| 85 | u16 mode, u16 sub | SetEventMode: `CEvent+0x34`, `+0x38`, broadcast to all objects (G `0x441470`) | confirmed |
-| 87, 8D, 95..98, 9C, AB | various | actor actions, movement, turning | guess |
-| 8A | 56..64 bytes | movement path (`%s.XWP`) | guess |
-| 8C | 36 bytes | vector, sets `CEvent+0x44 \|= 0x20000` (player position) | guess |
-| 8F | u16 cmd, u16 actor, u16 a, u16 b | SystemCommand (G `0x443060`): 500..0x1F8 escort missions, 1001 play movie or scene `a`, 1002 open profile `a`, 2000 create an object; others not analysed | listed ones confirmed |
-| 90 | u32 frames, u16 direction, ... | Fade | confirmed |
-| 9A, 9B, 9E | 17..22 bytes | work only with `CEvent` (UI) | guess |
-| A7 | 3 bytes | test a group flag | call confirmed |
-| A6, AA | 10 / 6 bytes | player weapon or car; player health and gauges | guess |
-| AC | s16 index, u8 on, u8 h1, m1, h2, m2, 2 bytes | SetDestination: a flag in the current area's destination group plus a time window | confirmed |
-| AE, B0 | 8 / 4 bytes | weather; time of day | confirmed |
-| B1 | i8 chapter, i8 sub-step, 1 byte | SetChapter (G `0x42F3C0`) | confirmed |
-| B3, B5, BC, BE | | NPC routes and schedules | guess |
-| C2 | u16 mode | opens the save screen and notes the resume point: current event to `CGame+0xCED54/+0xCED56` (G `0x439160`); passed over in a chapter's replay; mode 0 works once per event | writes confirmed |
-| C4 | 36 bytes | voice `omvo%03d` | guess |
-| CD | 2 bytes | once per event: resume point and the snapshot of the chapter's start ([10](10-save-format.md); G `0x430660`), without the save screen; passed over in a replay | confirmed |
-| 86 | | does nothing | confirmed |
-| others in 0x89..0xCC | | have handlers, not analysed | not stated |
+All 125 commands and the 174 sub-commands of 8F are listed with their arguments in [12. The event scripts](12-event-scripts.md#11-all-commands). That list replaces the one that stood here, in which several meanings were guesses and some were wrong (10h is a wait for a button, 18h and 19h are timers of the event, 8Ch is music and 8Dh sound, 9Ah, 9Bh and 9Eh fill the zone's trigger tables).
 
 ### Flags, variables, chapters
 

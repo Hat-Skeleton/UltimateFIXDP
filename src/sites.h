@@ -1195,6 +1195,9 @@ constexpr uint32_t kCascadeFitWorldFn = 0x7336B0;
 // named behind them, which the hook calls itself.
 constexpr SiteDef kSiteStoryUpdate = {"story: the event module's update", 0x5D3E1D, 5, {0xE8, 0xCE, 0x36, 0xE7, 0xFF}};  // -> 4474F0
 constexpr SiteDef kSiteStoryScripts = {"story: the scripts' step", 0x43C7D6, 5, {0xE8, 0xF5, 0x11, 0x2D, 0x00}};  // -> 70D9D0
+// `int CEvent::PendingSideMission(event*, npc, int dog, char icon, char)`: has this resident a side mission now, and which script
+// event begins it. The talk (00440140) and the icon over a resident and on the map (0044E360) both ask it.
+constexpr SiteDef kSiteQuestOffer = {"quest: a resident's side mission", 0x43B3F0, 8, {0x83, 0xEC, 0x68, 0xA1, 0xCC, 0x5E, 0xBD, 0x00}};
 constexpr SiteDef kSiteStoryStart = {"story: a script begins", 0x70E300, 6, {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08}};
 constexpr SiteDef kSiteStoryCommand = {"story: a script's command", 0x447B50, 6, {0x56, 0x8B, 0xF1, 0x8B, 0x46, 0x18}};
 constexpr SiteDef kSiteStoryChoice = {"story: the player's answer", 0x447B1B, 5, {0xE8, 0x30, 0xAE, 0xFE, 0xFF}};  // -> 432950
@@ -1243,6 +1246,7 @@ constexpr SiteDef kSiteFoeMade = {"enemies: the open country makes one", 0x4B37A
 constexpr SiteDef kSiteDartBoard = {"darts: the board's step", 0x5C9772, 5, {0xE8, 0x09, 0xF2, 0xF9, 0xFF}};  // -> 568980(board), in 5C92C0
 constexpr SiteDef kSiteDrawAsked = {"multiplayer: a thing draws by itself", 0x6D52F7, 5, {0xE8, 0x74, 0xD5, 0xD2, 0xFF}};  // -> 402870(thing, thing, 0Fh, 0BD9648h), in 6D32E0
 constexpr const SiteDef* kAllSites[] = {
+    &kSiteQuestOffer,
     &kSiteDartBoard, &kSiteDrawAsked, &kSiteFoeMade, &kSiteFoeHit, &kSiteStoryDrop, &kSiteStoryPlace, &kSiteStoryGot, &kSiteStoryWindow, &kSiteStoryDoor, &kSiteStoryUpdate, &kSiteStoryScripts, &kSiteStoryStart, &kSiteStoryCommand, &kSiteStoryChoice, &kSiteStoryButtons, &kSiteStorySkip, &kSiteStorySkipEnter, &kSiteStorySceneSkip, &kSiteStoryMovieEnter, &kSiteStoryLoad, &kSiteStoryNew, &kSiteStoryReplay, &kSiteStoryRetry, &kSiteStoryShop, &kSiteTitleUpdate, &kSiteTitleDraw, &kSiteTitleConfirm, &kSiteTitleUp, &kSiteTitleDown, &kSiteTitleRow, &kSiteFoeStep, &kSiteStoryMovieSkip[0], &kSiteStoryMovieSkip[1], &kSiteStoryPage[0], &kSiteStoryPage[1], &kSiteStoryPage[2], &kSiteStoryPage[3], &kSiteStoryProfileSkip[0], &kSiteStoryProfileSkip[1], &kSiteStoryProfileSkip[2], &kSiteStoryProfileSkip[3],
     &kSiteCascadeFitCall, &kSiteCascadeFitCallWorld,
     &kSiteGetInCall, &kSiteGetOutCall, &kSiteGetInJump, &kSiteGetOutCall2,

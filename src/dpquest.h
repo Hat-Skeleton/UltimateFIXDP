@@ -10,7 +10,7 @@ namespace ufx {
 
 struct MissionStep {
     int kind;  // MissionKind (questgoal.h): 0 talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour, 4..9 a goal
-    int resident, placed, x, y, z, yaw, motionSet, motion;  // the character of a talk (placed 0 = in front of York)
+    int resident, placed, x, y, z, yaw, motionSet, motion;  // the character of a talk (placed 0 = in front of York, 1 = at x y z, 2 = the resident himself, wherever he is)
     int radius, zone, hour;                                  // reach: metres around x y z, zone -1 = any; wait: the hour
     int nextYes, nextNo;                                     // the step after it: 0 = the following one, -1 = the quest ends
     int goalItem, goalCount, take, limit;                    // a goal: which thing, how many (points, dollars), 1 = it is taken away; seconds the step gives (0 = no limit; then nextNo)
@@ -251,6 +251,7 @@ inline bool DpquestParse(const char* text, size_t size, Mission& m) {
                 MissionStep scratch = {};
                 MissionStep& s = steps < kMissionSteps ? m.steps[steps] : scratch;  // more than 16: read and dropped
                 ++steps;
+                int own = 0;
                 int targetX = 0, targetY = 0, targetZ = 0;  // the place of a "reach" step; the runner keeps it in x y z
                 Object(in, [&](const char* k) {
                     if (Is(k, "kind")) {
@@ -265,6 +266,7 @@ inline bool DpquestParse(const char* text, size_t size, Mission& m) {
                     else if (Is(k, "after_yes")) String(in, s.afterYes, 200);
                     else if (Is(k, "after_no")) String(in, s.afterNo, 200);
                     else if (Is(k, "resident")) s.resident = Whole(in);
+                    else if (Is(k, "own")) own = Whole(in);
                     else if (Is(k, "motion_set")) s.motionSet = Whole(in);
                     else if (Is(k, "motion")) s.motion = Whole(in);
                     else if (Is(k, "radius")) s.radius = Whole(in);
@@ -297,6 +299,7 @@ inline bool DpquestParse(const char* text, size_t size, Mission& m) {
                     }
                 });
                 if (s.kind == 2) s.x = targetX, s.y = targetY, s.z = targetZ, s.placed = 0;
+                else if (own && s.kind <= 1) s.placed = 2;
             });
         } else {
             Skip(in);

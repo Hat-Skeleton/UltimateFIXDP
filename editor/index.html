@@ -481,8 +481,9 @@ function renderProps() {
   if (s.Kind <= 1) {
     r = section("who", T("Персонаж", "Character"));
     row(r, T("Хто", "Who"), pick(s, "Resident", (lists.residents.length ? lists.residents : [{ id: s.Resident, name: "" }]).map(x => [x.id, x.id + " · " + (x.name || "?")])));
-    row(r, T("Де стоїть", "Where"), pick(s, "Placed", [[0, T("перед Йорком, коли крок почався", "in front of York when the step begins")], [1, T("у заданому місці", "at a set place")]], true));
-    if (s.Placed) {
+    row(r, T("Де стоїть", "Where"), pick(s, "Placed", [[0, T("перед Йорком, коли крок почався", "in front of York when the step begins")], [1, T("у заданому місці", "at a set place")], [2, T("сам мешканець, де він є у грі", "the resident himself, wherever he is")]], true));
+    if (s.Placed === 2) note(r, T("Гравець сам шукає мешканця: він живе за своїм розкладом. Над головою й на мапі гра показує значок побічної місії, розмову веде гра зі своєю камерою. Мешканець має бути живий у цьому розділі історії.", "The player looks for the resident, who keeps to his own day. The game shows its side mission icon over him and on the map and runs the talk with its own camera. The resident must be about in that chapter of the story."));
+    if (s.Placed === 1) {
       row(r, "X  Y  Z", xyz(s, "X", "Y", "Z"));
       row(r, T("Поворот", "Heading"), num(s, "Yaw", null, null, 1000));
       const h = document.createElement("div"); h.className = "hrow wide";
@@ -490,9 +491,9 @@ function renderProps() {
         button(T("Йорка сюди", "York here"), () => needGame() && cmd(`do=tele&x=${s.X}&y=${s.Y}&z=${s.Z}&yaw=${s.Yaw}`)));
       r.appendChild(h);
     }
-    row(r, T("Набір анімацій", "Motion set"), pick(s, "MotionSet", [[0, "0"], [1, "1"], [2, "2"], [3, "3"]]));
-    row(r, T("Анімація", "Motion"), num(s, "Motion", 0, 322));
-    note(r, T("Анімація 0 = стоїть спокійно. Номери можна підібрати у фоторежимі (розділ «Анімації»). Одночасно у грі стоїть один персонаж квесту: той, що з поточного кроку.",
+    if (s.Placed !== 2) row(r, T("Набір анімацій", "Motion set"), pick(s, "MotionSet", [[0, "0"], [1, "1"], [2, "2"], [3, "3"]]));
+    if (s.Placed !== 2) row(r, T("Анімація", "Motion"), num(s, "Motion", 0, 322));
+    if (s.Placed !== 2) note(r, T("Анімація 0 = стоїть спокійно. Номери можна підібрати у фоторежимі (розділ «Анімації»). Одночасно у грі стоїть один персонаж квесту: той, що з поточного кроку.",
       "Motion 0 = stands calm. Numbers can be tried in the photo mode (section \"Motions\"). One character of the quest stands at a time: the one of the running step."));
     r = section("talk", T("Розмова", "Talk"));
     row(r, T("Репліка", "Line"), text(s, "Line", true));
@@ -791,7 +792,7 @@ const toScr = (wx, wz) => [cv.width / 2 + (wx - view.x) * view.s * (devicePixelR
 function points() {
   const p = [];
   Q.steps.forEach((s, i) => {
-    if (s.Kind <= 1 && s.Placed) p.push({ i, x: s.X / 1000, z: s.Z / 1000, k: s.Kind, yaw: s.Yaw / 1000, kx: "X", kz: "Z" });
+    if (s.Kind <= 1 && s.Placed === 1) p.push({ i, x: s.X / 1000, z: s.Z / 1000, k: s.Kind, yaw: s.Yaw / 1000, kx: "X", kz: "Z" });
     if (s.Kind === 2) p.push({ i, x: s.X / 1000, z: s.Z / 1000, k: 2, r: s.Radius * 4, kx: "X", kz: "Z" });
     if (s.Teleport) p.push({ i, x: s.TX / 1000, z: s.TZ / 1000, k: 9, kx: "TX", kz: "TZ" });
     if (s.Car && s.CarPlace === 2) p.push({ i, x: s.CarX / 1000, z: s.CarZ / 1000, k: 8, kx: "CarX", kz: "CarZ" });
@@ -865,7 +866,7 @@ window.onmouseup = e => {
 cv.ondblclick = e => {
   if (sel < 0 || markerAt(e)) return;
   const s = Q.steps[sel], m = mapAt(e);
-  if (s.Kind <= 1) { if (!s.Placed && live && live.inGame) s.Y = live.y; s.Placed = 1; }
+  if (s.Kind <= 1) { if (s.Placed !== 1 && live && live.inGame) s.Y = live.y; s.Placed = 1; }
   else if (s.Kind !== 2) { toast(T("У цього кроку немає свого місця на мапі", "This step has no place of its own on the map")); return; }
   s.X = Math.round(m.x * 1000); s.Z = Math.round(m.z * 1000); changed();
 };

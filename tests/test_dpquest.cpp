@@ -43,6 +43,12 @@ int main() {
     CHECK(m.steps[2].kind == 3 && m.steps[2].hour == 21);
     CHECK(m.steps[3].kind == 1 && m.steps[3].motionSet == 2 && m.steps[3].motion == 17 && Same(m.steps[3].line, L"bye"));
 
+    // the resident himself: no place is needed, and only a talk or a line can have it
+    static Mission own;
+    CHECK(Parse("{\"format\":\"dpquest\",\"version\":1,\"steps\":[{\"kind\":\"talk\",\"resident\":5,\"own\":1,\"character_at\":null},"
+                "{\"kind\":\"line\",\"own\":0},{\"kind\":\"reach\",\"own\":1}]}", own));
+    CHECK(own.steps[0].placed == 2 && own.steps[0].resident == 5 && own.steps[1].placed == 0 && own.steps[2].placed == 0);
+
     // not a quest, another version, broken
     CHECK(!Parse("", m));
     CHECK(!Parse("{}", m));

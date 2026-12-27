@@ -93,6 +93,9 @@ pub struct Step {
     /// None: the character appears in front of York.
     #[serde(default)]
     pub character_at: Option<Place>,
+    /// 1: no character is put anywhere, the player talks to the resident himself, wherever his day has taken him.
+    #[serde(default)]
+    pub own: i32,
     #[serde(default = "one")]
     pub motion_set: i32,
     #[serde(default)]
@@ -170,6 +173,7 @@ impl Step {
             title: String::new(),
             resident: 6,
             character_at: None,
+            own: 0,
             motion_set: 1,
             motion: 0,
             line: String::new(),
@@ -378,8 +382,8 @@ impl Quest {
             put(&mut t, "Title", one_line(&s.title));
             if s.kind.has_character() {
                 put(&mut t, "Resident", s.resident.to_string());
-                put(&mut t, "Placed", (s.character_at.is_some() as i32).to_string());
-                if let Some(p) = s.character_at {
+                put(&mut t, "Placed", (if s.own != 0 { 2 } else { s.character_at.is_some() as i32 }).to_string());
+                if let Some(p) = s.character_at.filter(|_| s.own == 0) {
                     for (key, v) in [("X", p.x), ("Y", p.y), ("Z", p.z), ("Yaw", p.yaw)] {
                         put(&mut t, key, thousandths(v).to_string());
                     }
@@ -488,7 +492,9 @@ impl Quest {
             let mut s = Step::new(kind);
             s.title = text("title");
             s.resident = int("resident", 6);
-            if kind.has_character() && int("placed", 0) != 0 {
+            if kind.has_character() && int("placed", 0) == 2 {
+                s.own = 1;
+            } else if kind.has_character() && int("placed", 0) != 0 {
                 s.character_at = Some(place("x", "y", "z", "yaw"));
             }
             if kind == Kind::Reach {
@@ -561,6 +567,17 @@ mod tests {
         assert_eq!(back.steps[0].next_no, -1);
         assert_eq!(back.steps[1].kind, Kind::Reach);
         assert_eq!(back.steps[1].target.z, 20.5);
+    }
+
+    #[test]
+    fn the_resident_himself() {
+        let mut q = sample();
+        q.steps[0].own = 1;
+        assert_eq!(Quest::from_json(&q.to_json()).unwrap(), q);
+        let ini = q.to_ini();
+        assert!(ini.contains("Placed=2\r\n") && !ini.contains("X=1203400"));
+        let back = Quest::from_ini(&ini);
+        assert!(back.steps[0].own == 1 && back.steps[0].character_at.is_none());
     }
 
     #[test]

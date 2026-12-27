@@ -485,7 +485,7 @@ One open observation: in this talk the player character is drawn translucent. Th
 |---|---|
 | Kind | 0 a talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour |
 | Objective | `Title`, shown when the step begins |
-| Talk or line | `Resident` (1..49), `Placed` and `X Y Z Yaw` (thousandths of a unit) or in front of the player, `MotionSet`, `Motion`, and the texts `Line`, `Question`, `Yes`, `No`, `AfterYes`, `AfterNo` |
+| Talk or line | `Resident` (1..49), `Placed` and `X Y Z Yaw` (thousandths of a unit), or in front of the player, or the resident himself wherever the game has him (`Placed=2`, see [12](12-event-scripts.md#10-what-the-mod-uses-of-this)), `MotionSet`, `Motion`, and the texts `Line`, `Question`, `Yes`, `No`, `AfterYes`, `AfterNo` |
 | Reach | `X Y Z`, `Radius` in metres (about 4 units to a metre), `Zone` (-1 for any) |
 | Wait | `Hour` (0..23) |
 | When it begins | `Teleport` with a place, `SetHour`, `Weather`, `Car` with `CarPlace` (behind, well ahead, or at an exact place) |

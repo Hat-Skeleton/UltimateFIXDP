@@ -767,6 +767,7 @@ void NetStoryBack();                             // ... and wants to be in it ag
 bool NetStoryCome(int who);
 bool NetStoryStart();                            // the event that waits for the others begins now; false: none waits
 void InstallNetStory();
+void InstallMissions();  // missions.cpp: a quest's talk with the resident himself
 void InstallNetFoe();                            // net_foe.cpp
 bool NetFoeTake(const net::StoryMsg& m);
 void NetFoeStep();
@@ -826,6 +827,7 @@ void DollTalkDefault();
 bool DollStands();
 void LabSetGiveItem(int id, int count);
 int GiveItemNow(int id, int count);   // cheats.cpp: the game's give-item call, on the game thread; its answer (-3 = went to the storage)
+bool LabReady();                      // the mod's script is known to the game (registers it when it is not)
 int LabRunEvent(u32 event);
 void WorldStreamFrame();              // world_stream.cpp, once a frame: the queue of world objects to build, watched
 void LabWatchFrame();                 // once a frame: which answer the running talk took

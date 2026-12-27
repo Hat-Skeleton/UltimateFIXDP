@@ -12,6 +12,7 @@ The formats were worked out by reading the game's code and checking against its 
 |---|---|---|---|
 | [dpserial.py](dpserial.py) | `DPSerial.001/.002/.003`, the PC archives; their index is inside `DP.exe` | list, inspect and extract resources (unpacks the `XZP1` wrapper) | the index of 18,340 records |
 | [dsb.py](dsb.py) | `*.DSB`, the event scripts (`6BSD`, version 11) | header, events, commands with the known opcode names; search by opcode; compare two builds of a script; also a library that writes scripts | all 617 version 11 scripts are written back byte for byte |
+| [dsc.py](dsc.py) with [dsb_ops.json](dsb_ops.json) | the same scripts as readable text | decompiles a script or a whole folder into `.dsc` text, compiles the text back, explains every command; see [docs/technical/12-event-scripts.md](../docs/technical/12-event-scripts.md) | all 617 scripts come back byte for byte |
 | [mes.py](mes.py) | `MES_ALL.MES`, the game's text | print records by id, search text | the US file, 17,237 records |
 | [prm.py](prm.py) | `*.PRM`, parameter tables (items, cars, timetables, ...) | print a table; the file describes its own fields | all 410 files |
 | [xop.py](xop.py) | `*.XOP`, what stands where in an area | records with position, rotation, scale and attributes; the boxes that start script events | all 99 files; attributes only partly understood |

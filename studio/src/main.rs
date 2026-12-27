@@ -722,6 +722,7 @@ impl Studio {
                 let s = &mut self.quest.steps[index];
                 if s.kind.has_character() {
                     let yaw = s.character_at.map(|c| c.yaw).unwrap_or(0.0);
+                    s.own = 0;
                     s.character_at = Some(Place { x, y: s.character_at.map(|c| c.y).unwrap_or(y), z, yaw });
                 } else if s.kind == Kind::Reach {
                     s.target = Place { x, y: if s.target == Place::default() { y } else { s.target.y }, z, yaw: 0.0 };
@@ -839,14 +840,17 @@ impl Studio {
                         });
                     });
                     Self::prop(ui, t("Місце", "Place"), |ui| {
-                        let mut placed = step.character_at.is_some();
-                        let names = [t("перед Йорком", "in front of York"), t("у заданому місці", "at a set place")];
-                        egui::ComboBox::from_id_salt("placed").selected_text(names[placed as usize]).width(ui.available_width()).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut placed, false, names[0]);
-                            ui.selectable_value(&mut placed, true, names[1]);
+                        let was = if step.own != 0 { 2 } else { step.character_at.is_some() as usize };
+                        let mut placed = was;
+                        let names = [t("перед Йорком", "in front of York"), t("у заданому місці", "at a set place"), t("сам мешканець, де він є", "the resident himself")];
+                        egui::ComboBox::from_id_salt("placed").selected_text(names[placed]).width(ui.available_width()).show_ui(ui, |ui| {
+                            for (i, name) in names.iter().enumerate() {
+                                ui.selectable_value(&mut placed, i, *name);
+                            }
                         });
-                        if placed != step.character_at.is_some() {
-                            step.character_at = placed.then(|| here.unwrap_or_default());
+                        if placed != was {
+                            step.own = (placed == 2) as i32;
+                            step.character_at = (placed == 1).then(|| here.unwrap_or_default());
                         }
                     });
                     if let Some(place) = &mut step.character_at {

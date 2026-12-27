@@ -2964,6 +2964,7 @@ bool InstallCombatStrafe() {
     }
     InstallNetSave();
     InstallNetStory();
+    InstallMissions();
     InstallNetTitle();
     InstallNetFoe();
     InstallNetGames();
@@ -3025,6 +3026,7 @@ void ufx::DollPutAt(int resident, const float place[4], int motionSet, int motio
     g_dollPendingSet = motionSet;
     g_dollPendingMotion = motion;
 }
+bool ufx::LabReady() { return LabRegistered() || LabRegister(); }
 void ufx::DollTalkDefault() { g_dollTalkEvent = kLabEvGift; }
 void ufx::LabSetGiveItem(int id, int count) {
     g_labGiveItem = id;

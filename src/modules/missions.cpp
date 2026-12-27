@@ -5,7 +5,8 @@
 //   [StepN]    Kind      0 a talk with a choice of two answers, 1 a line without a choice, 2 reach a place, 3 wait for an hour,
 //                        4 catch fish, 5 score at darts, 6 have a thing, 7 have money, 8 drive a car, 9 put enemies down
 //              Title     the objective shown when the step begins
-//              talk / line: Resident (1..49), Placed (0 = in front of York), X Y Z Yaw (thousandths), MotionSet, Motion,
+//              talk / line: Resident (1..49), Placed (0 = in front of York, 1 = at X Y Z, 2 = the resident himself, wherever his
+//                           day has taken him: the game shows its icon over him and begins the talk itself), X Y Z Yaw (thousandths), MotionSet, Motion,
 //                           Line, Question, Yes, No, AfterYes, AfterNo
 //              reach:       X Y Z, Radius (metres), Zone (-1 = any)
 //              wait:        Hour (0..23)
@@ -106,6 +107,50 @@ bool SetMessage(u32 id, const wchar_t* text, const char* before, const char* aft
     utf8[at] = 0;
     lstrcatA(utf8, after);
     return LabSetText(id, utf8);
+}
+
+// ---- A talk with the resident himself (Placed = 2) ----
+// The game asks one function whether a resident has a side mission for York and which script event begins it. While the running
+// step waits for its resident the mod answers for him; everything after that is the game's: the icon over his head and on the
+// map, the prompt, the talk's camera, York turning to him. What was answered comes back as a flag the script sets at its end.
+struct EventRef {  // the game's description of an event to begin, 18h bytes
+    u16 group, script, event, zero;
+    u32 rest[3];
+    u16 actor, pad;
+};
+static_assert(sizeof(EventRef) == 0x18, "the game copies 18h bytes");
+typedef int(__attribute__((thiscall)) * OfferFn)(void* events, EventRef* out, const u8* npc, int dog, int icon, int more);
+OfferFn g_offerWas = nullptr;
+bool g_offerIn = false;   // the hook is in
+int g_offered = 0;        // times the running step's talk was handed to the game
+constexpr u32 kEventPtrVa = 0xBD9E58;  // CEvent; +34h = a script holds the scene
+constexpr int kOfferIcon = 122;  // "side mission 122": its "taken" flag (B79h) belongs to nothing, so the icon is always the one of a new mission
+                                 // (the game writes the number next to the icon: "No.122"; its own missions end at 57)
+
+u8* TheGame();
+bool OwnTalk(const MissionStep& s) { return s.kind <= 1 && s.placed == 2; }
+
+int __attribute__((thiscall)) OfferHook(void* events, EventRef* out, const u8* npc, int dog, int icon, int more) {
+    if (g_active && g_phase == 1 && g_step < g_mission.stepCount && out && npc && !dog && !g_talkDone) {
+        const MissionStep& s = g_mission.steps[g_step];
+        if (OwnTalk(s) && *(const volatile u16*)(npc + 0x30) == 2 && *(const volatile u16*)(npc + 0x2E) == (0x7F00 | s.resident) && LabReady()) {
+            *out = {0, (u16)kLabDsbNo, (u16)(s.kind == kMkTalk ? kMrEvTalk : kMrEvSay), 0, {0, 0, 0}, (u16)(0x7F00 | s.resident), 0};
+            if (!(icon & 0xFF) && ++g_offered <= 3) Log("mission: step %d: the talk of resident %d is handed to the game", g_step + 1, s.resident);
+            return kOfferIcon;
+        }
+    }
+    return g_offerWas(events, out, npc, dog, icon, more);
+}
+
+// The flags of the talk's end: 2 = the first answer or said, 1 = the second answer, 0 = not yet
+int TakeTalkFlags() {
+    u8* game = TheGame();
+    if (!game) return 0;
+    volatile u8* bits = game + 0x8CDF8 + (kMrFlagYes >> 3);
+    static_assert((kMrFlagYes & 7) == 0 && kMrFlagNo == kMrFlagYes + 1, "both in one byte");
+    const int was = *bits & 3;
+    if (was) *bits = (u8)(*bits & ~3);
+    return was & 1 ? 2 : was & 2 ? 1 : 0;
 }
 
 void Stop(const wchar_t* uk, const wchar_t* en) {
@@ -234,8 +279,20 @@ bool BeginStep(int index) {
             Log("mission: step %d: a text could not be encoded", index + 1);
             return false;
         }
+        if (OwnTalk(s) && (!g_offerIn || !LabReady())) {
+            Stop(L"не вийшло", L"failed");
+            ShowNotice(L"Квест: розмова недоступна", L"Quest: no such talk", L"Ця версія гри не дає моду почати розмову мешканця. Деталі в ufx.log.",
+                       L"This version of the game does not let the mod begin a resident's talk. See ufx.log.", 8);
+            Log("mission: step %d: a resident's own talk is not possible (hook %d)", index + 1, g_offerIn);
+            return false;
+        }
         LabSetGiveItem(0, 1);  // the runner gives the reward itself (MissionTalkOver)
-        if (s.placed) {
+        if (OwnTalk(s)) {
+            TakeTalkFlags();
+            g_offered = 0;
+            DollTalkDefault();
+            RequestDoll(2);  // the resident walks about himself
+        } else if (s.placed) {
             place[0] = (float)s.x / 1000.f;
             place[1] = (float)s.y / 1000.f;
             place[2] = (float)s.z / 1000.f;
@@ -248,7 +305,7 @@ bool BeginStep(int index) {
             place[2] += cs * 8.f;
             place[3] = yaw + 3.14159265f;
         }
-        DollPutAt(s.resident, place, s.motionSet, s.motion, s.kind == 0 ? kMsEvTalkGift : kMsEvSay);
+        if (!OwnTalk(s)) DollPutAt(s.resident, place, s.motionSet, s.motion, s.kind == 0 ? kMsEvTalkGift : kMsEvSay);
     } else {
         DollTalkDefault();
         RequestDoll(2);  // no character in this step
@@ -271,7 +328,9 @@ bool BeginStep(int index) {
         wsprintfW(head[0] + a, L" · час: %d с", s.limit);
         wsprintfW(head[1] + b, L" · time: %d s", s.limit);
     }
-    ShowNotice(head[0], head[1], s.title[0] ? s.title : kDefUk[s.kind], s.title[0] ? s.title : kDefEn[s.kind], 7);
+    const bool own = OwnTalk(s);
+    ShowNotice(head[0], head[1], s.title[0] ? s.title : own ? L"Знайдіть мешканця зі значком над головою й поговоріть із ним." : kDefUk[s.kind],
+               s.title[0] ? s.title : own ? L"Find the resident with the icon over his head and talk to him." : kDefEn[s.kind], 7);
     Log("mission: slot %d step %d of %d begins (kind %d, resident %d, teleport %d, hour %d, weather %d, car %d)", m.slot, index + 1, m.stepCount, s.kind,
         s.kind <= 1 ? s.resident : 0, s.teleport, s.setHour, s.weather, s.car);
     return true;
@@ -410,6 +469,7 @@ void MissionTidy(Mission& m) {
         if (s.limit < 0) s.limit = 0;
         if (s.limit > 3600) s.limit = 3600;
         s.motionSet &= 3;
+        if (s.placed < 0 || s.placed > 2) s.placed = 0;
         if (s.resident < 1 || s.resident > 49) s.resident = 6;
         if (s.giveItem < 0 || s.giveItem > 0x16D) s.giveItem = 0;
         if (s.giveCount < 1 || s.giveCount > 99) s.giveCount = 1;
@@ -592,6 +652,21 @@ void MissionRequest(int what, int slot) {
     g_request = what;
     PhotoThaw(180);  // the game thread does it, and the model loads from disk
 }
+void InstallMissions() {
+    const SiteDef& s = kSiteQuestOffer;
+    u8* stub = AllocStub(16);
+    if (!stub || !BytesMatch(s.va, s.bytes, s.len)) {
+        Log("mission: %s at %08X differs from DP.exe 1.01b: quests cannot use the residents themselves", s.name, s.va);
+        return;
+    }
+    for (int i = 0; i < s.len; ++i) stub[i] = s.bytes[i];
+    stub[s.len] = 0xE9;
+    const u32 rel = s.va + s.len - ((u32)(uintptr_t)stub + s.len + 5);
+    for (int i = 0; i < 4; ++i) stub[s.len + 1 + i] = (u8)(rel >> (8 * i));
+    g_offerWas = (OfferFn)stub;
+    g_offerIn = PatchJump(s.va, s.bytes, s.len, (const void*)OfferHook);
+    Log("mission: the residents' side mission question %s", g_offerIn ? "goes through the mod" : "could not be hooked");
+}
 bool MissionActive() { return g_active; }
 int MissionStepNow() { return g_active ? g_step + 1 : 0; }
 const wchar_t* MissionState() { return g_state[g_cfg.language == 1 ? 1 : 0]; }
@@ -620,7 +695,7 @@ void MissionTick(void* player) {
         if (*(volatile u32*)(uintptr_t)kGameplayModeVa != 3 || (*(volatile u32*)(uintptr_t)kEventModeVa & 0x80000000u)) return;
         // behind the wheel (player state 87h, 88h while getting out) a character would be put under the car: the step waits
         const u32 state = player ? *(volatile u32*)((u8*)player + 0x654) : 0;
-        if (m.steps[g_step].kind <= 1 && (state == 0x87 || state == 0x88)) {
+        if (m.steps[g_step].kind <= 1 && !OwnTalk(m.steps[g_step]) && (state == 0x87 || state == 0x88)) {
             static int told = -1;
             if (told != g_step) {
                 told = g_step;
@@ -630,11 +705,23 @@ void MissionTick(void* player) {
             }
             return;
         }
-        if ((m.steps[g_step].kind <= 1 || m.steps[g_step].teleport) && AtSmallGame(player)) return;  // he puts the rod or the darts away first
+        if (((m.steps[g_step].kind <= 1 && !OwnTalk(m.steps[g_step])) || m.steps[g_step].teleport) && AtSmallGame(player)) return;  // he puts the rod or the darts away first
         BeginStep(g_step);
         return;
     }
     const MissionStep& s = m.steps[g_step];
+    if (OwnTalk(s)) {
+        // the reward and the next step come when the talk has let York go
+        const u8* events = *(const u8* volatile*)(uintptr_t)kEventPtrVa;
+        if (!g_talkDone) g_talkDone = TakeTalkFlags();
+        if (g_talkDone && events && !*(const volatile u32*)(events + 0x34) && !(*(volatile u32*)(uintptr_t)kEventModeVa & 0x80000000u)) {
+            const int done = g_talkDone;
+            g_talkDone = 0;
+            Log("mission: step %d: the resident's talk is over (%s)", g_step + 1, done == 2 ? "first answer / said" : "second answer");
+            CompleteStep(s.kind == kMkLine || done == 2);
+        }
+        return;
+    }
     if (s.kind <= 1) {
         const int done = g_talkDone;
         if (done) {
@@ -686,7 +773,7 @@ bool MissionPlaceCharacter(const float* pos, float yaw) {
     Mission& mission = g_mission;
     if (!g_active || g_step < 0 || g_step >= mission.stepCount) return false;
     MissionStep& step = mission.steps[g_step];
-    if (step.kind > 1) return false;  // only a talk or a line has a character
+    if (step.kind > 1 || step.placed == 2) return false;  // only a talk or a line has a character
     step.placed = 1;
     step.x = (int)(pos[0] * 1000.f);
     step.y = (int)(pos[1] * 1000.f);
