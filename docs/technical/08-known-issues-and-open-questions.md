@@ -173,6 +173,7 @@ None of these is known to be broken. Each was released without a tester reportin
 - **Photo mode body motions, and motion rows of the placed character.** The tester said body motions work but something looked odd, without detail.
 - **Partner fixes of 0.7.13** (motions learnt once, following the player across locations). Untested.
 - **`FrameCapture` and the draw scan as shipped.** Both were used successfully by the tester during the smoke investigation, in test builds; the released versions were not re-checked.
+- **A changed 3D model in the game.** `tools/xmd.py` rebuilds all 3026 models of the game to the same bytes and puts an edited shape back into a model ([14](14-models.md)); the mod looks a mod's model over before the game gets it. No changed model has been loaded by the game yet, and the check has not refused or passed a file in a real run. *Next step:* a model with a visible change in a mod folder, and the log line `game files: … from …`.
 - **Whether the F9 self-updater unpacks the `mods\Fix` folder from a release archive.** Unknown; waiting on the tester.
 - **A mod description file with Ukrainian keys.** On an older build it showed only part of the text; not re-checked after the fix.
 

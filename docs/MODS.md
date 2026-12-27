@@ -16,6 +16,10 @@ libraries, scripts and archives are never used, and an update that contains any 
 | game files by name | `.xpc .xmd .xam .xca .xnv .dsb .mes .nod .pkg .xwb .xsb .xgs .wav .ogg .wmv` |
 | `description.txt`, `readme.txt`, `*.md`, `*.json` | texts |
 
+A game file is given **unpacked**, under the game's own name. A 3D model (`.xmd`) is looked over before the game gets it: if
+anything in it is out of range, the log says what and the game uses its own model. `tools/xmd.py` turns a model into an OBJ
+file for Blender and puts the changed shape back; see [technical/14-models.md](technical/14-models.md).
+
 Pictures may also be `.bmp`. Nothing else is accepted.
 
 ## A description in two languages

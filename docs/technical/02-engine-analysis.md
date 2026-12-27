@@ -319,7 +319,7 @@ Only XMD files are packed at file level; all other resources are stored raw.
 
 - **XZP1** (wrapper, physically present in the archive): `'XZP1'`, u32 next = align16(16 + packed), u32 packed size, u32 unpacked size, zlib stream. `FUN_006AF5B0` inflates with zlib 1.2.1 in 0x10000-byte input blocks, giving 0x20000 bytes of output room without knowing the buffer size.
 - **XPC2** (texture pack, parser `FUN_006B5190`): header `'XPC2'`, `+4` file size, `+8` u16 texture count, `+0xA` u16 B, `+0xC` u8 A (A*B descriptor slots), `+0x20` table offset (0x40), `+0x24` data start. A descriptor is 0x20 bytes: `+0` name[16] (not always NUL-terminated), `+0x10` stream offset, `+0x14` packed size (0 = empty slot), `+0x1C` flag byte, `+0x1D` u24 unpacked size. Each stream is zlib and inflates to a complete DDS file (DXT1/DXT3/DXT5). The buffer is sized from the u24 field with no check against the DDS. `XPC1` files are rejected.
-- **XMD3** (model, parser `FUN_0070BD20`): `'XMD3'`, `+4` total size; `+0x2A` u16 count of 0x90-byte matrices at `+0x50`; field meanings are a guess and the full layout was not analysed.
+- **XMD3** (model, parser `FUN_0070BD20`): the whole layout is in [14. The 3D models](14-models.md), with a tool that reads, exports and rebuilds every model (`tools/xmd.py`).
 - **XNV** (node tree, 64,280 bytes each): name, counts, then nodes of 0x34 bytes with a 20-character name, parent and index; a snapshot of in-memory structures (meaning is a guess).
 - **XAM2, XCA1** (animations and animation lists): magic, u32 size; not analysed further.
 - **MES** (`MES_ALL.MES`): `'.MES'`, u32 version 1, u32 id count (20,003), u32 offsets[count] (0 = no text, not monotonic). A record is four 16-bit words (window style, line count, flags, a width-like value) followed by counted runs of 16-bit codes. A code is a font atlas cell; ASCII is stored as `ASCII - 0x20`. Control words: 0xFFFE end of line, 0xFFF2 new page, 0xFFFF end.
@@ -1551,7 +1551,7 @@ These are the points the notes themselves leave unanswered. Nothing here was ver
 
 - Whether the Steam install has the `UPDATA_EU\_xx\...` folders on disk: the redirected-id branch reads only loose files, yet the same files are also physically inside DPSERIAL.001.
 - Meaning of the fourth word of a MES record (width or metric), of the control words 0xFFEF..0xFFFD, and of the u16 at `+0x18` of an XPC descriptor (11 in costume packs, 0 in UI packs).
-- Field semantics of XMD3, XAM2 and XCA1; the full XMD3 layout was not analysed.
+- Field semantics of XAM2 and XCA1 (XMD3 is done: [14](14-models.md)); the `*.XNV` file beside a model.
 - (Sound tables and who starts a sound: [13](13-sound.md).) Format of the `UPDATA/SOUND` XSB/XWB banks (read by the game's own code in 0x98-byte records) and of PAM movies: no sample files were available.
 - Whether the 39 DSB files with a version other than 11 are really never executed, and which events they are.
 - The extra u32 present in 146 PRM files (zero in all samples).

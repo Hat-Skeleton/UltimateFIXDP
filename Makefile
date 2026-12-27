@@ -247,6 +247,16 @@ $(OUT)/test_pairtable: tests/test_pairtable.cpp src/pairtable.h
 	@mkdir -p $(OUT)
 	$(HOSTCXX) -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ tests/test_pairtable.cpp
 
+# The look-over of a mod's model: the Python test writes a made-up model (the game's own are not in the repository), checks
+# tools/xmd.py on it and its copy of the rules; the C++ test then runs the DLL's rules on the same file.
+$(OUT)/test_xmdcheck: tests/test_xmdcheck.cpp src/xmdcheck.h
+	@mkdir -p $(OUT)
+	$(HOSTCXX) -std=c++17 -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ tests/test_xmdcheck.cpp
+test: test-xmd
+test-xmd: $(OUT)/test_xmdcheck
+	python3 tests/test_xmd.py $(OUT)/synthetic.XMD
+	$(OUT)/test_xmdcheck $(OUT)/synthetic.XMD $(OUT)/synthetic_rigid.XMD
+
 test: test-pairtable
 test-pairtable: $(OUT)/test_pairtable
 	$(OUT)/test_pairtable

@@ -17,6 +17,7 @@
 #include "../sites.h"
 #include "../spray.h"
 #include "../stubs.h"
+#include "../xmdcheck.h"
 
 extern "C" void* __cdecl GameFileWorker(const void* addonPath, int requested, int final, ufx::u32* sizeOut);
 
@@ -426,6 +427,22 @@ extern "C" void* __cdecl GameFileWorker(const void* addonPath, int requested, in
     }
     CloseHandle(f);
     if (!data) return nullptr;
+    // A model is looked over before the game sees it (xmdcheck.h): the game trusts every count and offset of the file, so a
+    // damaged or crafted one would make it read and write outside the file's memory.
+    const char* game = PathOf(g_dataOf[requested] ? requested : final);
+    int glen = 0;
+    while (game[glen]) ++glen;
+    const u8* dm = (const u8*)data;
+    const bool model = EndsWith(game, glen, ".XMD") || (size >= 4 && dm[0] == 'X' && dm[1] == 'M' && dm[2] == 'D');
+    if (model) {
+        const char* why = XmdProblem(dm, size);
+        if (why) {
+            Log("game files: the model %S is not used: %s; the game's own file is used", path, why);
+            typedef void(__cdecl * FreeFn)(void*);
+            ((FreeFn)(uintptr_t)0x74F25D)(data);  // _free
+            return nullptr;
+        }
+    }
     *sizeOut = size;
     const long r = InterlockedIncrement(&g_read);
     if (r <= 40 || r % 200 == 0) Log("game files: %s from %S (%u bytes)", PathOf(requested), path, size);
