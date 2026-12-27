@@ -1480,6 +1480,14 @@ impl Studio {
 impl eframe::App for Studio {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_game(ctx);
+        // A program started by another one is shown the way that one asked for, whatever the window was made with: once more here
+        if self.screenshot.is_none() && self.frames < 3 {
+            self.frames += 1;
+            if self.frames == 2 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            }
+            ctx.request_repaint();
+        }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) {
             self.save(false);
         }
@@ -1535,8 +1543,9 @@ fn main() -> eframe::Result {
     // Maximised: a size asked for in points could be larger than the screen at 125 or 150 % scaling, and the window was then
     // cut at the right. The size below is only what "restore" gives.
     let shot = screenshot.is_some();
+    let icon = image::load_from_memory(include_bytes!("../assets/icon.png")).map(|i| i.to_rgba8()).map(|i| egui::IconData { width: i.width(), height: i.height(), rgba: i.into_raw() }).unwrap_or_default();
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("DPQuest Studio").with_inner_size([1280.0, 800.0]).with_min_inner_size([1000.0, 620.0]).with_maximized(!shot),
+        viewport: egui::ViewportBuilder::default().with_title("DPQuest Studio").with_inner_size([1280.0, 800.0]).with_min_inner_size([1000.0, 620.0]).with_maximized(!shot).with_icon(icon),
         ..Default::default()
     };
     eframe::run_native("DPQuest Studio", options, Box::new(move |cc| {

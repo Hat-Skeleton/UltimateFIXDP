@@ -623,13 +623,13 @@ So a quest sent from the Studio lives in **slot 9** of the mod, as `missions\mis
 
 ### The game's picture in the Studio (after 1.0.1)
 
-The page "Game" shows the running game in the middle of the window, with a free camera flown from there. Status: **not run in the game yet**; the parts that do not need the game are tested on the host.
+The page "Game" shows the running game in the middle of the window, with a free camera flown from there. Status: the picture was seen working in the game (2026-12-27, 1920x1080, 32 pictures a second in a view of 698x392, the mark at the player's feet in its place); flying and choosing a character too. Escape in the Studio gives the camera back.
 
-**The way of a picture.** `POST /api/view` makes a named block of shared memory (`Local\UltimateFIXDP.View.<process number>`, layout in `src/viewblock.h`) and answers with the number. The Present hook (`src/modules/studio_view.cpp`, after the menu was drawn) then, for every picture the Studio has shown and at most about 40 times a second:
+**The way of a picture.** `POST /api/view` makes a named block of shared memory (`Local\UltimateFIXDP.View.<process number>`, layout in `src/viewblock.h`) and answers with the number. The Present hook (`src/modules/studio_view.cpp`, after the filters, before the mod draws its own panels and menu) then, for every picture the Studio has shown and at most about 40 times a second:
 
 1. stretches the back buffer into a small render target (`StretchRect`; no larger than the Studio's view, 1600x1000 at most);
-2. asks for its contents in a system-memory surface (`GetRenderTargetData`), one of three;
-3. locks that surface one or more frames later with `D3DLOCK_DONOTWAIT`, so the processor does not wait for the video card, and copies the rows into the next of three places of the block.
+2. two frames later asks for its contents in a system-memory surface (`GetRenderTargetData`); there are three pairs of target and surface. Asked for in the same frame, a picture cost the game's thread about 5 ms and more (measured in a player's log: 93 frames a second became 70);
+3. locks that surface a frame or more after that with `D3DLOCK_DONOTWAIT`, so the processor does not wait for the video card, and copies the rows into the next of three places of the block.
 
 A place has a sequence number that is 0 while it is written; the Studio compares it before and after copying. With the picture comes the matrix it was drawn with (`0x01481238`), and beside it the list of the characters near the player: type, resident number, place, heading, name. Nobody asks for pictures: nothing is copied. The render target is released before a device Reset.
 

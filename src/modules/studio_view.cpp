@@ -2,7 +2,7 @@
 //
 // The Studio asks for it (POST /api/view, editor_server.cpp); the mod makes a named block of memory (viewblock.h) and answers with
 // its number. From then on, while the Studio shows pictures and not faster than it does, the finished frame is made small on the
-// video card, brought into the computer's memory by a surface that is read a frame or two later (reading at once would make the
+// video card, brought into the computer's memory a few frames later (at once would make the
 // processor wait for the video card), and copied into the block. Nobody looks: nothing is copied, nothing is kept on the card.
 //
 // The other way come numbers only: what the mouse and the keys of the Studio's window do with the free camera. The game's window
@@ -33,15 +33,18 @@ typedef HRESULT(WINAPI* UnlockFn)(void*);
 ViewBlock* volatile g_block = nullptr;  // set by the server's thread, once
 
 // Only the thread that presents touches what follows
+// A picture's way: made small on the card, two frames later asked for, a frame after that read. Asking for the contents of a target
+// the card has not drawn yet makes the game's thread wait for the card (a player's log of 2026-12-27: about 5 ms a picture).
+enum { kIdle = 0, kDrawn, kAsked };
 struct Shot {
-    void* surface;
-    bool waiting;
-    int age;  // frames since the card was asked for it
+    void *target, *surface;
+    int phase;
+    int age;  // frames since the phase began
     float proj[16];
 } g_shots[kViewSlots];
-void *g_target = nullptr, *g_device = nullptr;
+void* g_device = nullptr;
 UINT g_w = 0, g_h = 0;
-int g_next = 0;  // the surface the next picture goes into; the oldest waiting one when it waits itself
+int g_next = 0;  // the one the next picture goes into; the oldest when all are on their way
 bool g_refused = false;
 u32 g_command = 0;
 bool g_commandKnown = false;
@@ -67,10 +70,10 @@ void Drop(void*& p) {
     p = nullptr;
 }
 void Free() {
-    Drop(g_target);
     for (Shot& s : g_shots) {
+        Drop(s.target);
         Drop(s.surface);
-        s.waiting = false;
+        s.phase = kIdle;
     }
     g_w = g_h = 0;
     g_next = 0;
@@ -78,7 +81,8 @@ void Free() {
 
 bool Make(void* dev, UINT w, UINT h) {
     Free();
-    bool ok = SUCCEEDED(Method<TargetFn>(dev, kDevRenderTarget)(dev, w, h, kFmtX8R8G8B8, 0, 0, FALSE, &g_target, nullptr)) && g_target;
+    bool ok = true;
+    for (Shot& s : g_shots) ok = ok && SUCCEEDED(Method<TargetFn>(dev, kDevRenderTarget)(dev, w, h, kFmtX8R8G8B8, 0, 0, FALSE, &s.target, nullptr)) && s.target;
     for (Shot& s : g_shots) ok = ok && SUCCEEDED(Method<PlainFn>(dev, kCreatePlain)(dev, w, h, kFmtX8R8G8B8, kPoolSystem, &s.surface, nullptr)) && s.surface;
     if (!ok) {
         Free();
@@ -91,18 +95,52 @@ bool Make(void* dev, UINT w, UINT h) {
     return true;
 }
 
-// The oldest picture that waits, into the block; one that is late is waited for.
-void Collect(ViewBlock* b) {
-    Shot* oldest = nullptr;  // they go round: the first that waits from the one to be used next
+// Where the time goes, in the log now and then: small on the card, asked for, waited for, copied (millionths of a second)
+struct Cost {
+    u64 sum[4];
+    u32 pictures;
+    void Log() {
+        if (pictures < 300) return;
+        ufx::Log("studio: a picture costs the game's thread %u us to make small, %u to ask for, %u to wait for, %u to copy (%ux%u, average of %u)",
+                 (u32)(sum[0] / pictures), (u32)(sum[1] / pictures), (u32)(sum[2] / pictures), (u32)(sum[3] / pictures), g_w, g_h, pictures);
+        *this = {};
+    }
+} g_cost;
+u64 Micro() {
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    static LARGE_INTEGER f = {};
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    return (u64)t.QuadPart * 1000000u / (u64)f.QuadPart;
+}
+void Lap(int part, u64* t) {
+    const u64 now = Micro();
+    g_cost.sum[part] += now - *t;
+    *t = now;
+}
+
+// The pictures on their way, a step further; one that is late is waited for.
+void Collect(void* dev, ViewBlock* b) {
+    u64 t = Micro();
+    for (Shot& s : g_shots) {
+        if (s.phase != kDrawn || s.age < 2) continue;
+        const HRESULT hr = Method<DataFn>(dev, kGetRenderTargetData)(dev, s.target, s.surface);
+        s.phase = SUCCEEDED(hr) ? kAsked : kIdle;
+        s.age = 0;
+        if (FAILED(hr)) ++b->failures;
+        Lap(1, &t);
+    }
+    Shot* oldest = nullptr;  // they go round: the first from the one to be used next
     for (int i = 0; i < kViewSlots && !oldest; ++i) {
         Shot& c = g_shots[(g_next + i) % kViewSlots];
-        if (c.waiting) oldest = &c;
+        if (c.phase == kAsked) oldest = &c;
     }
     if (!oldest || oldest->age < 1) return;
     LockedRect lr = {};
     const HRESULT hr = Method<LockFn>(oldest->surface, kSurfLock)(oldest->surface, &lr, nullptr, kLockReadOnly | (oldest->age > 4 ? 0 : kLockDoNotWait));
+    Lap(2, &t);
     if (hr == kStillDrawing) return;
-    oldest->waiting = false;
+    oldest->phase = kIdle;
     if (FAILED(hr) || !lr.bits || lr.pitch < (INT)(g_w * 4)) {
         if (SUCCEEDED(hr)) Method<UnlockFn>(oldest->surface, kSurfUnlock)(oldest->surface);
         ++b->failures;
@@ -121,6 +159,9 @@ void Collect(ViewBlock* b) {
     __sync_synchronize();
     b->latest = (u32)slot;
     ++b->frames;
+    Lap(3, &t);
+    ++g_cost.pictures;
+    g_cost.Log();
     Method<UnlockFn>(oldest->surface, kSurfUnlock)(oldest->surface);
 }
 
@@ -137,20 +178,21 @@ void Take(void* dev, ViewBlock* b) {
             Log("studio: the surfaces for the picture (%ux%u) could not be made", w, h);
         }
     }
-    if (ok && !g_shots[g_next].waiting) {
+    if (ok && g_shots[g_next].phase == kIdle) {
+        u64 t = Micro();
         Shot& s = g_shots[g_next];
         StretchFn stretch = Method<StretchFn>(dev, kStretchRect);
-        HRESULT hr = stretch(dev, back, nullptr, g_target, nullptr, kLinear);
+        HRESULT hr = stretch(dev, back, nullptr, s.target, nullptr, kLinear);
         if (FAILED(hr)) {  // a smoothed (multisampled) back buffer cannot be made smaller in one go: first a plain copy of it
             void *tex = nullptr, *copy = nullptr;
             if (ui::PostCopyTarget(dev, bw, bh, fmt, &tex, &copy) && SUCCEEDED(stretch(dev, back, nullptr, copy, nullptr, kPoint)))
-                hr = stretch(dev, copy, nullptr, g_target, nullptr, kLinear);
+                hr = stretch(dev, copy, nullptr, s.target, nullptr, kLinear);
         }
-        if (SUCCEEDED(hr)) hr = Method<DataFn>(dev, kGetRenderTargetData)(dev, g_target, s.surface);
+        Lap(0, &t);
         if (SUCCEEDED(hr)) {
             const float* m = (const float*)(uintptr_t)kViewProjVa;
             for (int i = 0; i < 16; ++i) s.proj[i] = m[i];
-            s.waiting = true;
+            s.phase = kDrawn;
             s.age = 0;
             g_next = (g_next + 1) % kViewSlots;
         } else {
@@ -205,7 +247,7 @@ u32 StudioViewOpen() {
     return pid;
 }
 
-// Once a frame from the Present hook, after the menu was drawn: the Studio sees what the player would.
+// Once a frame from the Present hook, after the filters and before the mod's own panels and menu.
 void StudioViewFrame(void* dev) {
     ViewBlock* b = g_block;
     if (!b) return;
@@ -236,11 +278,11 @@ void StudioViewFrame(void* dev) {
     static u32 lastBeat = 0;
     static DWORD lastTake = 0;
     if (!alive || !g_beat.Alive(b->beat, now, 1000)) {
-        if (g_target && !alive) Free();
-        else if (g_target) for (Shot& s : g_shots) s.waiting = false;
+        if (g_w && !alive) Free();
+        else for (Shot& s : g_shots) s.phase = kIdle;
         return;
     }
-    Collect(b);
+    Collect(dev, b);
     if (b->beat != lastBeat && now - lastTake >= 25) {  // a picture for each one shown, at most about forty a second
         lastBeat = b->beat;
         lastTake = now;

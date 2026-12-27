@@ -142,12 +142,17 @@ impl Studio {
             let state = self.world.view.as_ref().map(|v| v.state()).unwrap_or(0);
             let ready = self.world.view.as_ref().is_some_and(|v| v.in_game());
             let mut wanted = None;
+            // the way back, as the photo mode's own hint in the game promises; the mouse may be anywhere
+            if state & view::FREE != 0 && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                wanted = Some(0);
+            }
             for (bit, uk, en, tip_uk, tip_en) in [
                 (view::FREE, "Вільна камера", "Free camera", "Камера відлітає від Йорка. Вимкніть, щоб повернути камеру гри.", "The camera leaves York. Switch it off to give it back to the game."),
                 (view::FROZEN, "Зупинити час", "Stop the time", "Усе в грі завмирає, камера літає.", "Everything in the game stands still, the camera flies."),
                 (view::NO_HUD, "Без інтерфейсу", "No interface", "Ховає знаки гри: мапу, здоров'я.", "Hides the game's signs: the map, the health."),
             ] {
                 let on = state & bit != 0;
+                let (uk, en) = if on && bit == view::FREE { ("Повернути камеру (Esc)", "Give the camera back (Esc)") } else { (uk, en) };
                 let text = RichText::new(self.t(uk, en)).font(bold(14.0)).color(if !ready { FAINT } else if on { Color32::WHITE } else { TEXT });
                 let button = egui::Button::new(text).fill(if on { ACCENT } else { BUTTON }).stroke(Stroke::NONE).min_size(vec2(0.0, 30.0));
                 if ui.add_enabled(ready, button).on_hover_text(self.t(tip_uk, tip_en)).clicked() {
@@ -172,7 +177,7 @@ impl Studio {
         let object = self.world.chosen.as_ref().and_then(|(slot, name)| self.world.objects.iter().find(|o| o.slot == *slot && o.name == *name)).cloned();
         let place = object.as_ref().map(|o| Place { x: o.at[0], y: o.at[1], z: o.at[2], yaw: o.yaw }).or(self.world.spot.map(|p| Place { x: p[0], y: p[1], z: p[2], yaw: facing(p) }));
         let Some(place) = place else {
-            ui.label(RichText::new(self.t("Тримайте праву кнопку миші й літайте: WASD, вище E, нижче Q, швидше Shift, коліщатко міняє швидкість.", "Hold the right mouse button and fly: WASD, up E, down Q, faster Shift, the wheel changes the speed.")).color(MUTED));
+            ui.label(RichText::new(self.t("Тримайте праву кнопку миші й літайте: WASD, вище E, нижче Q, швидше Shift, коліщатко міняє швидкість. Esc повертає камеру Йорку.", "Hold the right mouse button and fly: WASD, up E, down Q, faster Shift, the wheel changes the speed. Esc gives the camera back.")).color(MUTED));
             ui.label(RichText::new(self.t("Лівий клік вибирає персонажа або місце на підлозі.", "A left click chooses a character or a place on the floor.")).color(MUTED));
             return;
         };

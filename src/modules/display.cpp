@@ -337,6 +337,7 @@ HRESULT WINAPI OurPresent(void* dev, const RECT* src, const RECT* dst, HWND wnd,
         ui::XboxGammaFrame(dev);  // last: it stands for the screen of the console, behind everything the game and the filters drew
         ui::PerfPostEnd(dev);
         ui::ScreenshotFrame(dev);
+        StudioViewFrame(dev);  // the picture for DPQuest Studio: before the mod draws its own panels over it
         GameFovAfterFrame();
     }
     // Frame statistics over a window of 30 frames. While both panels are off nothing is measured; when one is
@@ -431,7 +432,6 @@ HRESULT WINAPI OurPresent(void* dev, const RECT* src, const RECT* dst, HWND wnd,
     if (windowThread && !src && !dst) TwoFrame();
     if (windowThread && !src && !dst) NetChatFrame(dev);
     if (windowThread && !src && !dst) SessionFrame(dev);  // after the menu: its notice box is drawn on top
-    if (windowThread && !src && !dst) StudioViewFrame(dev);  // the finished picture, for DPQuest Studio
     const u64 profLimit = TickNow();
     if (windowThread && !src && !dst) PacerBeforePresent();  // the 60 frames/s limit (mode 1), then the Present time is measured
     // The Present time must cover the scaled path too (the extra swap chain does the waiting for the video card and the screen).
