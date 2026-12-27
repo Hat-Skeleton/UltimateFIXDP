@@ -1552,7 +1552,7 @@ These are the points the notes themselves leave unanswered. Nothing here was ver
 - Whether the Steam install has the `UPDATA_EU\_xx\...` folders on disk: the redirected-id branch reads only loose files, yet the same files are also physically inside DPSERIAL.001.
 - Meaning of the fourth word of a MES record (width or metric), of the control words 0xFFEF..0xFFFD, and of the u16 at `+0x18` of an XPC descriptor (11 in costume packs, 0 in UI packs).
 - Field semantics of XMD3, XAM2 and XCA1; the full XMD3 layout was not analysed.
-- Format of the `UPDATA/SOUND` XSB/XWB banks (read by the game's own code in 0x98-byte records) and of PAM movies: no sample files were available.
+- (Sound tables and who starts a sound: [13](13-sound.md).) Format of the `UPDATA/SOUND` XSB/XWB banks (read by the game's own code in 0x98-byte records) and of PAM movies: no sample files were available.
 - Whether the 39 DSB files with a version other than 11 are really never executed, and which events they are.
 - The extra u32 present in 146 PRM files (zero in all samples).
 - Whether changing the loader's `Sleep(16)` to `Sleep(1)` affects loading stability (the effect is a guess).

@@ -1,0 +1,74 @@
+# 13. Sound: what plays, and who starts it
+
+Read from `DP.exe` 1.01b and from the game's own tables on 2026-12-27. Nothing here was checked by ear in the running game. The layer below (XACT, X3DAudio, the 128 voices) is in [02](02-engine-analysis.md).
+
+## 1. The tables
+
+One function, `0x46C980`, takes all the sound tables from the archives (`UPDATA/PRM`, readable with `tools/prm.py`) and keeps them in the sound manager `CSound` (`[0x138A6E0]`, getter `0x4183D0`).
+
+| Id | File | Records | CSound | What it holds |
+|---|---|---|---|---|
+| 3995 | BGM_LIST | 92 | +648C | names of the music: `bgm00`..`bgm41`, `bgm99`, `scnd01`..`scnd37` (sound of the scenes), `prod00`..`prod11` |
+| 3A08 | SND_BGM | 92 | +6608 | music number -> name |
+| 3A05 | SE_LIST | 1015 | +54AC | names of the effects, 16 bytes each; byte +D is a category: 2 and 6 change how it is played |
+| 3A0B | SND_SE | 1031 | +6604 | **effect number** -> name, volume (percent), full-volume distance, how far it then fades (both 0 = 100) |
+| 3A09 | SND_ENV | 59 | +660C | what an area sounds like: music, ambience, volume; found by area, kind and room |
+| 39C7 | ENV_LIST | 10 | +6600 | the nine ambiences, as effect numbers |
+| 3A0A | SND_REV | 226 | +6610 | echo of every room: preset 1..29 and strength |
+| 3A0C | SND_TIM | 17 | +6614 | the hours at which a sound placed in an area may play |
+| 39F6..39FB | OMVO_* | | +6704.. | voices: person by occasion, up to four variants, one of them at random |
+| 3A1A..3A1F | XAM_VO_* | | +671C.. | motion -> occasion: which motion makes who cry out |
+| 44B2..44B4 | SND_ADJUST_* | 38, 60, 38 | - | volume corrections of music, films, scenes |
+
+The first letters of an effect's name say what it belongs to: `plse` York, `bgse` ambience, `gmse` and `beep` menus and prompts, `obse` things, `dese` detecting, `npse` residents, `rcse` and `shse` / `shvo` enemies, `bose` bosses, `stse` places in the story, `dgse` the dog, `omvo` short cries.
+
+## 2. The functions
+
+All are thiscall on `CSound`.
+
+| Function | Address | Arguments |
+|---|---|---|
+| effect without a place | `0x46BB30` | number, flags |
+| effect at a place | `0x46BB80` | number, point, flags |
+| the same with everything | `0x46AD80` | number, point, volume, pitch, near, far, flags |
+| voice by its number (the sound `VO_%05d`, some with several takes `VO_%05d_%d`) | `0x46AEB0`, `0x46BC10` | number, ... |
+| number by a name | `0x469A40` | "plse000" |
+| music | `0x46DEB0` | 1, number, fade, start, 0, volume |
+| the area's own music | `0x46B580` | - (returns its number) |
+
+An effect that is out of reach (farther than near + fade from the camera) is not started at all, and a point that is not a number is refused.
+
+There are 549 calls of the three effect functions in the program. 504 of them give a number that is written in the code, 112 different effects. All the others come from data: motions, placed sounds, scripts.
+
+## 3. Who starts a sound
+
+1. **Motions.** A motion carries events, and `0x461320` walks the (at most two) events of the current frame at `+24Ch` of a character:
+
+   | Kind (+0E) | What happens |
+   |---|---|
+   | 05, 36 | the effect whose number the event holds (+10), then a visual effect at a bone |
+   | 2F | the same, but every other time only |
+   | 16, 17, 1A | the visual effect alone |
+   | 02, 06..0B, 12 | a fixed effect: 148, 163, 165, 151, 159, 154, 162, 167 |
+   | 11, 27 | the weapon in York's hand: sound 5 or 6 of its class (ITEM.PRM +70h, `0x46D020`) |
+   | 29 | the voice that belongs to the motion |
+   | 31 | one of eight effects from 185 on, by the model and by two flags of the game |
+
+   So steps, blows and rustling are not timed by code: they sit in the motion file, and a new motion brings its own.
+2. **Voices of movements** (`0x46D5E0`). The motion is looked up in XAM_VO of that kind of character, which gives the occasion; OMVO gives the variants for that person; one is drawn at random. For the dog the name is made as `dgse%03d`.
+3. **Lines of dialogue.** ShowMessage plays the voice with the number of the text; the speaker's mouth follows its loudness.
+4. **Placed sounds.** The area's object file has sound points. `0x46CD60` takes them when the area loads: up to 256, each with a radius, a volume, the rooms it is heard in and, if given, hours from and to. `0x46E4D0` starts and stops them by distance.
+5. **Music and ambience of an area.** SND_ENV by area and room, looked up again when York changes rooms. At night and in rain another ambience can be taken (`0x46F110`, not fully read).
+6. **Scripts.** Bgm (8C) and PlaySound (C4). In all 617 scripts 31 different pieces of music are started. A stopped script music gives the area its own back.
+7. **Code**: menus, weapons, cars, doors, bosses.
+
+## 4. Echo
+
+Every room has a preset and a strength in SND_REV, and the game sets them each update (`0x7123B0`, `0x711FF0`). They are read by `0x7120A0`, the mixer of the console version (`CAudio`). The PC version plays through XACT, and no way from that mixer to XACT was found, so the echo is probably never heard on PC. Not proved: it needs a look at the running game.
+
+## 5. Open
+
+- Whether the echo is lost, and whether XACT's own reverb could be fed with the 29 presets.
+- What the categories 2 and 6 and the last four bytes of SND_SE mean.
+- `0x46F110` and `0x46E310`: the decompiler fails on both; only the beginning of the first was read.
+- What each effect sounds like: there are names and numbers, no description. A list to play them one by one in the game would settle it.
