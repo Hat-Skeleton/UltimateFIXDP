@@ -219,6 +219,7 @@ try:
     check(b"00000007\tCRATE.DDS" in text and b"earlier run" in text, "a texture found on the disk gets a line")
     check(text.count(b"1a2b3c4d") == 1, "a known line is not replaced by a poorer one")
     check(ini.startswith(b"Name=Remaster textures: the other places\n") and b"(2 textures)" in ini, "mod.ini names the mod and counts its textures")
+    check(b"\nAuthor=tools/remaster.py of UltimateFIXDP\n" in ini, "the author's line reads well after the menu's own \"By\"")
     check(os.path.isdir(os.path.join(tmp, world, "textures")), "the textures folder is made")
     check(m.size_of(0x1A2B3C4D) == "1024x1024" and m.size_of(0x00000007) is None and m.size_of(0x99) is None,
           "the list tells the size a texture was written at, when it knows")

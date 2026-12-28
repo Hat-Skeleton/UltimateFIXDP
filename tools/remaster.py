@@ -829,7 +829,7 @@ def clock(sec):
 
 def write_mod_ini(folder, title, text):
     with open(os.path.join(folder, "mod.ini"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("Name=%s\nAuthor=built by tools/remaster.py of UltimateFIXDP\nVersion=1.0\nDescription=%s\n" % (title, text))
+        f.write("Name=%s\nAuthor=tools/remaster.py of UltimateFIXDP\nVersion=1.0\nDescription=%s\n" % (title, text))
 
 
 def load_json(path):
