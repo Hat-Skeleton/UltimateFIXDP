@@ -335,6 +335,128 @@ try:
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
+# --- the measuring at the start, with a made-up card: which ways of computing are kept ---
+if np is not None:
+    import contextlib, io
+
+    class Short(Exception):
+        pass
+
+    class FakeClock:
+        now = 1000.0
+
+        @classmethod
+        def time(cls):
+            return cls.now
+
+    class FakeTorch:
+        def __init__(self):
+            ns = argparse.Namespace
+            self.backends = ns(cuda=ns(matmul=ns(allow_tf32=False)))
+            self.cuda = ns(synchronize=lambda: None, empty_cache=lambda: None, reset_peak_memory_stats=lambda: None,
+                           max_memory_allocated=lambda: 2 << 30, get_device_properties=lambda i: ns(total_memory=12 << 30))
+
+    def tuned(fast, tf32=(2.0, 0), bf16=(1.5, 0), left_on=False, half=True, was16=False):
+        """A network whose two shorter ways are (times faster, how far the picture is off, True when only one value is
+        off and not all of them); a way that is "fail" raises."""
+        up = object.__new__(remaster.Upscaler)
+        up.np, up.torch, up.oom = np, FakeTorch(), Short
+        up.dev = argparse.Namespace(type="cuda")
+        up.m = argparse.Namespace(supports_bfloat16=half)
+        up.tile, up.batch, up.fixed_batch, up.fast, up.bf16, up.tf32, up.speed = 64, 1, False, fast, was16, False, 0.0
+        up.torch.backends.cuda.matmul.allow_tf32 = left_on
+        calls = []
+
+        def run(x):
+            ways = (up.torch.backends.cuda.matmul.allow_tf32, up.bf16)
+            calls.append(ways)
+            cost = 1.0 * len(x)
+            y = np.full((len(x), x.shape[1] * 4, x.shape[2] * 4, 3), 100, np.uint8)
+            for on, way in zip(ways, (tf32, bf16)):
+                if on:
+                    if way == "fail":
+                        raise RuntimeError("no such format here")
+                    cost /= way[0]
+                    if len(way) > 2:
+                        y[:, 0, 0, 0] += way[1]
+                    else:
+                        y += way[1]
+            FakeClock.now += cost
+            return y
+
+        up.run = run
+        keep, out = remaster.time, io.StringIO()
+        remaster.time = FakeClock
+        try:
+            with contextlib.redirect_stdout(out):
+                up.tune()
+        finally:
+            remaster.time = keep
+        return up, calls, out.getvalue()
+
+    up, calls, text = tuned(True)
+    check(up.tf32 and up.bf16 and up.torch.backends.cuda.matmul.allow_tf32 and up.batch == 1, "both shorter ways are kept when faster and the same")
+    check(abs(up.speed - 64 * 64 * 3.0) < 1e-3, "the speed is the kept ways' (%r)" % up.speed)
+    check(text.count(": taken") == 2 and "16-bit numbers: 0.50 megapixels" not in text and "tiles of 64, 1 at a time, 16-bit numbers" in text,
+          "what was taken is printed (%r)" % text)
+    check(calls[0] == (False, False), "the first run is the exact one")
+    up, calls, text = tuned(True, left_on=True)
+    check(calls[0] == (False, False), "a setting left on by an earlier run is switched off before the exact picture is made")
+    up, calls, text = tuned(True, tf32=(1.05, 0), bf16=(3.0, 20))
+    check(not up.tf32 and not up.bf16 and not up.torch.backends.cuda.matmul.allow_tf32, "a way that is not faster, or changes the picture, is left out")
+    check(abs(up.speed - 64 * 64) < 1e-3 and text.count("left out") == 2 and "32-bit numbers:" in text, "the speed stays the exact way's (%r)" % text)
+    up, calls, text = tuned(True, tf32=(2.0, 7, True), bf16=(2.0, 0))
+    check(not up.tf32 and up.bf16, "one value too far off is enough to leave a way out; the next way is still tried")
+    up, calls, text = tuned(True, tf32=(2.0, 6, True), bf16=(2.0, 0))
+    check(up.tf32 and up.bf16, "one value off by six is let through")
+    up, calls, text = tuned(True, tf32=(2.0, 0), bf16=(2.0, 1))
+    check(up.tf32 and not up.bf16, "every value off by one is not let through")
+    up, calls, text = tuned(True, tf32=(1.14, 0), bf16=(1.16, 0))
+    check(not up.tf32 and up.bf16, "a way has to be faster by more than the measuring is unsure")
+    up, calls, text = tuned(True, tf32=(2.0, 0), bf16=(1.5, 0), half=False)
+    check(up.tf32 and not up.bf16 and "with short products" in text, "16-bit numbers are not tried on a network that does not take them")
+    up, calls, text = tuned(True, tf32=(2.0, 0), bf16="fail")
+    check(up.tf32 and not up.bf16 and "failed here (RuntimeError)" in text, "a way that fails is left out and the work goes on")
+    check(calls[-1] == (True, False), "after a failed way the runs are made without it")
+    up, calls, text = tuned(False, left_on=True, was16=True)
+    check(not up.tf32 and not up.bf16 and all(c == (False, False) for c in calls) and "taken" not in text and "left out" not in text,
+          "without --fast nothing shorter is tried")
+
+# --- the menu's switch of the way of computing: the network is measured anew after it ---
+def menu_run(answers):
+    import builtins, contextlib, io
+    a = options(fast=False, hours=0.0, profile="balanced", parts=None, game=None)
+    given, feed = [], iter(answers)
+    names = ["Game", "inventory", "adopt_old", "show_parts", "cmd_trial", "start_clock"]
+    keep = [getattr(remaster, n) for n in names]
+    remaster.Game = lambda a: argparse.Namespace(dir="the game")
+    remaster.inventory = lambda game: {}
+    remaster.adopt_old = lambda game, tex: None
+    remaster.show_parts = lambda game, tex, a: {}
+    remaster.start_clock = lambda a: None
+
+    def trial(a, up=None):
+        given.append((up, a.fast))
+        return "the network"
+
+    remaster.cmd_trial = trial
+    ask, out = builtins.input, io.StringIO()
+    builtins.input = lambda prompt="": next(feed)
+    try:
+        with contextlib.redirect_stdout(out):
+            remaster.cmd_menu(a)
+    finally:
+        builtins.input = ask
+        for n, f in zip(names, keep):
+            setattr(remaster, n, f)
+    return a, given, out.getvalue()
+
+
+a, given, text = menu_run(["1", "1", "6", "1", "1", "6", "1", "0"])
+check(given == [(None, False), ("the network", False), (None, True), ("the network", True), (None, False)],
+      "the menu keeps the network between runs and drops it when the way of computing is switched (%r)" % given)
+check(text.count("now the exact way") == 5 and text.count("now the faster ways") == 3 and not a.fast, "the menu says which way is on")
+
 check(remaster.clock(59) == "0 min 59 s" and remaster.clock(3600 * 2 + 60 * 5 + 7) == "2 h 05 min", "times are written in words")
 check(remaster.MAX_MODEL_FILES < 2048, "the models leave room in the mod's 2048 game files")
 print("test_remaster: %d checks failed" % failed)

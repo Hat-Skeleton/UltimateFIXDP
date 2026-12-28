@@ -41,7 +41,7 @@ off alone:
     --model FILE      another network: a .safetensors file of a 4x model that spandrel reads
     --tile N          the side of the pieces a texture is given to the network in (default 256; less for a card short of memory)
     --batch N         how many pieces at a time (default: found by trying)
-    --fast            16-bit numbers on the card when they give the same picture in a trial at the start
+    --fast            shorter number formats on the card, each only when it gives the same picture in a trial at the start
     --torch-build B   which PyTorch build `setup` installs (default cu128, for CUDA 12.8)
     --cpu             the network on the processor: hundreds of times slower, for a test of the tool
     --again           write again what is written already;  --yes: no questions (little disk space, installing outside remaster.bat)
@@ -680,6 +680,7 @@ class Upscaler:
         self.fixed_batch = bool(a.batch)
         self.fast = bool(a.fast)
         self.bf16 = False
+        self.tf32 = False
         self.speed = 0.0   # pixels of input a second, measured
         name = torch.cuda.get_device_name(0) if self.dev.type == "cuda" else "the processor"
         print("network: %s (%s), on %s, PyTorch %s" % (os.path.basename(weights), m.architecture.name, name, torch.__version__), flush=True)
@@ -710,6 +711,38 @@ class Upscaler:
         print("  the card ran out of memory: now tiles of %d, %d at a time" % (self.tile, self.batch), flush=True)
         return True
 
+    def set_tf32(self, on):
+        # products of 32-bit numbers computed by the card's shorter format (NVIDIA's TF32); the numbers themselves stay 32-bit
+        self.torch.backends.cuda.matmul.allow_tf32 = bool(on)
+        self.tf32 = bool(on)
+
+    def set_bf16(self, on):
+        self.bf16 = bool(on)
+
+    def faster(self, name, switch, timed, ref):
+        """--fast: one shorter way of computing, kept only when it gives the same picture here and is really faster.
+        ref is the picture of the exact way."""
+        np = self.np
+        switch(True)
+        try:
+            s, y = timed(self.batch)
+        except Exception as e:
+            switch(False)
+            if self.dev.type == "cuda":
+                self.torch.cuda.empty_cache()
+            print("  %s: failed here (%s), left out" % (name, type(e).__name__), flush=True)
+            return False
+        d = np.abs(y.astype(np.int16) - ref.astype(np.int16))
+        mean, top = float(d.mean()), int(d.max())
+        keep = s > self.speed * 1.15 and mean < 0.6 and top <= 6
+        print("  %s: %.2f times the speed; the picture differs by %.2f of 255 on average, %d at the most: %s" %
+              (name, s / max(self.speed, 1e-9), mean, top, "taken" if keep else "left out"), flush=True)
+        if keep:
+            self.speed = s
+        else:
+            switch(False)
+        return keep
+
     def tune(self):
         """Picks the batch and the number format by trying, and measures the speed."""
         np, torch = self.np, self.torch
@@ -731,6 +764,9 @@ class Upscaler:
                 torch.cuda.synchronize()
             return n * self.tile * self.tile / max(time.time() - t, 1e-6), y[0]
 
+        if self.dev.type == "cuda":
+            self.set_tf32(False)   # the setting is the program's, not this object's: an earlier run may have left it on
+        self.bf16 = False
         while True:
             try:
                 self.speed, ref = timed(self.batch)
@@ -754,21 +790,13 @@ class Upscaler:
                     self.speed, best = s, n
                 self.batch = best
                 torch.cuda.empty_cache()
-            if self.fast and getattr(self.m, "supports_bfloat16", False):
-                # --fast: the shorter number format, used only when it gives the same picture here and is faster
-                self.bf16 = True
-                try:
-                    s, y = timed(self.batch)
-                    diff = np.abs(y.astype(np.int16) - ref.astype(np.int16))
-                    if s > self.speed * 1.15 and float(diff.mean()) < 0.6 and int(diff.max()) <= 6:
-                        self.speed = s
-                    else:
-                        self.bf16 = False
-                except Exception:
-                    self.bf16 = False
-                    torch.cuda.empty_cache()
-        print("  tiles of %d, %d at a time, %s numbers: %.2f megapixels a second" %
-              (self.tile, self.batch, "16-bit" if self.bf16 else "32-bit", self.speed / 1e6), flush=True)
+            if self.fast:
+                # --fast: each shorter way is tried on top of the one before and compared with the exact picture
+                self.faster("short products of 32-bit numbers", self.set_tf32, timed, ref)
+                if getattr(self.m, "supports_bfloat16", False):
+                    self.faster("16-bit numbers", self.set_bf16, timed, ref)
+        print("  tiles of %d, %d at a time, %s: %.2f megapixels a second" %
+              (self.tile, self.batch, self.numbers(), self.speed / 1e6), flush=True)
         if self.dev.type == "cuda":
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats()
@@ -780,6 +808,9 @@ class Upscaler:
             print("  the card's memory: %.1f of %.1f GB at the most" % (used / 2.0 ** 30, total / 2.0 ** 30), flush=True)
             if used > total * 0.9:
                 print("  that is nearly all of it: if the speed is poor, start again with --tile 192 or --tile 128", flush=True)
+
+    def numbers(self):
+        return "16-bit numbers" if self.bf16 else "32-bit numbers with short products" if self.tf32 else "32-bit numbers"
 
     def x4(self, rgb, wrap=True):
         while True:
@@ -1413,6 +1444,7 @@ def cmd_menu(a):
         print("  3  Models: choose the parts")
         print("  4  The world, its objects and effects: now %s larger. Switch." % ("four times" if a.profile == "max" else "two times"))
         print("  5  Time for one go: now %s. Change." % ("%g hours, then it stops by itself" % a.hours if a.hours else "no limit"))
+        print("  6  Computing on the card: now %s. Switch." % ("the faster ways, each kept only if the picture stays the same" if a.fast else "the exact way"))
         print("  0  Quit\n")
         pick = input("Your choice: ").strip()
         try:
@@ -1443,6 +1475,12 @@ def cmd_menu(a):
                     a.hours = max(0.0, float(text))
                 except ValueError:
                     print("  not a number")
+            elif pick == "6":
+                a.fast = not a.fast
+                up = None   # the network is measured anew at the next run
+                if a.fast:
+                    print("At the next run the tool tries shorter number formats on the card and prints what each gave: one is taken "
+                          "only when it is faster and the picture stays the same. Textures made already are kept.")
         except SystemExit as e:
             if e.code not in (None, 0):
                 print(e)
