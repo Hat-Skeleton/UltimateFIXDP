@@ -194,6 +194,33 @@ jobs, _ = remaster.plan(game, tex, options(match="bg/00/00"))
 check(sorted(t["name"] for _, t, _ in jobs) == ["CRATE.DDS", "WALL.DDS"], "a texture is found by the path of any pack that has it")
 jobs, _ = remaster.plan(game, tex, options(match="skin,wall"))
 check(sorted(t["name"] for _, t, _ in jobs) == ["SKIN.DDS", "WALL.DDS"], "a texture is found by its name")
+# a texture an earlier run found to be a normal map by its content is left out from then on
+tmp = tempfile.mkdtemp()
+try:
+    game.work = tmp
+    remaster.save_json(os.path.join(tmp, "left.json"), {"16": "normal map", "zz": "normal map"})
+    jobs, left = remaster.plan(game, tex, options())
+    check("FLOOR.DDS" not in [t["name"] for _, t, _ in jobs] and len(jobs) == 5 and left["normal map"] == 2, "a texture left by an earlier run is not planned again")
+    os.remove(os.path.join(tmp, "left.json"))
+    check(len(remaster.plan(game, tex, options())[0]) == 6, "without that list everything is planned")
+    # the speed the time left is counted with
+    check(remaster.card_speed(game) is None and remaster.card_speed(game, 100.0) == 100.0, "no speed before the card is measured")
+    remaster.save_json(os.path.join(tmp, "speed.json"), {"speed": 200.0, "tile": 256, "factor": 0.8})
+    check(abs(remaster.card_speed(game) - 160.0) < 1e-9 and abs(remaster.card_speed(game, 100.0) - 80.0) < 1e-9, "the measured speed times what the last run made of it")
+    for bad in (0.0, 5.0, "x", None):
+        remaster.save_json(os.path.join(tmp, "speed.json"), {"speed": 200.0, "factor": bad})
+        check(remaster.card_speed(game) == 200.0, "a senseless factor (%r) is not used" % (bad,))
+    remaster.save_json(os.path.join(tmp, "speed.json"), {"speed": 200.0})
+    check(remaster.card_speed(game) == 200.0, "a list of the earlier version is read")
+finally:
+    game.work = None
+    shutil.rmtree(tmp, ignore_errors=True)
+check(remaster.card_speed(game) is None, "a game without a work folder has no speed")
+F = remaster.fit_factor
+check(abs(F(144e6, 1134.0, 150000.0) - 144e6 / 1134.0 / 150000.0) < 1e-12, "what a run made of the measured speed")
+check(F(19e6, 600.0, 1e5) is None and F(50e6, 59.0, 1e5) is None and F(50e6, 600.0, 0) is None, "a short run tells nothing")
+check(F(50e6, 100.0, 1e5) == 1.1 and F(50e6, 100000.0, 1e5) == 0.3, "the factor is kept within sense")
+
 try:
     remaster.plan(game, tex, options(groups="walls"))
     check(False, "an unknown part is refused")

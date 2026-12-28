@@ -484,9 +484,36 @@ def matches(game, t, texts):
     return any(m in t["name"].upper() or any(m in game.recs[i].name.upper() for i in t["recs"]) for m in texts)
 
 
+def known_left(game):
+    """Textures an earlier run looked into and left as they are (a normal map told by its content): digest -> why.
+    Without this list a part with one of them would never count as finished."""
+    work = getattr(game, "work", None)
+    return load_json(os.path.join(work, "left.json")) if work else {}
+
+
+def card_speed(game, tuned=None):
+    """Pixels a second to count the time left with: the speed measured on a trial piece (tuned, or the one kept from the
+    last start) times what the last long run really made of it, the work around the network included. None: not measured."""
+    work = getattr(game, "work", None)
+    d = load_json(os.path.join(work, "speed.json")) if work else {}
+    speed = tuned or d.get("speed")
+    if not speed:
+        return None
+    f = d.get("factor", 1.0)
+    return speed * (f if isinstance(f, (int, float)) and 0.3 <= f <= 1.1 else 1.0)
+
+
+def fit_factor(net_px, seconds, tuned):
+    """What a run made of the measured speed (1.0: exactly it); None when the run was too short to tell."""
+    if net_px < 20e6 or seconds < 60 or not tuned:
+        return None
+    return min(1.1, max(0.3, net_px / seconds / tuned))
+
+
 def plan(game, tex, a):
     """What to enlarge and how: ([(digest, texture, scale)], {why left: count})."""
     scales = PROFILES[a.profile]
+    seen = known_left(game)
     groups = parse_parts(getattr(a, "parts", None) or a.groups, DEFAULT_GROUPS, PART_KEYS, DEFAULT_GROUPS)
     match = [m.strip().upper() for m in a.match.split(",") if m.strip()] if a.match else None
     jobs, left = [], collections.Counter()
@@ -511,6 +538,8 @@ def plan(game, tex, a):
             why = "smaller than %d" % a.min_side
         elif t["name"].upper().split(".")[0].endswith("_N"):
             why = "normal map"
+        elif dig in seen:
+            why = str(seen[dig])
         else:
             s = scales[cls]
             while s > 1 and max(w, h) * s > a.max_side:
@@ -904,11 +933,15 @@ def build_textures(game, a, jobs, mod_of, up=None):
         mods[folder] = ModList(game.mods, folder, a.again)
     hpath = os.path.join(game.work, "hashes.json")
     hashes = load_json(hpath)
+    seen = known_left(game)
+    seen_n = len(seen)
 
     def save_all():
         with open(hpath + ".part", "w", encoding="utf-8") as f:
             json.dump(hashes, f)
         os.replace(hpath + ".part", hpath)
+        if len(seen) != seen_n:
+            save_json(os.path.join(game.work, "left.json"), seen)
         for m in mods.values():
             m.save()
 
@@ -943,15 +976,16 @@ def build_textures(game, a, jobs, mod_of, up=None):
     if up is None:
         up = Upscaler(cmd_setup(a, game), a)   # installs what is missing before anything needs it
         up.tune()
-        save_json(os.path.join(game.work, "speed.json"), {"speed": up.speed, "tile": up.tile})
+        spath = os.path.join(game.work, "speed.json")
+        save_json(spath, {"speed": up.speed, "tile": up.tile, "factor": load_json(spath).get("factor", 1.0)})
     px = sum(work_pixels(t["h"], t["w"], up.tile) for _, t, _ in todo)
-    print("the network's part will take about %s (Ctrl+C stops; the same command carries on)" % clock(px / max(up.speed, 1.0)), flush=True)
+    print("it will take about %s (Ctrl+C stops; the same command carries on)" % clock(px / max(card_speed(game, up.speed), 1.0)), flush=True)
 
     pool, workers = make_pool(game)
     info = dict((dig, (t, s)) for dig, t, s in todo)
     written, left, failed = [], collections.Counter(), []
     done_px, t0, last_say, last_save = 0, time.time(), time.time(), time.time()
-    net_px, net_time = 0, 0.0   # what the network has really done, for the time left
+    net_px = 0   # what has really gone through the network, for the time left
     fin = {}   # future -> (digest, megapixels of the result)
     stop = False
 
@@ -1006,13 +1040,12 @@ def build_textures(game, a, jobs, mod_of, up=None):
                     continue
                 if r[1] == "skip":
                     left[r[3]] += 1
+                    seen[dig] = r[3]
                     continue
                 _, _, h, rgb, alpha, was_filled = r
                 if was_filled:
                     filled.add(dig)
-                t_net = time.time()
                 big4 = up.x4(rgb, True)
-                net_time += time.time() - t_net
                 net_px += work_pixels(t["h"], t["w"], up.tile)
                 # at most about four of the largest results in the workers' hands at once: each takes about 1 GB there
                 while fin and sum(mp for _, mp in fin.values()) + t["w"] * t["h"] * s * s / 1e6 > 70.0:
@@ -1023,7 +1056,8 @@ def build_textures(game, a, jobs, mod_of, up=None):
                 now = time.time()
                 if now - last_say > 20:
                     last_say = now
-                    rate = net_px / max(net_time, 1e-6) if net_px else up.speed
+                    # by the clock on the wall once there is enough to go by: the work around the network counts too
+                    rate = net_px / (now - t0) if net_px > 5e6 and now - t0 > 60 else card_speed(game, up.speed)
                     print("  %d of %d textures, %s gone, about %s left" % (len(written) + len(fin), len(todo), clock(now - t0),
                                                                           clock((px - done_px) / max(rate, 1.0))), flush=True)
                 if now - last_save > 300:
@@ -1037,6 +1071,10 @@ def build_textures(game, a, jobs, mod_of, up=None):
         while fin:
             collect(True)
     save_all()
+    f = fit_factor(net_px, time.time() - t0, up.speed)
+    if f is not None:
+        spath = os.path.join(game.work, "speed.json")
+        save_json(spath, dict(load_json(spath), speed=up.speed, tile=up.tile, factor=f))
     for name, err in failed[:20]:
         print("  not done: %s: %s" % (name, err))
     for why, n in left.items():
@@ -1180,7 +1218,7 @@ def part_rows(game, tex, a):
 
 def show_parts(game, tex, a):
     rows = part_rows(game, tex, a)
-    speed = load_json(os.path.join(game.work, "speed.json")).get("speed")
+    speed = card_speed(game)
     scales = PROFILES[a.profile]
     print("   #  part               textures  written  scale     on the disk  card time left  models  written")
     for n, (key, count, done, px, size, mcount, mdone) in enumerate(rows, 1):
