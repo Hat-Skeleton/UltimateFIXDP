@@ -57,23 +57,39 @@ It needs Pillow 11.2 or newer, numpy and onnxruntime, and a super-resolution mod
 
 ## The remaster: all textures and the characters' models (`remaster.py`, `remaster.bat`)
 
-[remaster.py](remaster.py) does on a Windows PC with an NVIDIA card what `texpack.py` does for one group at a time, for the whole game and without unpacking it: it reads the textures straight from the archives of your own copy (`DP.exe`, `UPDATA\_FLINK\DPSerial.001..003`), enlarges each different texture once with a neural network on the card, and writes the results as mods into `UltimateFix\mods`. It also refines the characters' models with `xmd.py smooth` (no network makes models: this is a subdivision surface). [remaster.bat](remaster.bat) starts it with a Python environment of its own beside the script; with no arguments it shows a menu.
+[remaster.py](remaster.py) does on a Windows PC with an NVIDIA card what `texpack.py` does for one group at a time, for the whole game and without unpacking it: it reads the textures straight from the archives of your own copy (`DP.exe`, `UPDATA\_FLINK\DPSerial.001..003`), enlarges each different texture once with a neural network on the card, and writes the results as mods into `UltimateFix\mods`. It also refines models with `xmd.py smooth` (no network makes models: this is a subdivision surface). [remaster.bat](remaster.bat) starts it with a Python environment of its own beside the script; with no arguments it shows a menu with a table of the parts, what is written already and what is left.
 
 ```
-remaster.bat                 the menu
-remaster.bat scan            counts only: what there is and what a build would take
-remaster.bat trial           the hero's first suit and a few world textures, a before-and-after picture
-remaster.bat textures        "Remaster characters" and "Remaster world"
-remaster.bat models          "Remaster models"
+remaster.bat                               the menu
+remaster.bat status                        the table of the parts only
+remaster.bat trial                         the hero's first suit and a few other textures, a before-and-after picture
+remaster.bat textures --parts cars         the textures of the parts named
+remaster.bat models --parts hero,weapons   the models of the parts named
+remaster.bat textures --hours 3            stops by itself after three hours; the same command carries on another day
 ```
 
+- **Parts.** The work is divided into nine parts, each a mod of its own ("Remaster textures: cars", "Remaster models: cars"), so a part can be made on another day and switched on and off alone. Counted on the game's files with the default profile:
+
+  | Part (`--parts`) | Textures | On the disk | Models |
+  |---|---|---|---|
+  | `player` (also `hero`) | 83 | 0.71 GB | 68 |
+  | `characters` | 491 | 3.38 GB | 246 |
+  | `weapons` | 95 | 0.07 GB | 73 |
+  | `items` | 795 | 0.87 GB | 583 |
+  | `cars` (`OBJECT/03_OCA`) | 215 | 0.36 GB | 63 |
+  | `objects` (the folder `OBJECT` but the cars) | 2,888 | 1.26 GB | 850 |
+  | `openworld` (the open world's own packs, `BG/00`) | 224 | 0.08 GB | not refined |
+  | `places` (every other area, `BG/01` to `BG/99`) | 8,274 | 3.25 GB | not refined |
+  | `effects` (only when named) | 108 | 0.02 GB | none |
+
+  A texture that several parts share goes to the first of them in this order. Without `--parts`, `textures` takes every part but the effects and `models` takes the hero, the characters and the weapons.
 - **The network** is 4x-PBRify_UpscalerV4 by Kim2091 (DAT2, licence CC0), loaded through spandrel on PyTorch. The tool downloads the `.safetensors` file from the author's release on GitHub and keeps it only when its size and SHA-256 are the ones written in the script; a `.pth` file is refused, since that form can hold code. PyTorch comes from pytorch.org (the CUDA 12.8 build, about 3 GB), the other libraries from PyPI.
-- **What is enlarged.** Of the game's 15,775 different textures (3,819 packs) 13,065 are: the characters, weapons and items four times, the world and its objects two times (`--profile balanced`, about 9.7 GB on the disk) or four times (`--profile max`, about 22.6 GB); no side grows over 4096. Left as the game has them: normal maps, the interface (with every texture it shares with the world), textures with a side that is not a power of two, cube maps, the few uncompressed ones, anything under 32 pixels, the effects unless asked for.
-- **Memory.** The game is a 32-bit program that keeps a copy of every texture in its own address space, and a texture four times larger takes sixteen times the memory. That is the reason for the two profiles and for two texture mods: "Remaster world" can be switched off alone.
-- **Models.** The hero's 68 models at two levels (16 times the triangles), the other characters' and the weapons' at one (4 times): 387 files, 2.5 million triangles made 20.1 million, 504 MB. Items and objects can be added with `--sets`; the mod takes at most 2048 game files from all mods together.
-- **A stopped run** is carried on by starting the same command again.
+- **What is enlarged.** Of the game's 15,775 different textures (3,819 packs) 13,065 are, the effects apart: the hero, the characters, weapons, items and cars four times, the objects and the world two times (`--profile balanced`, about 10.0 GB on the disk) or four times (`--profile max`, about 22.6 GB); no side grows over 4096. Left as the game has them: normal maps, the interface (with every texture it shares with the world), textures with a side that is not a power of two, cube maps, the few uncompressed ones, anything under 32 pixels.
+- **Memory.** The game is a 32-bit program that keeps a copy of every texture in its own address space, and a texture four times larger takes sixteen times the memory. That is the reason for the two profiles and for a mod a part: the heaviest can be switched off alone.
+- **Models.** The hero's at two levels (16 times the triangles), the others at one (4 times). The default three parts are 387 files, 2.5 million triangles made 20.1 million, 504 MB; the 63 cars are 0.2 million made 0.8 million. The mod takes at most 2048 game files from all mods together, so the tool stops at 1,900 models; all six parts would be 1,883.
+- **A stopped run** (Ctrl+C, `--hours`) is carried on by starting the same command again. Mods written by the first version of the tool (two for textures, one for models) are moved into the mods by part at the next start.
 
-What has run and what has not. Outside the game, on a processor instead of a card: the whole chain on small textures (the files carry the names the mod looks for, read back at the right sizes with all their levels; the same textures through `texpack.py` give the same bytes or differ by a rounding step), stopping and carrying on, the trial's picture, all 387 models (valid by the mod's rules; the hero's eleven are byte for byte the ones a mod already ran in the game with). The pieces a texture is cut into leave no seam: the step across a seam equals the step at the same place of an uncut picture. **Not run at all:** the network on a video card (the script measures its own speed there and picks its settings by trying), `remaster.bat` on Windows, and any of the three mods in the game. How long a card takes is unknown until the script says so itself: 4,823 megapixels go through the network.
+What has run and what has not. Outside the game, on a processor instead of a card: the whole chain on small textures (the files carry the names the mod looks for, read back at the right sizes with all their levels; the same textures through `texpack.py` give the same bytes or differ by a rounding step), stopping and carrying on, the trial's picture, the 387 models of the default parts and the 63 cars (valid by the mod's rules; the hero's eleven are byte for byte the ones a mod already ran in the game with). The pieces a texture is cut into leave no seam: the step across a seam equals the step at the same place of an uncut picture. The division into parts, the time limit, the menu and the move from the first version's mods were run with a stand-in for the network (every texture just made four times larger). **Not run at all:** the network on a video card (the script measures its own speed there and picks its settings by trying), `remaster.bat` on Windows, and any of the mods in the game; of the models only the hero's have been seen in the game. How long a card takes is unknown until the script says so itself: 4,823 megapixels go through the network.
 
 [tests/test_remaster.py](../tests/test_remaster.py) (`make test-remaster`) checks the rules that need neither the game nor a card.
 

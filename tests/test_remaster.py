@@ -27,17 +27,21 @@ class Rec:
 
 
 class FakeGame:
-    def __init__(self, names):
+    def __init__(self, names, mods=None, work=None):
         self.recs = [Rec(i, n) for i, n in enumerate(names)]
+        self.mods, self.work = mods, work
+
+    def files(self, ext):
+        return [r for r in self.recs if r.name.upper().endswith(ext)]
 
 
-def texture(name, w, h, fmt="DXT1", cls="world", recs=(0,), pack="UPDATA/BG/00/00/FIELD.XPC"):
+def texture(name, w, h, fmt="DXT1", cls="openworld", recs=(0,), pack="UPDATA/BG/00/00/FIELD.XPC"):
     return {"name": name, "w": w, "h": h, "fmt": fmt, "mips": 1, "bytes": w * h // 2, "rec": recs[0], "slot": 0, "pack": pack,
             "cls": cls, "recs": list(recs)}
 
 
 def options(**kw):
-    a = argparse.Namespace(profile="balanced", groups=None, match=None, max_side=4096, min_side=32)
+    a = argparse.Namespace(profile="balanced", parts=None, groups=None, sets=None, match=None, max_side=4096, min_side=32)
     for k, v in kw.items():
         setattr(a, k, v)
     return a
@@ -47,15 +51,43 @@ def options(**kw):
 for name, want in (("UPDATA/CHARA/01_PL/CPL011/CPL0111.XPC", "player"), ("UPDATA/CHARA/03_NF/CNF043/CNF0431.XPC", "characters"),
                    ("UPDATA/CHARA/07_AN/X/X.XMD", "characters"), ("UPDATA/CHARA_FIELD/X/X.XPC", "characters"),
                    ("UPDATA/CHARA/08_IT/X/X.XPC", "items"), ("UPDATA/CHARA/09_WP/CWP003/CWP0031.XPC", "weapons"),
-                   ("UPDATA/CHARA/FIXED/X.XPC", "other"), ("UPDATA/BG/00/00/FIELD.XPC", "world"), ("UPDATA/BG/SMAP/X.XPC", "interface"),
-                   ("UPDATA/OBJECT/X/X.XPC", "objects"), ("UPDATA/EFFECT/TEX/X.XPC", "effects"), ("UPDATA/MENU/X/X.XPC", "interface"),
+                   ("UPDATA/CHARA/FIXED/X.XPC", "other"), ("UPDATA/BG/00/00/FIELD.XPC", "openworld"), ("UPDATA/BG/SMAP/X.XPC", "interface"),
+                   ("UPDATA/BG/06/00/000/LEVEL000.XPC", "places"), ("UPDATA/BG/99/X.XPC", "places"),
+                   ("UPDATA/OBJECT/01_OGE/X/X.XPC", "objects"), ("UPDATA/OBJECT/03_OCA/OCA00111/OCA00111.XPC", "cars"),
+                   ("UPDATA/OBJECT/03_OCA/HEADLIGHT01.XPC", "cars"), ("UPDATA/EFFECT/TEX/X.XPC", "effects"), ("UPDATA/MENU/X/X.XPC", "interface"),
                    ("UPDATA_EU/_FR/MENU/X.XPC", "interface"), ("UPDATA/LIGHT/SPOT.XPC", "other"), ("UPDATA/ZZZ/X/X.XPC", "other"),
-                   ("updata\\object\\x\\x.xpc", "objects"), ("UPDATA/X.XPC", "interface")):
+                   ("updata\\object\\03_oca\\x.xmd", "cars"), ("UPDATA/X.XPC", "interface")):
     check(remaster.place_class(name) == want, "place_class(%s) is %s, not %s" % (name, remaster.place_class(name), want))
-check(set(remaster.TEXTURE_MODS) == set(remaster.PROFILES["balanced"]) == set(remaster.PROFILES["max"]), "every enlarged kind has a mod and a scale")
-check(all(g in remaster.PROFILES["balanced"] for g in remaster.DEFAULT_GROUPS), "the default kinds have scales")
-check(all(c in remaster.CLASS_ORDER for c in remaster.TEXTURE_MODS), "every kind has a place in the order")
+check(set(remaster.PART_KEYS) == set(remaster.PROFILES["balanced"]) == set(remaster.PROFILES["max"]), "every part has a scale in both profiles")
+check(all(c in remaster.CLASS_ORDER for c in remaster.PART_KEYS), "every part has a place in the order")
+check([c for c in remaster.CLASS_ORDER if c in remaster.PART_KEYS and c != "effects"] == [k for k in remaster.PART_KEYS if k != "effects"],
+      "a shared texture goes to the part that stands first in the table")
 check(remaster.CLASS_ORDER[0] == "interface" and remaster.CLASS_ORDER[-1] == "other", "the interface wins a shared texture, debug pictures lose it")
+check("effects" not in remaster.DEFAULT_GROUPS and all(k in remaster.MODEL_LEVELS for k in remaster.DEFAULT_SETS), "the defaults")
+check("openworld" not in remaster.MODEL_LEVELS and "places" not in remaster.MODEL_LEVELS and remaster.MODEL_LEVELS["player"] == 2
+      and remaster.MODEL_LEVELS["cars"] == 1, "the world's own models are not refined; the hero's at two levels")
+folders = [remaster.texture_mod(k) for k in remaster.PART_KEYS] + [remaster.model_mod(k) for k in remaster.PART_KEYS]
+check(len(set(folders)) == len(folders) and not set(folders) & set(remaster.OLD_TEXTURE_MODS + [remaster.OLD_MODEL_MOD, "Remaster_trial"]),
+      "every part's mods have folders of their own, apart from the first version's")
+check(remaster.mod_title(remaster.texture_mod("cars")) == "Remaster textures: cars" and remaster.mod_title(remaster.model_mod("player")) == "Remaster models: the hero"
+      and remaster.mod_title("Remaster_trial") == "Remaster trial", "the mods' names in the game's list")
+
+# ---- naming the parts ----
+P = remaster.parse_parts
+check(P(None, ["cars"], remaster.PART_KEYS) == ["cars"] and P("", ["cars"], remaster.PART_KEYS) == ["cars"], "nothing named: the default")
+check(P("weapons, cars", [], remaster.PART_KEYS) == ["weapons", "cars"] and P("cars weapons", [], remaster.PART_KEYS) == ["weapons", "cars"],
+      "parts come out in the table's order")
+check(P("hero,world", [], remaster.PART_KEYS) == ["player", "openworld", "places"] and P("Heroes", [], remaster.PART_KEYS) == ["player", "characters"]
+      and P("car", [], remaster.PART_KEYS) == ["cars"], "other words for the parts")
+check(P("all", [], remaster.PART_KEYS) == remaster.PART_KEYS and P("all", [], remaster.PART_KEYS, remaster.DEFAULT_GROUPS) == remaster.DEFAULT_GROUPS,
+      "all is every part, or what the caller says it is")
+check(P("all,effects", [], remaster.PART_KEYS, remaster.DEFAULT_GROUPS) == remaster.PART_KEYS, "the effects can be named beside all")
+for bad, allowed in (("walls", remaster.PART_KEYS), ("places", list(remaster.MODEL_LEVELS)), ("world", list(remaster.MODEL_LEVELS))):
+    try:
+        P(bad, [], allowed)
+        check(False, "%s is refused" % bad)
+    except SystemExit:
+        pass
 
 # ---- how a picture is cut ----
 for tile in (64, 128, 256):
@@ -105,7 +137,8 @@ if np is not None:
           "a picture that does not wrap shows the network its own edge")
 
 # ---- which textures are enlarged ----
-game = FakeGame(["UPDATA/BG/00/00/FIELD.XPC", "UPDATA/CHARA/01_PL/CPL011/CPL0111.XPC", "UPDATA/MENU/A.XPC", "UPDATA/OBJECT/B/B.XPC"])
+game = FakeGame(["UPDATA/BG/00/00/FIELD.XPC", "UPDATA/CHARA/01_PL/CPL011/CPL0111.XPC", "UPDATA/MENU/A.XPC", "UPDATA/OBJECT/B/B.XPC",
+                 "UPDATA/OBJECT/03_OCA/C/C.XPC", "UPDATA/BG/06/00/000/LEVEL000.XPC"])
 tex = {
     "01": texture("WALL.DDS", 512, 512),
     "02": texture("FACE.DDS", 2048, 1024, "DXT5", "player", (1,), game.recs[1].name),
@@ -121,23 +154,40 @@ tex = {
     "12": texture("TEST.DDS", 256, 256, "DXT1", "other"),
     "13": texture("CRATE.DDS", 2048, 2048, "DXT1", "objects", (3, 0), game.recs[3].name),
     "14": texture("STRIP.DDS", 640, 512),
+    "15": texture("DOOR.DDS", 512, 256, "DXT1", "cars", (4,), "UPDATA/OBJECT/03_OCA/C/C.XPC"),
+    "16": texture("FLOOR.DDS", 256, 256, "DXT1", "places", (5,), "UPDATA/BG/06/00/000/LEVEL000.XPC"),
 }
+kinds = dict((k, t["cls"]) for k, t in tex.items())
+remaster.classify(game, tex)
+check(tex["04"]["cls"] == "interface" and tex["13"]["cls"] == "objects" and tex["15"]["cls"] == "cars" and tex["16"]["cls"] == "places"
+      and tex["01"]["cls"] == "openworld" and tex["02"]["cls"] == "player", "kinds worked out from the packs that hold a texture")
+shared = {"x": texture("X.DDS", 64, 64, recs=(0, 5, 4)), "y": texture("Y.DDS", 64, 64, recs=(5, 0)), "z": texture("Z.DDS", 64, 64, recs=(5, 2))}
+remaster.classify(game, shared)
+check(shared["x"]["cls"] == "cars" and shared["y"]["cls"] == "openworld" and shared["z"]["cls"] == "interface", "a shared texture takes the first kind")
+for k, t in tex.items():   # the made-up kinds of the effects and debug pictures back (their packs are not in the made-up game)
+    t["cls"] = kinds[k]
 jobs, left = remaster.plan(game, tex, options())
 got = dict((t["name"], s) for _, t, s in jobs)
-check(got == {"WALL.DDS": 2, "FACE.DDS": 2, "SKIN.DDS": 4, "CRATE.DDS": 2}, "the balanced plan: %r" % got)
+check(got == {"WALL.DDS": 2, "FACE.DDS": 2, "SKIN.DDS": 4, "CRATE.DDS": 2, "DOOR.DDS": 4, "FLOOR.DDS": 2}, "the balanced plan: %r" % got)
 check(sum(left.values()) == len(tex) - len(jobs), "every texture left out has its reason")
 for why in ("interface", "normal map", "cube map", "not DXT-compressed", "smaller than 32",
-            "as large as --max-side already", "kind not asked for (effects)", "debug, light and fixed pictures"):
+            "as large as --max-side already", "part not asked for (effects)", "debug, light and fixed pictures"):
     check(left[why] == 1, "one texture left as: %s (%r)" % (why, dict(left)))
 check(left["a side is not a power of two (interface atlases)"] == 2, "one odd side is enough to leave a texture (%r)" % dict(left))
 jobs, _ = remaster.plan(game, tex, options(profile="max"))
 got = dict((t["name"], s) for _, t, s in jobs)
-check(got == {"WALL.DDS": 4, "FACE.DDS": 2, "SKIN.DDS": 4, "CRATE.DDS": 2}, "the max plan: %r" % got)
+check(got == {"WALL.DDS": 4, "FACE.DDS": 2, "SKIN.DDS": 4, "CRATE.DDS": 2, "DOOR.DDS": 4, "FLOOR.DDS": 4}, "the max plan: %r" % got)
 check(all(max(t["w"], t["h"]) * s <= 4096 for _, t, s in jobs), "nothing grows over the largest side")
 jobs, _ = remaster.plan(game, tex, options(profile="max", max_side=2048))
-check(dict((t["name"], s) for _, t, s in jobs) == {"WALL.DDS": 4, "SKIN.DDS": 2}, "a smaller largest side")
+check(dict((t["name"], s) for _, t, s in jobs) == {"WALL.DDS": 4, "SKIN.DDS": 2, "DOOR.DDS": 4, "FLOOR.DDS": 4}, "a smaller largest side")
 jobs, _ = remaster.plan(game, tex, options(groups="effects,world"))
-check(sorted(t["name"] for _, t, _ in jobs) == ["SMOKE.DDS", "WALL.DDS"], "only the kinds asked for")
+check(sorted(t["name"] for _, t, _ in jobs) == ["FLOOR.DDS", "SMOKE.DDS", "WALL.DDS"], "only the parts asked for (the older option)")
+jobs, _ = remaster.plan(game, tex, options(parts="cars"))
+check([t["name"] for _, t, _ in jobs] == ["DOOR.DDS"], "only the cars")
+jobs, _ = remaster.plan(game, tex, options(parts="hero", groups="cars"))
+check(sorted(t["name"] for _, t, _ in jobs) == ["FACE.DDS", "SKIN.DDS"], "--parts is heard before the older option")
+jobs, _ = remaster.plan(game, tex, options(parts="all"))
+check("SMOKE.DDS" not in [t["name"] for _, t, _ in jobs] and len(jobs) == 6, "all leaves the effects out")
 jobs, _ = remaster.plan(game, tex, options(match="object/b"))
 check([t["name"] for _, t, _ in jobs] == ["CRATE.DDS"], "a texture is found by the path of its first pack")
 jobs, _ = remaster.plan(game, tex, options(match="bg/00/00"))
@@ -146,7 +196,7 @@ jobs, _ = remaster.plan(game, tex, options(match="skin,wall"))
 check(sorted(t["name"] for _, t, _ in jobs) == ["SKIN.DDS", "WALL.DDS"], "a texture is found by its name")
 try:
     remaster.plan(game, tex, options(groups="walls"))
-    check(False, "an unknown kind is refused")
+    check(False, "an unknown part is refused")
 except SystemExit:
     pass
 px, size = remaster.estimate([("01", tex["01"], 2), ("03", tex["03"], 4)], 256)
@@ -156,24 +206,92 @@ check(abs(size - (1024 * 1024 * 0.5 + 4096 * 4096 * 1.0) * 1.34) < 1.0, "the siz
 # ---- the mod's folder and list ----
 tmp = tempfile.mkdtemp(prefix="remaster_test_")
 try:
-    m = remaster.ModList(tmp, "Remaster_world", False)
+    world = remaster.texture_mod("places")
+    m = remaster.ModList(tmp, world, False)
     m.add(0x1A2B3C4D, tex["01"], 2, "DXT1", "network")
     m.keep(0x00000007, tex["13"])
     m.keep(0x1A2B3C4D, tex["01"])
     m.save()
-    text = open(os.path.join(tmp, "Remaster_world", "readme.txt"), "rb").read()
-    ini = open(os.path.join(tmp, "Remaster_world", "mod.ini"), "rb").read()
+    text = open(os.path.join(tmp, world, "readme.txt"), "rb").read()
+    ini = open(os.path.join(tmp, world, "mod.ini"), "rb").read()
     check(b"\r" not in text and b"\r" not in ini, "the mod's texts have plain line ends")
     check(b"1a2b3c4d\tWALL.DDS\tUPDATA/BG/00/00/FIELD.XPC\t512x512\t1024x1024\tDXT1\tnetwork\n" in text, "a written texture's line")
     check(b"00000007\tCRATE.DDS" in text and b"earlier run" in text, "a texture found on the disk gets a line")
     check(text.count(b"1a2b3c4d") == 1, "a known line is not replaced by a poorer one")
-    check(ini.startswith(b"Name=Remaster world\n") and b"(2 textures)" in ini, "mod.ini names the mod and counts its textures")
-    check(os.path.isdir(os.path.join(tmp, "Remaster_world", "textures")), "the textures folder is made")
+    check(ini.startswith(b"Name=Remaster textures: the other places\n") and b"(2 textures)" in ini, "mod.ini names the mod and counts its textures")
+    check(os.path.isdir(os.path.join(tmp, world, "textures")), "the textures folder is made")
     check(m.size_of(0x1A2B3C4D) == "1024x1024" and m.size_of(0x00000007) is None and m.size_of(0x99) is None,
           "the list tells the size a texture was written at, when it knows")
-    again = remaster.ModList(tmp, "Remaster_world", False)
+    again = remaster.ModList(tmp, world, False)
     check(sorted(again.lines) == ["00000007", "1a2b3c4d"], "the list is read back by a later run")
-    check(remaster.ModList(tmp, "Remaster_world", True).lines == {}, "--again starts the list anew")
+    check(remaster.ModList(tmp, world, True).lines == {}, "--again starts the list anew")
+
+    # ---- what the first version of the tool wrote is moved into the mods by part ----
+    mods, work = os.path.join(tmp, "mods"), os.path.join(tmp, "work")
+    os.makedirs(work)
+    g2 = FakeGame([r.name for r in game.recs] + ["UPDATA/CHARA/01_PL/CPL011/CPL0111.XMD", "UPDATA/OBJECT/03_OCA/C/C.XMD",
+                                                  "UPDATA/OBJECT/03_OCA/D/D.XMD", "UPDATA/BG/06/00/000/LEVEL000.XMD"], mods, work)
+    remaster.save_json(os.path.join(work, "hashes.json"), {"15": 0x15, "16": 0x16, "13": 0x13, "02": 0x02, "11": 0x11, "04": 0x04})
+
+    def put(folder, name, data=b"x"):
+        path = os.path.join(mods, folder, *name.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "wb").write(data)
+
+    def there(folder, name):
+        return os.path.isfile(os.path.join(mods, folder, *name.split("/")))
+
+    for h in (0x15, 0x16, 0x13, 0x99, 0x04):
+        put("Remaster_world", "textures/%08x.dds" % h, b"world %x" % h)
+    put("Remaster_world", "readme.txt", b"Remaster world\n\n00000015\tDOOR.DDS\tUPDATA/OBJECT/03_OCA/C/C.XPC\t512x256\t1024x512\tDXT1\tnetwork\n")
+    put("Remaster_world", "mod.ini", b"Name=Remaster world\n")
+    put("Remaster_characters", "textures/00000002.dds")
+    put("Remaster_characters", "mod.ini", b"Name=Remaster characters\n")
+    put("Remaster_characters", "readme.txt", b"Remaster characters\n")
+    put(remaster.OLD_MODEL_MOD, "UPDATA/CHARA/01_PL/CPL011/CPL0111.XMD")
+    put(remaster.OLD_MODEL_MOD, "UPDATA/OBJECT/03_OCA/C/C.XMD")
+    put(remaster.OLD_MODEL_MOD, "mod.ini")
+    put(remaster.OLD_MODEL_MOD, "readme.txt")
+    put(remaster.texture_mod("places"), "textures/00000016.dds", b"newer")
+    quiet, sys.stdout = sys.stdout, open(os.devnull, "w")
+    try:
+        remaster.adopt_old(g2, tex)
+    finally:
+        sys.stdout.close()
+        sys.stdout = quiet
+    check(there(remaster.texture_mod("cars"), "textures/00000015.dds") and there(remaster.texture_mod("objects"), "textures/00000013.dds")
+          and there(remaster.texture_mod("player"), "textures/00000002.dds"), "old textures go to their parts' mods")
+    check(open(os.path.join(mods, remaster.texture_mod("places"), "textures", "00000016.dds"), "rb").read() == b"newer"
+          and not there("Remaster_world", "textures/00000016.dds"), "a texture the new mod has already is not overwritten by the old one")
+    check(there("Remaster_world", "textures/00000099.dds") and there("Remaster_world", "textures/00000004.dds") and there("Remaster_world", "mod.ini"),
+          "a file the list does not know, or of no part, stays where it works")
+    check(not os.path.exists(os.path.join(mods, "Remaster_characters")) and not os.path.exists(os.path.join(mods, remaster.OLD_MODEL_MOD)),
+          "an old mod left with nothing but its texts is removed")
+    cars = remaster.read_list(os.path.join(mods, remaster.texture_mod("cars"), "readme.txt"))
+    check(remaster.listed_size(cars, 0x15) == "1024x512", "a moved texture keeps its line of the list")
+    check(remaster.listed_size(remaster.read_list(os.path.join(mods, remaster.texture_mod("objects"), "readme.txt")), 0x13) is None
+          and "00000013" in remaster.read_list(os.path.join(mods, remaster.texture_mod("objects"), "readme.txt")), "one without a line gets a line")
+    check(there(remaster.model_mod("player"), "UPDATA/CHARA/01_PL/CPL011/CPL0111.XMD") and there(remaster.model_mod("cars"), "UPDATA/OBJECT/03_OCA/C/C.XMD")
+          and there(remaster.model_mod("cars"), "mod.ini"), "old models go to their parts' mods, each with its texts")
+    rows = dict((r[0], r) for r in remaster.part_rows(g2, tex, options(tile=256)))
+    check(rows["cars"][1:3] == (1, 0), "a texture written at another size than wanted now is not counted as written (%r)" % (rows["cars"],))
+    check(rows["objects"][1:3] == (1, 1) and rows["places"][1:3] == (1, 1) and rows["player"][1:3] == (2, 1), "written textures by part")
+    check(rows["effects"][1:3] == (1, 0), "a texture whose name is known but whose file is not there is not written")
+    check(rows["cars"][3] == remaster.work_pixels(256, 512, 256) and rows["objects"][3] == 0, "the work left counts only what is not written")
+    check(rows["player"][5:] == (1, 1) and rows["cars"][5:] == (2, 1) and rows["places"][5:] == (0, 0) and rows["openworld"][5:] == (0, 0),
+          "models by part: the world's own are not counted")
+    check(remaster.models_on_disk(g2) == 2, "the models the tool's mods hold")
+    jobs = remaster.model_jobs(g2, options(parts="cars"))
+    check([(j[1], j[3]) for j in jobs] == [(1, "cars"), (1, "cars")] and jobs[0][2].endswith(os.path.join("03_OCA", "C", "C.XMD"))
+          and remaster.model_mod("cars") in jobs[0][2], "the models of one part, under the game's own path")
+    check([j[3] for j in remaster.model_jobs(g2, options())] == ["player"], "without a word: the hero, the characters, the weapons")
+    check([j[1] for j in remaster.model_jobs(g2, options(sets="hero"))] == [2], "the hero's models at two levels")
+    a = options(hours=0.0)
+    remaster.start_clock(a)
+    check(a.deadline is None, "no time limit by default")
+    a.hours = 2.0
+    remaster.start_clock(a)
+    check(a.deadline is not None and 7190 < a.deadline - __import__("time").time() < 7210, "--hours sets when to stop")
 
     # ---- the downloaded network file ----
     good = os.path.join(tmp, "good.bin")

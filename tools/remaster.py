@@ -4,23 +4,40 @@
 Made for a Windows PC with an NVIDIA card; start it with remaster.bat beside it (it makes a Python environment of its own
 and installs what is needed), or by hand:
 
-    python remaster.py                      a menu
-    python remaster.py setup                installs the libraries and downloads the network (about 3 GB from pytorch.org, 140 MB)
-    python remaster.py scan                 counts the game's textures and models and says what a build would take
-    python remaster.py trial                the hero's first suit and a few world textures: a small mod and a picture to judge by
-    python remaster.py textures             all textures: "Remaster characters" and "Remaster world"
-    python remaster.py models               the characters' models with more triangles: "Remaster models"
-    python remaster.py all                  textures, then models
+    python remaster.py                              a menu: a table of the parts, what is written already, what to make next
+    python remaster.py status                       the same table and nothing else
+    python remaster.py trial                        the hero's first suit and a few textures of other parts: a small mod
+                                                    and a picture to judge by
+    python remaster.py textures --parts cars        the textures of the parts named
+    python remaster.py models --parts hero,weapons  the models of the parts named, with more triangles
+    python remaster.py all --parts cars             both
+    python remaster.py scan                         counts the game's textures and models and says what a build would take
+    python remaster.py setup                        installs the libraries and downloads the network (about 3 GB from
+                                                    pytorch.org, 140 MB)
 
-    --game DIR        the game's folder (the one with DP.exe); found by itself beside the script or in Steam's libraries
-    --work DIR        the tool's own folder for its lists, the network and the trial picture (default: remaster_work beside it)
-    --profile NAME    balanced (default): characters, weapons and items four times larger, the world and its objects two times;
-                      max: everything four times larger
+The work is divided into parts, and each part is a mod of its own, so it can be made on another day and switched on and
+off alone:
+
+    player (also: hero)   the hero                 textures and models      "Remaster textures: the hero", "Remaster models: the hero"
+    characters            everybody else           textures and models
+    weapons               weapons                  textures and models
+    items                 things picked up         textures and models
+    cars                  cars                     textures and models
+    objects               objects of the world     textures and models
+    openworld             the open world           textures
+    places                the other places         textures
+    effects               effects                  textures, only when named
+
+    --parts A,B       which parts (also: all, world = openworld and places, heroes = player and characters). Without it:
+                      every part but the effects for textures; the hero, the characters and the weapons for models
+    --hours N         stop by itself after N hours; the same command carries on another time
+    --profile NAME    balanced (default): the hero, characters, weapons, items and cars four times larger, the objects and
+                      the world two times; max: everything four times larger
     --max-side N      no texture grows over this side (default 4096); a texture that would is enlarged two times, or left
-    --groups A,B      only these kinds: player, characters, weapons, items, objects, world, effects
     --match TEXT      only textures or models whose path in the game has this text (several with commas)
     --limit N         stop after N textures (a test)
-    --sets A,B        which models: player, characters, weapons (default), items, objects
+    --game DIR        the game's folder (the one with DP.exe); found by itself beside the script or in Steam's libraries
+    --work DIR        the tool's own folder for its lists, the network and the trial picture (default: remaster_work beside it)
     --model FILE      another network: a .safetensors file of a 4x model that spandrel reads
     --tile N          the side of the pieces a texture is given to the network in (default 256; less for a card short of memory)
     --batch N         how many pieces at a time (default: found by trying)
@@ -43,19 +60,22 @@ network's result is reduced when a smaller scale is asked, the large-scale colou
 is enlarged by ordinary resampling, every smaller level is written, DXT1 or DXT5 as the original. Left as the game has
 them: normal maps, cube maps, textures that are not DXT-compressed, the interface (its groups, the language folders, the
 map pictures, every texture with a side that is not a power of two, and every texture the interface shares with the
-world), debug and light pictures, and, unless asked for with --groups, the effects.
+world), debug and light pictures, and, unless named with --parts, the effects. A texture that several parts share goes
+to one of them, the first in the table above.
 
 Memory. The game is a 32-bit program and keeps a copy of every texture in its own 4 GB of address space. A texture four
-times larger takes sixteen times the memory. That is why the world is enlarged two times by default and why the textures
-are two mods: "Remaster world" can be switched off alone when the game runs out of memory. `--profile max` has not been
+times larger takes sixteen times the memory. That is why the world is enlarged two times by default and why every part is
+a mod of its own: the heaviest can be switched off alone when the game runs out of memory. `--profile max` has not been
 run in the game by anybody.
 
 Models. No network makes them: `xmd.py smooth` does (a subdivision surface that keeps hard edges, see
 docs/technical/14-models.md). The hero's models are refined at two levels (16 times the triangles), the others at one (4
 times). A model the tool cannot refine is left as the game has it. The mod takes at most 2048 game files from all mods
-together, so the sets are limited; the world's models are not touched.
+together, so the tool stops at 1900 models; the world's own models are not touched.
 
-A run that was stopped (Ctrl+C, a power cut) is carried on by starting the same command again: what is written stays.
+A run that was stopped (Ctrl+C, --hours, a power cut) is carried on by starting the same command again: what is written
+stays. Mods written by the first version of this tool ("Remaster characters", "Remaster world", "Remaster models") are
+moved into the mods by part at the next start.
 """
 import argparse, collections, hashlib, io, json, os, shutil, signal, subprocess, sys, time
 
@@ -73,19 +93,66 @@ LIBS = ["spandrel>=0.4.1,<0.5", "safetensors", "numpy", "Pillow>=11.2"]
 
 UI_FOLDERS = {"MENU", "PROFILE", "CLEAR", "TITLE", "CREDIT", "MESSAGE", "COCKPIT", "SCENE", "FONT", "CONTINUE", "GAMEOVER",
               "LOADING", "MINIGAME", "RANKING"}
+# The parts the work is divided into: key, what the lists call it, the name in mod folders, how many levels its models are
+# refined at (0: its models are not touched).
+PARTS = [("player", "the hero", "hero", 2), ("characters", "other characters", "characters", 1), ("weapons", "weapons", "weapons", 1),
+         ("items", "items", "items", 1), ("cars", "cars", "cars", 1), ("objects", "objects", "objects", 1),
+         ("openworld", "the open world", "open_world", 0), ("places", "the other places", "places", 0), ("effects", "effects", "effects", 0)]
+PART_KEYS = [x[0] for x in PARTS]
+PART_TITLES = dict((x[0], x[1]) for x in PARTS)
+PART_FOLDERS = dict((x[0], x[2]) for x in PARTS)
+MODEL_LEVELS = dict((x[0], x[3]) for x in PARTS if x[3])
+ALIASES = {"hero": ["player"], "heroes": ["player", "characters"], "character": ["characters"], "weapon": ["weapons"], "item": ["items"],
+           "car": ["cars"], "auto": ["cars"], "object": ["objects"], "world": ["openworld", "places"], "town": ["openworld"],
+           "open_world": ["openworld"], "place": ["places"], "effect": ["effects"]}
 # a texture used in several places takes the first of these that any of its places has
-CLASS_ORDER = ["interface", "effects", "player", "characters", "weapons", "items", "objects", "world", "other"]
-TEXTURE_MODS = {"player": "Remaster_characters", "characters": "Remaster_characters", "weapons": "Remaster_characters",
-                "items": "Remaster_characters", "objects": "Remaster_world", "world": "Remaster_world", "effects": "Remaster_world"}
-MOD_TITLES = {"Remaster_characters": "Remaster characters", "Remaster_world": "Remaster world",
-              "Remaster_models": "Remaster models", "Remaster_trial": "Remaster trial"}
-PROFILES = {"balanced": {"player": 4, "characters": 4, "weapons": 4, "items": 4, "objects": 2, "world": 2, "effects": 2},
-            "max": {"player": 4, "characters": 4, "weapons": 4, "items": 4, "objects": 4, "world": 4, "effects": 4}}
-DEFAULT_GROUPS = ["player", "characters", "weapons", "items", "objects", "world"]
-MODEL_LEVELS = {"player": 2, "characters": 1, "weapons": 1, "items": 1, "objects": 1}
+CLASS_ORDER = ["interface", "effects", "player", "characters", "weapons", "items", "cars", "objects", "openworld", "places", "other"]
+PROFILES = {"balanced": {"player": 4, "characters": 4, "weapons": 4, "items": 4, "cars": 4, "objects": 2, "openworld": 2, "places": 2, "effects": 2},
+            "max": dict((k, 4) for k in PART_KEYS)}
+DEFAULT_GROUPS = [k for k in PART_KEYS if k != "effects"]
 DEFAULT_SETS = ["player", "characters", "weapons"]
 MAX_MODEL_FILES = 1900   # the mod takes 2048 game files from all mods together
+OLD_TEXTURE_MODS = ["Remaster_characters", "Remaster_world"]   # the first version of this tool wrote these two
+OLD_MODEL_MOD = "Remaster_models"
 OVERLAP = 16
+
+
+def texture_mod(part):
+    return "Remaster_textures_" + PART_FOLDERS[part]
+
+
+def model_mod(part):
+    return "Remaster_models_" + PART_FOLDERS[part]
+
+
+def mod_title(folder):
+    """The name a mod's folder has in the game's list."""
+    if folder == "Remaster_trial":
+        return "Remaster trial"
+    for key in PART_KEYS:
+        if folder == texture_mod(key):
+            return "Remaster textures: " + PART_TITLES[key]
+        if folder == model_mod(key):
+            return "Remaster models: " + PART_TITLES[key]
+    return folder.replace("_", " ")
+
+
+def parse_parts(text, default, allowed, everything=None, option="--parts"):
+    """The parts named in a list like "cars,weapons" (also "all", "world", "hero"...), in the tool's own order.
+    `everything` is what "all" stands for (all that is allowed when not given)."""
+    if not text:
+        return list(default)
+    picked = set()
+    for word in text.replace(" ", ",").split(","):
+        word = word.strip().lower()
+        if not word:
+            continue
+        keys = list(everything or allowed) if word == "all" else ALIASES.get(word, [word])
+        for k in keys:
+            if k not in allowed:
+                raise SystemExit("%s: %s is not one of %s" % (option, word, ", ".join(list(allowed) + ["all"])))
+            picked.add(k)
+    return [k for k in PART_KEYS if k in picked]
 
 
 def place_class(name):
@@ -108,9 +175,11 @@ def place_class(name):
     if g == "CHARA_FIELD":
         return "characters"
     if g == "BG":
-        return "interface" if p[2] == "SMAP" else "world"
+        if p[2] == "SMAP":
+            return "interface"   # the map's pictures
+        return "openworld" if p[2] == "00" else "places"
     if g == "OBJECT":
-        return "objects"
+        return "cars" if p[2] == "03_OCA" else "objects"
     if g == "EFFECT":
         return "effects"
     if g in UI_FOLDERS:
@@ -366,7 +435,7 @@ def inventory(game, again=False, quiet=False):
             with open(path, encoding="utf-8") as f:
                 kept = json.load(f)
             if kept.get("key") == game.key and kept.get("version") == 3:
-                return kept["textures"]
+                return classify(game, kept["textures"])
         except (ValueError, OSError):
             pass
     packs = game.files(".XPC")
@@ -380,23 +449,33 @@ def inventory(game, again=False, quiet=False):
             if err:
                 bad += 1
                 continue
-            cls = place_class(game.recs[idx].name)
             for slot, name, w, h, fmt, mips, size, dig in found:
                 t = tex.get(dig)
                 if t is None:
                     tex[dig] = {"name": name, "w": w, "h": h, "fmt": fmt, "mips": mips, "bytes": size, "rec": idx, "slot": slot,
-                                "pack": game.recs[idx].name, "cls": cls, "recs": [idx]}
-                else:
-                    if idx not in t["recs"]:
-                        t["recs"].append(idx)
-                    if CLASS_ORDER.index(cls) < CLASS_ORDER.index(t["cls"]):
-                        t["cls"] = cls
+                                "pack": game.recs[idx].name, "recs": [idx]}
+                elif idx not in t["recs"]:
+                    t["recs"].append(idx)
     with open(path + ".part", "w", encoding="utf-8") as f:
         json.dump({"version": 3, "key": game.key, "textures": tex}, f)
     os.replace(path + ".part", path)
     if not quiet:
         print("  %d different textures in %d packs, %.0f s%s" % (len(tex), len(packs), time.time() - t0,
                                                                ("; %d packs are not in the format the game reads now (debug leftovers)" % bad) if bad else ""))
+    return classify(game, tex)
+
+
+def classify(game, tex):
+    """Gives every texture its kind: the first in CLASS_ORDER among the kinds of the packs that hold it."""
+    kind = {}
+    for t in tex.values():
+        best = len(CLASS_ORDER) - 1
+        for i in t["recs"]:
+            c = kind.get(i)
+            if c is None:
+                c = kind[i] = CLASS_ORDER.index(place_class(game.recs[i].name))
+            best = min(best, c)
+        t["cls"] = CLASS_ORDER[best]
     return tex
 
 
@@ -408,10 +487,7 @@ def matches(game, t, texts):
 def plan(game, tex, a):
     """What to enlarge and how: ([(digest, texture, scale)], {why left: count})."""
     scales = PROFILES[a.profile]
-    groups = [g.strip().lower() for g in a.groups.split(",") if g.strip()] if a.groups else DEFAULT_GROUPS
-    for g in groups:
-        if g not in scales:
-            raise SystemExit("--groups: %s is not one of %s" % (g, ", ".join(sorted(scales))))
+    groups = parse_parts(getattr(a, "parts", None) or a.groups, DEFAULT_GROUPS, PART_KEYS, DEFAULT_GROUPS)
     match = [m.strip().upper() for m in a.match.split(",") if m.strip()] if a.match else None
     jobs, left = [], collections.Counter()
     for dig in sorted(tex):
@@ -424,7 +500,7 @@ def plan(game, tex, a):
         elif cls == "other":
             why = "debug, light and fixed pictures"
         elif cls not in groups:
-            why = "kind not asked for (%s)" % cls
+            why = "part not asked for (%s)" % cls
         elif "cube" in t["fmt"]:
             why = "cube map"
         elif not t["fmt"].startswith("DXT"):
@@ -725,28 +801,54 @@ def write_mod_ini(folder, title, text):
         f.write("Name=%s\nAuthor=built by tools/remaster.py of UltimateFIXDP\nVersion=1.0\nDescription=%s\n" % (title, text))
 
 
+def load_json(path):
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (ValueError, OSError):
+            pass
+    return {}
+
+
+def save_json(path, value):
+    with open(path + ".part", "w", encoding="utf-8") as f:
+        json.dump(value, f)
+    os.replace(path + ".part", path)
+
+
+def read_list(path):
+    """A texture mod's list: hash as eight digits -> its line."""
+    lines = {}
+    if os.path.isfile(path):
+        for line in open(path, encoding="utf-8"):
+            if len(line) > 9 and line[8] == "\t":
+                lines[line[:8]] = line.rstrip("\n")
+    return lines
+
+
+def listed_size(lines, h):
+    p = lines.get("%08x" % h, "").split("\t")
+    return p[4] if len(p) > 4 and p[4] != "?" else None
+
+
 class ModList:
     """A texture mod's folder and its list (readme.txt: the mod's check of a folder takes it for a description)."""
 
     def __init__(self, root, folder, again):
         self.dir = os.path.join(root, folder)
         self.tex = os.path.join(self.dir, "textures")
-        self.title = MOD_TITLES.get(folder, folder)
+        self.title = mod_title(folder)
         os.makedirs(self.tex, exist_ok=True)
-        self.lines = {}
         self.path = os.path.join(self.dir, "readme.txt")
-        if os.path.isfile(self.path) and not again:
-            for line in open(self.path, encoding="utf-8"):
-                if len(line) > 9 and line[8] == "\t":
-                    self.lines[line[:8]] = line.rstrip("\n")
+        self.lines = {} if again else read_list(self.path)
 
     def add(self, h, t, scale, fmt, how):
         self.lines["%08x" % h] = "%08x\t%s\t%s\t%dx%d\t%dx%d\t%s\t%s" % (h, t["name"], t["pack"], t["w"], t["h"], t["w"] * scale, t["h"] * scale, fmt, how)
 
     def size_of(self, h):
         """The size the list says a written texture has ("1024x512"), or None when the list does not know it."""
-        p = self.lines.get("%08x" % h, "").split("\t")
-        return p[4] if len(p) > 4 and p[4] != "?" else None
+        return listed_size(self.lines, h)
 
     def keep(self, h, t):
         self.lines.setdefault("%08x" % h, "%08x\t%s\t%s\t%dx%d\t?\t?\twritten by an earlier run" % (h, t["name"], t["pack"], t["w"], t["h"]))
@@ -770,13 +872,7 @@ def build_textures(game, a, jobs, mod_of, up=None):
     for folder in sorted(set(mod_of(t) for _, t, _ in jobs)):
         mods[folder] = ModList(game.mods, folder, a.again)
     hpath = os.path.join(game.work, "hashes.json")
-    hashes = {}
-    if os.path.isfile(hpath):
-        try:
-            with open(hpath, encoding="utf-8") as f:
-                hashes = json.load(f)
-        except (ValueError, OSError):
-            hashes = {}
+    hashes = load_json(hpath)
 
     def save_all():
         with open(hpath + ".part", "w", encoding="utf-8") as f:
@@ -816,6 +912,7 @@ def build_textures(game, a, jobs, mod_of, up=None):
     if up is None:
         up = Upscaler(cmd_setup(a, game), a)   # installs what is missing before anything needs it
         up.tune()
+        save_json(os.path.join(game.work, "speed.json"), {"speed": up.speed, "tile": up.tile})
     px = sum(work_pixels(t["h"], t["w"], up.tile) for _, t, _ in todo)
     print("the network's part will take about %s (Ctrl+C stops; the same command carries on)" % clock(px / max(up.speed, 1.0)), flush=True)
 
@@ -858,6 +955,12 @@ def build_textures(game, a, jobs, mod_of, up=None):
 
             feed()
             while ahead:
+                if getattr(a, "deadline", None) and time.time() > a.deadline:
+                    stop = "time"
+                    print("the time given is up: the textures in hand are being written...", flush=True)
+                    for f in ahead:
+                        f.cancel()
+                    break
                 r = ahead.popleft().result()
                 feed()
                 dig = r[0]
@@ -909,17 +1012,164 @@ def build_textures(game, a, jobs, mod_of, up=None):
         print("  left as the game has them: %d, %s" % (n, why))
     print("%d textures written in %s%s" % (len(written), clock(time.time() - t0), "; %d failed" % len(failed) if failed else ""))
     if stop:
-        raise SystemExit("stopped. Start the same command again to carry on.")
+        raise SystemExit("%s. Start the same again to carry on." % ("the time given is up" if stop == "time" else "stopped"))
     return written, up
 
 
 def texture_mod_of(t):
-    return TEXTURE_MODS[t["cls"]]
+    return texture_mod(t["cls"])
 
 
 def warn_no_mod(game):
     if not os.path.isdir(os.path.join(game.dir, "UltimateFix")):
         print("note: there is no UltimateFix folder in the game's folder. The mods made here are loaded by UltimateFIXDP: install it first.")
+
+
+def start_clock(a):
+    """--hours: the moment after which a build stops by itself (what is in hand is finished first)."""
+    a.deadline = time.time() + a.hours * 3600.0 if a.hours and a.hours > 0 else None
+
+
+def remove_if_bare(folder):
+    """Removes a mod folder of the tool's own that holds nothing but its two texts any more."""
+    for _, _, files in os.walk(folder):
+        if any(fn.lower() not in ("mod.ini", "readme.txt") for fn in files):
+            return False
+    shutil.rmtree(folder, ignore_errors=True)
+    return True
+
+
+def write_model_texts(game, part):
+    root = os.path.join(game.mods, model_mod(part))
+    files = sum(1 for _, _, fs in os.walk(root) for fn in fs if fn.upper().endswith(".XMD"))
+    title = mod_title(model_mod(part))
+    times = 4 ** MODEL_LEVELS[part]
+    write_mod_ini(root, title, "The game's own models with %d times the triangles and a rounded shape (%d models), made by the "
+                  "subdivision of tools/xmd.py. The textures are the same." % (times, files))
+    with open(os.path.join(root, "readme.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("%s\nBuilt by tools/remaster.py of UltimateFIXDP from the game's own models (xmd.py smooth), %d times the triangles.\n" % (title, times))
+
+
+def adopt_old(game, tex):
+    """What the first version of this tool wrote (two texture mods, one of models) is moved into the mods by part, so nothing
+    made already is made again."""
+    by_hash = dict((h, dig) for dig, h in load_json(os.path.join(game.work, "hashes.json")).items())
+    lists, moved, stay = {}, 0, 0
+    for old in OLD_TEXTURE_MODS:
+        folder = os.path.join(game.mods, old)
+        td = os.path.join(folder, "textures")
+        if not os.path.isdir(td):
+            continue
+        lines = read_list(os.path.join(folder, "readme.txt"))
+        for fn in sorted(os.listdir(td)):
+            key = fn[:8].lower()
+            if len(fn) != 12 or not fn.lower().endswith(".dds"):
+                continue
+            try:
+                h = int(key, 16)
+            except ValueError:
+                continue
+            t = tex.get(by_hash.get(h))
+            if t is None or t["cls"] not in PART_KEYS:
+                stay += 1
+                continue
+            new = texture_mod(t["cls"])
+            if new not in lists:
+                lists[new] = ModList(game.mods, new, False)
+            m = lists[new]
+            target = os.path.join(m.tex, key + ".dds")
+            if os.path.exists(target):
+                os.remove(os.path.join(td, fn))
+            else:
+                os.replace(os.path.join(td, fn), target)
+            if key in lines:
+                m.lines.setdefault(key, lines[key])
+            else:
+                m.keep(h, t)
+            moved += 1
+        remove_if_bare(folder)
+    for m in lists.values():
+        m.save()
+    models, touched = 0, set()
+    old = os.path.join(game.mods, OLD_MODEL_MOD)
+    if os.path.isdir(old):
+        for d, _, files in os.walk(old):
+            for fn in files:
+                if not fn.upper().endswith(".XMD"):
+                    continue
+                rel = os.path.relpath(os.path.join(d, fn), old).replace(os.sep, "/").upper()
+                part = place_class(rel)
+                if part not in MODEL_LEVELS:
+                    continue
+                target = os.path.join(game.mods, model_mod(part), *rel.split("/"))
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                if os.path.exists(target):
+                    os.remove(os.path.join(d, fn))
+                else:
+                    os.replace(os.path.join(d, fn), target)
+                touched.add(part)
+                models += 1
+        for part in touched:
+            write_model_texts(game, part)
+        remove_if_bare(old)
+    if moved or models:
+        print("moved into the mods by part what an earlier version of this tool wrote: %d textures, %d models" % (moved, models))
+    if stay:
+        print("note: %d textures stay in the older mods (%s): this tool's list does not know them. They keep working." % (stay, ", ".join(OLD_TEXTURE_MODS)))
+
+
+def part_rows(game, tex, a):
+    """One row a part: (key, textures to enlarge, written at the size wanted now, pixels still to go through the network,
+    bytes on the disk when all is written, models, written)."""
+    hashes = load_json(os.path.join(game.work, "hashes.json"))
+    models = collections.defaultdict(list)
+    for r in game.files(".XMD"):
+        models[place_class(r.name)].append(r)
+    rows = []
+    for key in PART_KEYS:
+        b = argparse.Namespace(**vars(a))
+        b.parts, b.groups, b.match = key, None, None
+        jobs, _ = plan(game, tex, b)
+        folder = os.path.join(game.mods, texture_mod(key), "textures")
+        lines = read_list(os.path.join(game.mods, texture_mod(key), "readme.txt"))
+        rest = []
+        for dig, t, s in jobs:
+            h = hashes.get(dig)
+            if (h is None or not os.path.isfile(os.path.join(folder, "%08x.dds" % h))
+                    or listed_size(lines, h) not in (None, "%dx%d" % (t["w"] * s, t["h"] * s))):
+                rest.append((dig, t, s))
+        done = len(jobs) - len(rest)
+        px, size = estimate(rest, a.tile)[0], estimate(jobs, a.tile)[1]
+        mine = models[key] if key in MODEL_LEVELS else []
+        root = os.path.join(game.mods, model_mod(key))
+        mdone = sum(1 for r in mine if os.path.isfile(os.path.join(root, *r.name.upper().split("/"))))
+        rows.append((key, len(jobs), done, px, size, len(mine), mdone))
+    return rows
+
+
+def show_parts(game, tex, a):
+    rows = part_rows(game, tex, a)
+    speed = load_json(os.path.join(game.work, "speed.json")).get("speed")
+    scales = PROFILES[a.profile]
+    print("   #  part               textures  written  scale     on the disk  card time left  models  written")
+    for n, (key, count, done, px, size, mcount, mdone) in enumerate(rows, 1):
+        took = (clock(px / speed) if px else "done") if speed and count else "-"
+        mtext = "%6d  %7d" % (mcount, mdone) if mcount else "     -        -"
+        print("  %2d  %-17s %9d  %7d  up to x%d  %8.2f GB  %-13s  %s" % (n, PART_TITLES[key], count, done, scales[key], size / 2.0 ** 30, took, mtext))
+    print("      %-17s %9d  %7d            %8.2f GB  %-13s  %6d  %7d" % ("all of them",
+        sum(r[1] for r in rows), sum(r[2] for r in rows), sum(r[4] for r in rows) / 2.0 ** 30,
+        clock(sum(r[3] for r in rows) / speed) if speed else "-", sum(r[5] for r in rows), sum(r[6] for r in rows)))
+    if not speed:
+        print("      (the time left is shown after the first run on the card: the tool measures the card then)")
+    return rows
+
+
+def cmd_status(a):
+    game = Game(a)
+    print("game: %s\nmods: %s\n" % (game.dir, game.mods))
+    tex = inventory(game)
+    adopt_old(game, tex)
+    show_parts(game, tex, a)
 
 
 def cmd_scan(a):
@@ -942,7 +1192,11 @@ def cmd_scan(a):
         jobs, left = plan(game, tex, a)
         say_plan(jobs, left if prof == "balanced" else {}, a.tile)
     print()
-    say_models(game, model_jobs(game, a)[0])
+    say_models(game, model_jobs(game, a))
+
+
+def names_of(folders):
+    return ", ".join('"%s"' % mod_title(f) for f in folders)
 
 
 def cmd_textures(a, up=None):
@@ -950,41 +1204,42 @@ def cmd_textures(a, up=None):
     print("game: %s\nmods: %s" % (game.dir, game.mods))
     warn_no_mod(game)
     tex = inventory(game)
+    adopt_old(game, tex)
     jobs, left = plan(game, tex, a)
     say_plan(jobs, left, a.tile)
     if a.profile == "max":
         print("note: everything four times larger takes sixteen times the memory in a 32-bit game; nobody has run this in the game.\n"
-              "      If the game closes or textures go missing, switch \"Remaster world\" off in the F10 menu.")
+              "      If the game closes or textures go missing, switch the largest mods off in the F10 menu (the open world first).")
+    folders = sorted(set(texture_mod_of(t) for _, t, _ in jobs), key=lambda f: [texture_mod(k) for k in PART_KEYS].index(f))
     _, up = build_textures(game, a, jobs, texture_mod_of, up)
-    print("done. In the game: F10, Mods, switch on \"Remaster characters\" and \"Remaster world\".")
+    print("done. In the game: F10, Mods, switch on %s." % names_of(folders))
     return up
 
 
-def cmd_trial(a):
+def cmd_trial(a, up=None):
     game = Game(a)
     print("game: %s\nmods: %s" % (game.dir, game.mods))
     warn_no_mod(game)
     tex = inventory(game)
-    a.groups, keep_match = None, a.match
-    a.match = None
-    jobs, _ = plan(game, tex, a)
-    a.match = keep_match
+    b = argparse.Namespace(**vars(a))
+    b.parts, b.groups, b.match = None, None, None
+    jobs, _ = plan(game, tex, b)
     hero = [j for j in jobs if matches(game, j[1], ["/01_PL/CPL011"])]
     rest = [j for j in jobs if j not in hero and min(j[1]["w"], j[1]["h"]) >= 256 and max(j[1]["w"], j[1]["h"]) <= 1024]
-    world = [j for j in rest if j[1]["cls"] == "world"][:8]
-    objects = [j for j in rest if j[1]["cls"] == "objects"][:4]
-    others = [j for j in rest if j[1]["cls"] == "characters"][:4]
-    picked = hero + world + objects + others
-    if keep_match:
-        m = [x.strip().upper() for x in keep_match.split(",") if x.strip()]
+    picked = hero
+    for part, n in (("openworld", 6), ("places", 4), ("objects", 3), ("cars", 3), ("characters", 4)):
+        picked = picked + [j for j in rest if j[1]["cls"] == part][:n]
+    if a.match:
+        m = [x.strip().upper() for x in a.match.split(",") if x.strip()]
         picked = [j for j in jobs if matches(game, j[1], m)]
         print("trial: %d textures" % len(picked))
     else:
         print("trial: %d textures (the hero's first suit: %d)" % (len(picked), len(hero)))
-    written, up = build_textures(game, a, picked, lambda t: "Remaster_trial")
+    written, up = build_textures(game, a, picked, lambda t: "Remaster_trial", up)
     sheet(game, tex, written, os.path.join(game.work, "trial.png"))
     print("done. Look at %s, then in the game: F10, Mods, switch on \"Remaster trial\"." % os.path.join(game.work, "trial.png"))
     print("Delete or switch off \"Remaster trial\" before you use the whole packs: one texture is taken from one mod only.")
+    return up
 
 
 def sheet(game, tex, written, out):
@@ -1021,44 +1276,52 @@ def sheet(game, tex, written, out):
                              for k in range(per)], axis=1) for i in range(0, len(rows), per)]
     Image.fromarray(np.concatenate(lines, axis=0)).save(out)
 
-
 # ---- models ----
 def model_jobs(game, a):
-    sets = [s.strip().lower() for s in a.sets.split(",") if s.strip()] if a.sets else DEFAULT_SETS
-    for s in sets:
-        if s not in MODEL_LEVELS:
-            raise SystemExit("--sets: %s is not one of %s" % (s, ", ".join(MODEL_LEVELS)))
+    """[(record, levels, file of the result, part)] for the parts asked for."""
+    parts = parse_parts(getattr(a, "parts", None) or a.sets, DEFAULT_SETS, list(MODEL_LEVELS))
     match = [m.strip().upper() for m in a.match.split(",") if m.strip()] if a.match else None
-    root = os.path.join(game.mods, "Remaster_models")
     jobs = []
     for r in game.files(".XMD"):
-        cls = place_class(r.name)
-        if cls not in sets or (match and not any(m in r.name.upper() for m in match)):
+        part = place_class(r.name)
+        if part not in parts or (match and not any(m in r.name.upper() for m in match)):
             continue
-        jobs.append((r.idx, MODEL_LEVELS[cls], os.path.join(root, *r.name.upper().split("/")), cls))
-    return jobs, root
+        jobs.append((r.idx, MODEL_LEVELS[part], os.path.join(game.mods, model_mod(part), *r.name.upper().split("/")), part))
+    return jobs
 
 
 def say_models(game, jobs):
     by = collections.Counter(j[3] for j in jobs)
-    print("models to refine: %d (%s)" % (len(jobs), ", ".join("%s %d" % (k, by[k]) for k in MODEL_LEVELS if by[k])))
+    print("models to refine: %d (%s)" % (len(jobs), ", ".join("%s %d" % (PART_TITLES[k], by[k]) for k in MODEL_LEVELS if by[k])))
     all_by = collections.Counter(place_class(r.name) for r in game.files(".XMD"))
-    print("  the game has: %s" % ", ".join("%s %d" % (k, all_by[k]) for k in CLASS_ORDER if all_by[k]))
+    print("  the game has: %s" % ", ".join("%s %d" % (PART_TITLES.get(k, k), all_by[k]) for k in CLASS_ORDER if all_by[k]))
+
+
+def models_on_disk(game):
+    """How many models the tool's mods hold now."""
+    n = 0
+    for part in MODEL_LEVELS:
+        for _, _, fs in os.walk(os.path.join(game.mods, model_mod(part))):
+            n += sum(1 for fn in fs if fn.upper().endswith(".XMD"))
+    return n
 
 
 def cmd_models(a):
     game = Game(a)
     print("game: %s\nmods: %s" % (game.dir, game.mods))
-    jobs, root = model_jobs(game, a)
+    warn_no_mod(game)
+    adopt_old(game, {})
+    jobs = model_jobs(game, a)
     say_models(game, jobs)
-    if len(jobs) > MAX_MODEL_FILES:
-        raise SystemExit("that is more than %d files: the mod takes 2048 game files from all mods together. Choose fewer --sets." % MAX_MODEL_FILES)
     if a.limit:
         jobs = jobs[:a.limit]
     todo = [j for j in jobs if a.again or not os.path.exists(j[2])]
     if len(todo) < len(jobs):
         print("%d models are written already" % (len(jobs) - len(todo)))
-    os.makedirs(root, exist_ok=True)
+    new = sum(1 for j in todo if not os.path.exists(j[2]))
+    if models_on_disk(game) + new > MAX_MODEL_FILES and not a.yes:
+        raise SystemExit("that would make %d model files, and the mod takes 2048 game files from all mods together (the tool stops at %d). "
+                         "Choose fewer parts, or delete a \"Remaster models\" mod you do not need." % (models_on_disk(game) + new, MAX_MODEL_FILES))
     t0, last = time.time(), time.time()
     done = before = after = size = fewer = 0
     asked = dict((j[0], j[1]) for j in todo)
@@ -1069,6 +1332,12 @@ def cmd_models(a):
         futures = [pool.submit(w_model, j[:3]) for j in sorted(todo, key=lambda j: j[1])]
         try:
             for n, f in enumerate(futures):
+                if getattr(a, "deadline", None) and time.time() > a.deadline:
+                    stop = "time"
+                    print("the time given is up...", flush=True)
+                    for g in futures:
+                        g.cancel()
+                    break
                 r = f.result()
                 if r[1] == "ok":
                     done += 1
@@ -1086,12 +1355,10 @@ def cmd_models(a):
             print("stopping...", flush=True)
             for f in futures:
                 f.cancel()
-    files = sum(1 for _, _, fs in os.walk(root) for fn in fs if fn.upper().endswith(".XMD"))
-    write_mod_ini(root, MOD_TITLES["Remaster_models"], "The game's own models with more triangles and a rounded shape (%d models), "
-                  "made by the subdivision of tools/xmd.py. The textures are the same." % files)
-    with open(os.path.join(root, "readme.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("%s\nBuilt by tools/remaster.py of UltimateFIXDP from the game's own models (xmd.py smooth).\n" % MOD_TITLES["Remaster_models"])
-        f.write("The hero's models at two levels (16 times the triangles), the others at one (4 times).\n")
+    parts = [k for k in MODEL_LEVELS if any(j[3] == k for j in jobs)]
+    for part in parts:
+        if os.path.isdir(os.path.join(game.mods, model_mod(part))):
+            write_model_texts(game, part)
     print("%d models written in %s: %d -> %d triangles, %.0f MB" % (done, clock(time.time() - t0), before, after, size / 1048576.0))
     if fewer:
         print("  %d of them at one level instead of two: two would make a mesh larger than the format holds" % fewer)
@@ -1099,51 +1366,108 @@ def cmd_models(a):
     for w, n in why.most_common(8):
         print("  left as the game has them: %d, %s" % (n, w))
     if stop:
-        raise SystemExit("stopped. Start the same command again to carry on.")
-    print("done. In the game: F10, Mods, switch on \"Remaster models\".")
+        raise SystemExit("%s. Start the same again to carry on." % ("the time given is up" if stop == "time" else "stopped"))
+    print("done. In the game: F10, Mods, switch on %s." % names_of([model_mod(k) for k in parts]))
+
+
+# ---- the menu ----
+def ask_parts(rows, allowed, what):
+    """The parts typed as numbers of the table ("5 3"), names or "all"; None when nothing was typed."""
+    text = input("Which parts for the %s? Numbers from the table with spaces (for example: 5 3), or all. Enter: back.  " % what).strip().lower()
+    if not text:
+        return None
+    words = []
+    for w in text.replace(",", " ").split():
+        if w.isdigit():
+            if not 1 <= int(w) <= len(rows):
+                print("  there is no part number %s" % w)
+                return None
+            words.append(rows[int(w) - 1][0])
+        else:
+            words.append(w)
+    try:
+        picked = parse_parts(",".join(words), [], PART_KEYS, [k for k in allowed if k != "effects"])
+    except SystemExit as e:
+        print("  %s" % e)
+        return None
+    out = [k for k in picked if k in allowed]
+    for k in picked:
+        if k not in allowed:
+            print("  %s: the tool does not make %s for this part" % (PART_TITLES[k], what))
+    return out or None
 
 
 def cmd_menu(a):
-    print("Remaster of the game's own textures and models (UltimateFIXDP)\n")
-    print("  1  Trial: the hero's first suit and a few world textures (minutes). Start with this.")
-    print("  2  Textures, balanced: characters and items four times larger, the world two times")
-    print("  3  Textures, everything four times larger (may be more than the game's memory holds)")
-    print("  4  Models: the characters with more triangles")
-    print("  5  Everything: 2, then 4")
-    print("  6  Count only: what there is and what a build would take")
-    print("  0  Quit\n")
-    pick = input("Your choice: ").strip()
-    if pick == "1":
-        cmd_trial(a)
-    elif pick == "2":
-        cmd_textures(a)
-    elif pick == "3":
-        a.profile = "max"
-        cmd_textures(a)
-    elif pick == "4":
-        cmd_models(a)
-    elif pick == "5":
-        cmd_textures(a)
-        cmd_models(a)
-    elif pick == "6":
-        cmd_scan(a)
+    up = None
+    while True:
+        game = Game(a)
+        a.game = game.dir
+        tex = inventory(game)
+        adopt_old(game, tex)
+        print("\nRemaster of the game's own textures and models (UltimateFIXDP)")
+        print("game: %s\n" % game.dir)
+        rows = show_parts(game, tex, a)
+        print()
+        print("  1  Trial: the hero's first suit and a few textures of other parts (minutes). Start with this.")
+        print("  2  Textures: choose the parts")
+        print("  3  Models: choose the parts")
+        print("  4  The world, its objects and effects: now %s larger. Switch." % ("four times" if a.profile == "max" else "two times"))
+        print("  5  Time for one go: now %s. Change." % ("%g hours, then it stops by itself" % a.hours if a.hours else "no limit"))
+        print("  0  Quit\n")
+        pick = input("Your choice: ").strip()
+        try:
+            if pick == "0" or pick.lower() in ("q", "quit", "exit"):
+                return
+            if pick == "1":
+                start_clock(a)
+                up = cmd_trial(a, up)
+            elif pick == "2":
+                parts = ask_parts(rows, PART_KEYS, "textures")
+                if parts:
+                    a.parts = ",".join(parts)
+                    start_clock(a)
+                    up = cmd_textures(a, up)
+            elif pick == "3":
+                parts = ask_parts(rows, list(MODEL_LEVELS), "models")
+                if parts:
+                    a.parts = ",".join(parts)
+                    start_clock(a)
+                    cmd_models(a)
+            elif pick == "4":
+                a.profile = "balanced" if a.profile == "max" else "max"
+                if a.profile == "max":
+                    print("Four times larger takes sixteen times the memory, and the game is a 32-bit program: it may not hold it.")
+            elif pick == "5":
+                text = input("Hours for one go (0: no limit): ").strip().replace(",", ".")
+                try:
+                    a.hours = max(0.0, float(text))
+                except ValueError:
+                    print("  not a number")
+        except SystemExit as e:
+            if e.code not in (None, 0):
+                print(e)
+        except KeyboardInterrupt:
+            print("stopped")
+        a.parts = None
 
 
 def main():
     ap = argparse.ArgumentParser(description="The game's textures enlarged by a neural network and its models refined, as mods.")
-    ap.add_argument("command", nargs="?", default="menu", choices=["menu", "setup", "scan", "trial", "textures", "models", "all"])
+    ap.add_argument("command", nargs="?", default="menu", choices=["menu", "setup", "scan", "status", "trial", "textures", "models", "all"])
     ap.add_argument("--game")
     ap.add_argument("--exe", help="DP.exe when it is not in the game's folder")
     ap.add_argument("--arch", help="the folder of DPSerial.001..003 when it is not the game's own")
     ap.add_argument("--work")
     ap.add_argument("--out", help="where the mods are written (default: the game's UltimateFix\\mods)")
+    ap.add_argument("--parts", help="which parts: " + ", ".join(PART_KEYS) + ", all")
+    ap.add_argument("--hours", type=float, default=0.0, help="stop by itself after this many hours")
     ap.add_argument("--profile", default="balanced", choices=sorted(PROFILES))
     ap.add_argument("--max-side", type=int, default=4096)
     ap.add_argument("--min-side", type=int, default=32)
-    ap.add_argument("--groups")
+    ap.add_argument("--groups", help="the same as --parts, for textures")
+    ap.add_argument("--sets", help="the same as --parts, for models")
     ap.add_argument("--match")
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--sets")
     ap.add_argument("--model")
     ap.add_argument("--tile", type=int, default=256)
     ap.add_argument("--batch", type=int, default=0)
@@ -1160,11 +1484,14 @@ def main():
             pass
     if a.tile < 64 or a.tile % 16:
         raise SystemExit("--tile is a multiple of 16, 64 or more")
+    start_clock(a)
     if a.command == "setup":
         cmd_setup(a)
         print("ready")
     elif a.command == "scan":
         cmd_scan(a)
+    elif a.command == "status":
+        cmd_status(a)
     elif a.command == "trial":
         cmd_trial(a)
     elif a.command == "textures":
@@ -1172,7 +1499,12 @@ def main():
     elif a.command == "models":
         cmd_models(a)
     elif a.command == "all":
+        # the parts named are taken by both halves; parts without models (the world) are textures only
         cmd_textures(a)
+        if a.parts or a.groups:
+            a.parts = ",".join(k for k in parse_parts(a.parts or a.groups, [], PART_KEYS, DEFAULT_GROUPS) if k in MODEL_LEVELS)
+            if not a.parts:
+                return
         cmd_models(a)
     else:
         cmd_menu(a)
