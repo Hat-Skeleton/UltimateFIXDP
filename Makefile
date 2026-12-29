@@ -351,6 +351,18 @@ test-farshadow: $(OUT)/test_farshadow
 
 test: test-farshadow
 
+# SoftShadows' token patch (src/softshadow.h) on the same 24 shaders, against the bytecode tests/softshadow_check.py builds and
+# runs in its own interpreter of ps_3_0 (that script needs only the DP.exe and runs in "make test-softshadow" too).
+$(OUT)/test_softshadow: tests/test_softshadow.cpp src/softshadow.h
+	@mkdir -p $(OUT)
+	$(HOSTCXX) -std=c++17 -Wall -Wextra -Isrc -o $@ tests/test_softshadow.cpp
+
+test-softshadow: $(OUT)/test_softshadow
+	$(OUT)/test_softshadow "$(DPEXE)"
+	@if [ -f "$(DPEXE)" ]; then python3 tests/softshadow_check.py "$(DPEXE)"; else echo "softshadow_check: no DP.exe given, skipped"; fi
+
+test: test-softshadow
+
 clean:
 	rm -rf $(OUT)
 

@@ -181,6 +181,7 @@ The other programs run by `make test` check logic that lives in headers without 
 | `test_resguard` | The resource read guard's decisions (`resguard.h`): the game's unpack loop run against the host's zlib with and without the guard. |
 | `test_schedule` | The residents' timetable lookup (`schedule.h`). |
 | `test_farshadow` | The shader token patch (`farshadow.h`) on the 24 sun shadow shaders of the given `DP.exe`. |
+| `test_softshadow` | The soft shadow patch (`softshadow.h`) on the same shaders, bit for bit against `tests/softshadow_check.py`, which builds the bytecode independently and runs the game's and the patched shader in an interpreter. |
 | `test_l10n` | The interface translation table (`l10n.h`): the JSON reader, template matching, line breaks. |
 | `test_modcheck` | The rules for what a mod may hold (`modcheck.h`): paths, kinds of file, first bytes, repository names, release tags. |
 | `test_recommend` | The preset suggestion from the video card's name (`recommend.h`). |

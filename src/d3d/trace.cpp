@@ -9,6 +9,7 @@
 #include "../sites.h"
 #include "../stubs.h"
 #include "../farshadow.h"
+#include "../softshadow.h"
 
 namespace ufx {
 bool g_usingDxvk = false;
@@ -314,6 +315,12 @@ int g_farCount = 0;       // entries used (some may be free again after the game
 int g_farLive = 0, g_farPatched = 0;  // sun shadow shaders the game holds now, and how many of them have a copy
 bool g_farChanged = false;  // the table changed since the summary line was written
 u32 g_farCode[kFarShadowMaxWords];  // the patched bytecode, only while CreatePixelShader copies it
+// Soft sun shadows ([Experimental] SoftShadows, src/softshadow.h): two more copies of each of those shaders, with a grid of
+// 4 x 4 and of 6 x 6 taps in every cascade. They share the table above; a level whose copy is missing falls back to the rest.
+void* g_softCopy[2][64];  // by level - 1; nullptr: none
+int g_softPatched[2] = {0, 0};
+int g_softSaid = -1;      // the level the log has a line about (-1: none yet)
+u32 g_softCode[kSoftShadowMaxWords];
 
 // At creation of any game pixel shader. An address still in the table belongs to a shader the game has released, so that entry
 // goes first (or the copy would be bound in place of an unrelated shader). A sun shadow receiver then gets its filtered copy,
@@ -327,6 +334,12 @@ void NoteFarShadowShader(void* dev, const DWORD* code, void* ps) {
                 ((RelFn)(*(void***)g_farCopy[i])[2])(g_farCopy[i]);
                 --g_farPatched;
             }
+            for (int g = 0; g < 2; ++g)
+                if (g_softCopy[g][i]) {
+                    ((RelFn)(*(void***)g_softCopy[g][i])[2])(g_softCopy[g][i]);
+                    g_softCopy[g][i] = nullptr;
+                    --g_softPatched[g];
+                }
             g_farOrig[i] = g_farCopy[i] = nullptr;
             --g_farLive;
         }
@@ -347,6 +360,18 @@ void NoteFarShadowShader(void* dev, const DWORD* code, void* ps) {
     if (!copy) Log("shadow: sun shadow shader at %08X kept as the game's (%s)", (u32)(uintptr_t)code, why);
     g_farCopy[slot] = copy;
     g_farPatched += copy ? 1 : 0;
+    for (int g = 0; g < 2; ++g) {
+        void* soft = nullptr;
+        const char* whySoft = "";
+        const int words = PatchSoftShadow((const u32*)code, g ? 6 : 4, g_softCode, &whySoft);
+        if (words && FAILED(r_CreatePs(dev, (const DWORD*)g_softCode, &soft))) {
+            soft = nullptr;
+            whySoft = "CreatePixelShader refused the copy";
+        }
+        if (!soft) Log("shadow: no soft copy with %d taps of the sun shadow shader at %08X (%s)", g ? 36 : 16, (u32)(uintptr_t)code, whySoft);
+        g_softCopy[g][slot] = soft;
+        g_softPatched[g] += soft ? 1 : 0;
+    }
     ++g_farLive;
     g_farOrig[slot] = ps;
     g_farChanged = true;
@@ -360,10 +385,21 @@ void* FarShadowSwap(void* ps) {
             g_farChanged = false;
             Log("shadow: far cascade filtered in %d of %d sun shadow shaders (%d kept as the game's), FarShadowFilter %s", g_farPatched,
                 g_farLive, g_farLive - g_farPatched, g_cfg.farShadowFilter ? "on" : "off for now");
+            Log("soft shadows: copies with 16 taps for %d and with 36 taps for %d of those %d shaders, SoftShadows %d", g_softPatched[0],
+                g_softPatched[1], g_farLive, g_cfg.expSoftShadows);
         }
+        const int soft = g_cfg.expSoftShadows;
+        if (soft >= 1 && soft <= 2 && g_softCopy[soft - 1][i]) return g_softCopy[soft - 1][i];
         return g_cfg.farShadowFilter && g_farCopy[i] ? g_farCopy[i] : ps;
     }
     return ps;
+}
+
+// The soft copy of a sun shadow receiver for a level (1 or 2), or nullptr.
+void* SoftShadowCopyOf(void* ps, int level) {
+    for (int i = 0; i < g_farCount; ++i)
+        if (g_farOrig[i] == ps) return g_softCopy[level - 1][i];
+    return nullptr;
 }
 
 HRESULT WINAPI H_CreatePs(void* dev, const DWORD* code, void** out) {
@@ -384,7 +420,25 @@ HRESULT WINAPI H_CreatePs(void* dev, const DWORD* code, void** out) {
 
 HRESULT WINAPI H_SetPs(void* dev, void* ps) {
     g_curPs = ps;  // always the game's own object: the draw diagnostics and the smoke look it up
-    if (g_farCount && ps) ps = FarShadowSwap(ps);
+    if (g_farCount && ps) {
+        void* const own = ps;
+        ps = FarShadowSwap(ps);
+        // One line a level, when a soft copy is first bound: how the game reads its shadow maps (2 = the card filters between
+        // texels, 1 = it does not), which says how smooth the wider edge can be.
+        if (ps != own && g_cfg.expSoftShadows != g_softSaid && g_cfg.expSoftShadows >= 1 && g_cfg.expSoftShadows <= 2 &&
+            ps == SoftShadowCopyOf(own, g_cfg.expSoftShadows)) {
+            g_softSaid = g_cfg.expSoftShadows;
+            typedef HRESULT(WINAPI * GetSsFn)(void*, DWORD, DWORD, DWORD*);
+            GetSsFn getSs = (GetSsFn)(*(void***)dev)[68];  // IDirect3DDevice9::GetSamplerState
+            DWORD magF = 0, minF = 0;
+            const bool known = SUCCEEDED(getSs(dev, 4, 5, &magF)) && SUCCEEDED(getSs(dev, 4, 6, &minF));  // D3DSAMP_MAGFILTER, MINFILTER
+            if (known) Log("soft shadows: level %d in use (%d taps a cascade); the game's filter on its first shadow map: mag %d, min %d", g_softSaid,
+                           g_softSaid == 2 ? 36 : 16, (int)magF, (int)minF);
+            else Log("soft shadows: level %d in use (%d taps a cascade); the device does not tell the filter of the shadow maps", g_softSaid,
+                     g_softSaid == 2 ? 36 : 16);
+        }
+        if (!g_cfg.expSoftShadows) g_softSaid = -1;
+    }
     return r_SetPs(dev, ps);
 }
 

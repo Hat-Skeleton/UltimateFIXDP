@@ -667,6 +667,13 @@ static const char kDefaultIni[] =
     "; 2000 is the game's own number in the open world. Less = finer depth steps and a smaller bias, but a tall or far object\r\n"
     "; may lose its shadow.\r\n"
     "StableShadowsPad=2000\r\n"
+    "; Soft sun shadows. The game averages four readings of a shadow map half a texel apart, so the edge of a shadow is about\r\n"
+    "; one texel wide: hard, and stair-stepped where the map is coarse. 1 = sixteen readings on a grid one texel apart (an\r\n"
+    "; edge of about four texels), 2 = thirty-six (about six texels), in all three cascades; the far one, which the game\r\n"
+    "; reads once, is filtered the same way. The width is counted in texels of the map: with a larger map (ShadowScale) the\r\n"
+    "; edge is narrower on the ground, with a smaller one wider. The price is the card's time, and it grows with the 3D\r\n"
+    "; resolution: 57 or 117 readings a pixel instead of the game's 9. Changes at once. Not confirmed in the game yet.\r\n"
+    "SoftShadows=0\r\n"
     "; A talk whose voiced line never ends (issue 24: York's mumbling in the third storeroom job goes on until the scene is\r\n"
     "; skipped): the game waits for the voice of a line with no time limit. This is how many seconds past the end of the line's\r\n"
     "; text it may wait before the mod stops that voice and lets the talk go on. 0 = no limit (the game), up to 15. Changes at\r\n"
@@ -1085,6 +1092,7 @@ void LoadConfig(const wchar_t* ini) {
         g_cfg.expConsoleBloomRows = ranged(L"ConsoleBloomRows", 144, 72, 720);
         g_cfg.expStableShadows = ranged(L"StableShadows", 0, 0, 1);
         g_cfg.expStableShadowsPad = ranged(L"StableShadowsPad", 2000, 200, 5000);
+        g_cfg.expSoftShadows = ranged(L"SoftShadows", 0, 0, 2);
         g_cfg.expVoiceWait = ranged(L"VoiceWaitLimit", 0, 0, 15);
     }
     g_cfg.waypointBeacon = (int)GetPrivateProfileIntW(L"Waypoint", L"Beacon", 1, ini);

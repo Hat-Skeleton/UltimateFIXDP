@@ -335,6 +335,28 @@ The map's side is 1024 texels times `ShadowScale`. With the option off, and when
 
 **Status.** not confirmed in the game. The first version (mode 0 only) did nothing in the open world; 0.8.34 hooked both fits and still did nothing, because its arithmetic refused the game's mirrored projection (above). 0.8.35 is the first version whose fit can engage in play, and nobody has seen its picture yet.
 
+### 8.7 Experimental: soft sun shadows (after 1.0.3)
+
+**Goal.** A wider, smoother edge of the sun's shadows. This is a look the game never had on any platform, asked for by the project owner; it is not a repair and not a console restoration.
+
+**How the game does it.** The 24 receiver shaders of section 8.4 work out the shadow of all three cascades for every pixel in front of three nested branches (`ifc` on the pixel's distance against `g_vCascade`), and each branch then takes its own cascade's number: the average of four taps half a texel apart for the two near ones, one tap for the far one. The edge of a shadow is therefore about one texel of the map wide. The shadow coordinates come in `v1`, `v2`, `v3` (x, y and w; divided by w in the shader), and their depth either in the same register or, in half of the shaders, apart as `v4`, `v5`, `v6` (x / y).
+
+**What the mod does.** `[Experimental] SoftShadows=1` or `2`. A copy of each shader gets, in front of the first branch, a grid of N x N taps one texel apart for every cascade (N = 4 at level 1, 6 at level 2), taken at the same place and depth as the game's own taps, and each branch takes the grid's average in place of the game's number (a `mov` into the destination of the instruction that stands before the branch's `else`). The far cascade gets the same grid, so with this option on `FarShadowFilter` has nothing left to do. The taps stay outside flow control, as the game's own are; the game's taps stay in the shader with their results unused. The patch is done on the bytecode tokens: two `def`s (c30, c31: the offsets, 1 and 1/N²), five temp registers above the highest used. The shape must match exactly (three nested branches each ending in a write of one component of a temp register, texture coordinates 1 to 3 in `v1`..`v3`, one of the two depth layouts, c30 and c31 unused); a shader that differs in any point is kept as the game's. As with the far filter, the game keeps its own shader object and the copy is bound in `SetPixelShader`, so the menu row changes the picture at once.
+
+Why a grid one texel apart: it has no holes whether the card filters between the texels of a shadow map or not, which was not established for this game. The log tells it when the option is first used.
+
+**What it costs.** 57 readings of a shadow map for a pixel at level 1 and 117 at level 2, against the game's 9, in a pass that covers the whole 3D picture. The cost grows with the 3D resolution; it was not measured.
+
+**Width.** The edge is about four or six texels of the map wide, so its width on the ground follows the map's size: `ShadowScale` above 100 % makes it narrower, the nearest cascade (1 to 50 units) has the finest texels and the far one the coarsest.
+
+**How it was checked, outside the game.** [tests/softshadow_check.py](../../tests/softshadow_check.py) builds the patched bytecode a second time from the description alone and runs the game's shader and the patched one in a small interpreter of `ps_3_0` on made-up pixels. With shadow maps that answer a plane (a value linear in the place and depth asked), a symmetric filter of any width answers the value at its centre, so the patched shader must give the game's picture in every cascade and behind the last one: it does, for all 24 shaders and both grids (the largest difference is 1e-7, the rounding of 1/36). The script also checks that the new taps are N x N a cascade, on the grid around the centre of the game's own taps and at their depth, and that the longest shader has 458 instructions of the 512 every `ps_3_0` device takes. [tests/test_softshadow.cpp](../../tests/test_softshadow.cpp) then holds the C++ patch to that bytecode bit for bit (48 copies) and checks that damaged shaders are refused. Each guard of the script and of the patch was broken once to see its check fail.
+
+**What the log says**, lines beginning with `soft shadows:`. After the game has made its shaders: how many of the sun shadow shaders got a copy for each level. When a level is first used: `level N in use`, and the filter the game has set on its first shadow map (`mag`, `min`: 2 means the card filters between texels, 1 that it does not). A copy the device refuses gives a line `shadow: no soft copy ...` and that shader stays the game's.
+
+**Code.** `src/softshadow.h` (`PatchSoftShadow`), `NoteFarShadowShader`, `FarShadowSwap` and `H_SetPs` in `src/d3d/trace.cpp`. Setting: `[Experimental] SoftShadows=0`, changes at once.
+
+**Status.** not run in the game: nobody has seen the picture, and whether the device takes the copies is known only from the instruction count.
+
 ---
 
 ## 9. Anisotropic filtering
@@ -853,6 +875,7 @@ Both capture tools shipped without a formal confirmation, though both were used 
 | `src/modules/texture_override.cpp` | Replacement by hash, dump, in-memory mipmaps call, smoke sheet, black shape, `c8c48237` rule, icon atlases, load timing |
 | `src/mipgen.h` | Mip chain builder and DXT packer |
 | `src/farshadow.h` | Token patch of the 24 sun shadow receivers |
+| `src/softshadow.h` | The wider filter of the sun shadow in copies of the same shaders (`SoftShadows`) |
 | `src/shadow_fit.h` | The steady cascade fit (`StableShadows`) |
 | `src/modules/freecam.cpp` | Near plane (`GameNearBeforeBuild`) |
 | `src/modules/world_distance.cpp`, `src/modules/world_extra.cpp` | Far planes; interior visibility bridge |
