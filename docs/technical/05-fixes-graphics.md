@@ -335,7 +335,7 @@ The map's side is 1024 texels times `ShadowScale`. With the option off, and when
 
 **Status.** not confirmed in the game. The first version (mode 0 only) did nothing in the open world; 0.8.34 hooked both fits and still did nothing, because its arithmetic refused the game's mirrored projection (above). 0.8.35 is the first version whose fit can engage in play, and nobody has seen its picture yet.
 
-### 8.7 Experimental: soft sun shadows (after 1.0.3)
+### 8.7 Experimental: soft sun shadows (1.0.4)
 
 **Goal.** A wider, smoother edge of the sun's shadows. This is a look the game never had on any platform, asked for by the project owner; it is not a repair and not a console restoration.
 

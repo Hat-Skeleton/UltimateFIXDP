@@ -2,8 +2,21 @@
 
 The two newest versions are in the [README](README.md). The Releases page keeps only the newest version; the source of every version is under its tag.
 
-## What's new in 1.0.0 and 1.0.1
+## What's new in 1.0.0 to 1.0.2
 
+- 1.0.2: **Please test quests and DPQuest Studio** (_experimental_). The author has seen a part of what is new in the game; the rest was made from the game's code and tested only outside the game: every point says which. Copy `savedata\dp.sav` first.
+- 1.0.2: **DPQuest Studio shows the game itself**: the game's picture right in the program's window, a free camera (right mouse button, WASD, E and Q), stopping the time. It is opened from the game: **F10 → Tools → Quest editor → "Open DPQuest Studio"**; the game has to run in a borderless window. _Seen in the game._
+- 1.0.2: **The game's objects in the Studio**: a list of what is around (characters, cars, houses, doors, items), a frame round the chosen one from the game's own data, dragging with the mouse and "Put it back". The changes are not saved: after the place loads again everything is as it was, and a house's collision does not move with its picture. _Dragging, a car and the main character's frame were seen in the game._
+- 1.0.2: **The Studio's window is made of panes**: a pane is dragged to another edge, laid over another as a tab or pulled out into a window of its own; there are five ready-made arrangements and your own. The Studio and the browser editor now look like the F10 menu. _Seen in the game._
+- 1.0.2: **The game's sounds and music in quests**: the pane "Sounds" lists every effect of the game (1031) and its music (92), and a click plays a row in the game. A quest's step can have a sound and music, a shot of a scene a sound. Only the number goes into a quest; files of your own cannot be added. _A sound from the pane was heard in the game; "Stop", choosing from the list in a step's properties and a sound inside a quest were not yet._
+- 1.0.2: **A building's plan on the Studio's map**: indoors the pane "Map" shows the floor plan, the same one as the game's pause map. _Not checked in the game yet._
+- 1.0.2: **Scenes in quests**: a "Scene" step is made of shots (the camera, how long, who moves, a line). The mod builds a script in the game's own language out of them, and the game plays it. _The author played a quest with a scene to its end in the game; the later fixes of poses, gestures and mouths were not checked yet._
+- 1.0.2: **Quests look like the game's own tasks**: the game's talk prompt, texts in the game's letters, the item screen, the closing tune, the word "Quest" over the resident. A talk can be given to the resident wherever the schedule has them. _Seen in the game._
+- 1.0.2: **New quest goals**: catch a fish, reach a darts score, have an item or money, take the wheel, beat enemies; a step can have a time limit. _Not checked in the game yet._
+- 1.0.2: **The F10 menu**: the car rows are gathered on the tab **Game and world → Car**; a setting can be pinned to Home; **Ctrl+Z** undoes the last change; the search finds pages too; the co-op's "Shared story" is switched on right in the lobby (**Multiplayer → Lobby**). _Looked at only in pictures of the menu made outside the game._
+- 1.0.2: **Co-op** (_experimental and off by default_): another player's darts score is now seen. _Not checked in the game yet._ Every player needs the same version of the mod.
+- 1.0.2: **For those who take the game apart**: `tools/dsc.py` turns all 617 event scripts of the game into text and back, byte for byte; the script language, the game's sound and the floor plans are described (`docs/technical`, documents 6, 12 and 13).
+- 1.0.2: **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
 - 1.0.1: **Please test the co-op** (_experimental and off by default_). Everything new below was made from the game's code and tested outside the game, **not in the game itself yet**. Copy `savedata\dp.sav` first.
 - 1.0.1: **Darts together**: another player's darts are seen in the board, and it lights up the part they hit in your game too. Only in the shared story.
 - 1.0.1: **Fishing**: another player is seen with the rod, the movements, the line in the water and the catch in the hand.
