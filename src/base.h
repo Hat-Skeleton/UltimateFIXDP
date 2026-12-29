@@ -275,6 +275,7 @@ struct Config {
     int expStableShadows;  // sun shadow maps that do not turn with the camera and move in whole texels (shadow_fit.h, issue 39)
     int expStableShadowsPad;  // how far towards the sun a cascade still takes casters, units (2000, the game's own in the open world)
     int expSoftShadows;    // a wider filter of the sun shadow: 0 = the game's, 1 = a grid of 4 x 4 taps, 2 = 6 x 6 (softshadow.h)
+    int expSoftShadowWidth;  // its edge: 0 = one map texel a step, 1..3 = 6, 12, 24 texels of a map of 1024 whatever the map's size
     int expSunLight;       // how far objects still get the sun's light (the depth pass frustum), units; 1000 = the game
     int expSteerRate;      // the player's car: how fast the steering follows the stick or the keys, % of the game's
     int expCarGrip;        // the player's car: the tyre force scale, % of the game's
