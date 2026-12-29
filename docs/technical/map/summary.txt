@@ -1,0 +1,40 @@
+executable time stamp 529721DC, code 3592067 bytes at 00401000
+bytes: 3413790 instructions (95.0%), 94909 jump tables, 82799 padding, 569 not reached (0.02%)
+decoding: 5 clashes, 0 undecodable starts, 285 pieces joined to the function before them (0 left alone)
+zones: the game's code to 0073A8DC, libraries to 007656A0, exception clean-up after
+functions: 11742 (the game's 9724, libraries' 688, clean-up pieces 1330)
+classes: 507 names, 503 with a table of virtual methods, 511 tables; globals with a known class: 45 pointers, 1 objects; members with a known class: 102
+the game's functions, 3232756 bytes:
+  tied to a class or named: 3326 (34.2%, 46.5% of the bytes)
+    tied to a class: 2909 (29.9%, 25.3% of the bytes)
+    with a name that says what it is (the mod's table and notes, a label, the texts it holds, a named slot, constructor, destructor, getter): 1558 (16.0%, 31.5% of the bytes)
+    named only after the save field it touches: 159 (1.6%, 3.0% of the bytes)
+  no class, but every caller belongs to one class: 709 (7.3%, 5.6% of the bytes)
+  none of that, hints only (texts, imports, the mod's places): 755 (7.8%, 17.8% of the bytes)
+  nothing: 4934 (50.7%)
+  by source of the name:
+    mod      33
+    notes    383
+    notes?   139
+    texts    47
+    slot     206
+    field    159
+    label    2
+    getter   54
+    ctor     363
+    dtor     93
+    deldtor  238
+    vmethod  808
+    object   506
+    member   383
+    shared   25
+  of those tied to a class, to a nameless one (a singleton without a table of methods): 45
+check, the mod's places: 215 on an instruction of a found function, 0 not
+check, classes against the texts' labels: 1 agree, 0 differ
+check, the call rules tried where the tables of methods already give the class: 135 agree, 0 differ
+  clash at 00520057: seed inside something (2)
+  clash at 00751C86: seed inside something (2)
+  clash at 00751D0D: runs into something (751CF4)
+  clash at 0074FD20: runs into something (74FD04)
+  clash at 0074FD20: seed inside something (3)
+5 words are replaced in everything written (names that give the story away)

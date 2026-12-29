@@ -1,0 +1,517 @@
+class	bases	tables	slots	functions
+CAimMng		00782820@0	1	1
+CAudio		008273DC@0	1	1
+CAudio_Category		00827C7C@0	1	1
+CAudio_Data		008272B8@0	1	1
+CAudio_MSStream		00829194@0	1	1
+CAudio_Reverb		00827D60@0	1	1
+CAudio_Surround		00827E14@0	1	1
+CAudio_Util		008290E4@0	1	1
+CAutoSave	CPesObject	00773054@0	1	2
+CBell	CRdObject	0077955C@0	19	1
+CBossBase	CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject, CMutexfunc	00782834@0, 00782828@1560	35, 1	8
+CBossEscape		00775D18@0	1	1
+CBossSpoilerA1	CBossBase, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject, CMutexfunc	00782974@0, 00782968@1560	35, 1	6
+CBossSpoilerA2	CBossBase, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject, CMutexfunc	00782ABC@0, 00782AB4@1560	11, 1	5
+CBossSpoilerA3	CBossBase, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject, CMutexfunc	00783094@0, 0078308C@1560	35, 1	6
+CBossSpoilerB1	CBossBase, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject, CMutexfunc	00783144@0, 0078313C@1560	35, 1	5
+CBossSpoilerB2	CBossBase, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject, CMutexfunc	00783264@0, 0078325C@1560	35, 1	5
+CBossSpoilerB3	CBossBase, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject, CMutexfunc	0078334C@0, 00783340@1560	35, 1	5
+CBossSpoilerC	CBossBase, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject, CMutexfunc	00783724@0, 0078371C@1560	35, 1	13
+CCallBack		0076F5B4@0	3	3
+CCallBackThread	CThfunc	008272C8@0	2	2
+CCamera		007721A4@0	1	12
+CCar		0077F6FC@0	1	1
+CCartridgecase	CRdObjectModelGame, CRdObjectModel, CRdObject	0077B14C@0	33	2
+CCharacter	CRdObjectModelGame, CRdObjectModel, CRdObject	00770224@0	34	25
+CChess	CRdObject	00780CE4@0	19	2
+CClear		0077F7C0@0	1	3
+CClothes		0077F8A4@0	1	3
+CCredit		0077F9E0@0	1	1
+CCursor	CRdObject	0077F854@0	19	1
+CDartsDriver		007734F8@0	1	5
+CDemo		0077140C@0	1	1
+CDemoMovie		007717C4@0	1	1
+CDoorManager		00772138@0	1	10
+CDrawLoadingThread	CThfunc	0076F65C@0	2	2
+CEffWindController		00782454@0	1	1
+CEffWindTrigger	CRdObject	0078248C@0	19	2
+CEffect	CRdObjectEffect, CRdObject	007827B4@0	19	3
+CEffectAdmin		0076E7D0@0	1	1
+CEffectBloodMark	CRdObject	0077E994@0	19	1
+CEffectFieldLeaf	CRdObject	00781F74@0	19	3
+CEffectFieldLeaf::CEffectPartsLeaf	CRdObjectModel, CRdObject	00781FC4@0	33	4
+CEffectFootPrint	CRdObject	0077E774@0	4	1
+CEffectHaze	CRdObject	0077F5B4@0	19	3
+CEffectLaserSight		00775BB4@0	1	7
+CEffectLensflare		00779FD0@0	1	4
+CEffectRain	CRdObject	00782124@0	19	3
+CEffectRecover	CRdObject	0077E944@0	19	1
+CEffectRipple	CRdObject	0077F354@0	19	1
+CEffectSonicWave	CRdObject	0077E7C4@0	15	1
+CEffectTear	CRdObjectModel, CRdObject	0077E814@0	33	2
+CEffectTireTrace	CRdObject	0077E8EC@0	20	3
+CEffectTrail	CRdObject	0077E89C@0	11	1
+CEvCamera	CEvFlag	008276BC@0	1	1
+CEvChain		008276AC@0	1	1
+CEvCore	CEvManage	008276A4@0	1	49
+CEvData		00772148@0	1	2
+CEvDataEx	CEvData	007721AC@0	1	1
+CEvFlag				0
+CEvManage				0
+CEvProcess	CEvFlag	0077219C@0	1	2
+CEvProcessEx	CEvProcess, CEvFlag	007721D4@0	1	1
+CEvRender	CEvFlag	008276C4@0	1	1
+CEvThread	CEvFlag	00772154@0	17	13
+CEvThreadEx	CEvThread, CEvFlag	007721DC@0	18	111
+CEvTimer		008276B4@0	1	1
+CEvent	CEvManage	007721CC@0	1	114
+CFade	CRdObject	0077231C@0	19	1
+CFadeManager		00772314@0	1	8
+CFilmDamage		0077FBC4@0	1	1
+CFishing	CRdObject	00780234@0	19	3
+CFishingLine		00780284@0	1	4
+CFishingPerson	CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	007802A4@0	34	5
+CFlkUtil		008268E4@0	1	1
+CFunc		0076FEE0@0	1	44
+CGame		00772638@0	1	172
+CGameDataThread	CThfunc	00826900@0	2	1
+CGameover		00780384@0	1	3
+CSpoilerAAxe	CRdObjectModelGame, CRdObjectModel, CRdObject	007838D4@0	33	2
+CGetItem		0078058C@0	1	3
+CGrid		00779380@0	1	3
+CHelp	CRdObject	0078100C@0	19	3
+CHistory		0078542C@0	1	1
+CHouse	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	007793FC@0	42	4
+CInput		00827604@0	1	1
+CInput_Actuator		00828F54@0	1	1
+CInstallThread	CThfunc	0076FC70@0	2	1
+CItem	CRdObjectModelGame, CRdObjectModel, CRdObject	0077AFEC@0	33	2
+CItemManager		00770218@0	1	39
+CKey_Name		008272D8@0	1	1
+CLake	CRdObjectModel, CRdObject	0077B2AC@0	33	2
+CLayout		0077294C@0	1	4
+CLayoutMessage		0078021C@0	1	3
+CLayoutMng		00780224@0	1	3
+CLevel	CRdObjectModelGame, CRdObjectModel, CRdObject	007798AC@0	33	4
+CLight	CRdObjectLight, CRdObject	0077B1D4@0	19	2
+CLoadThread	CThfunc	008268F4@0	2	2
+CLumbermill	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	007794AC@0	42	8
+CMap		00779AB4@0	1	2
+CMeadowDriver		00772630@0	1	4
+CMenu		007818F4@0	1	3
+CMeshOctTree	COctTree2	0076F058@0	4	6
+CMessage		0076F674@0	1	26
+CMissile	CRdObjectModelGame, CRdObjectModel, CRdObject	0077B074@0	33	2
+CMonolog	CRdObject	0078068C@0	19	1
+CMotionDriver		00783404@0	1	3
+CMustache	CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	00776504@0	34	1
+CMustachesAdmin		007713F4@0	1	3
+CMutex		0076E664@0	1	1
+CMutexfunc		00827E1C@0	1	1
+CNArray<CPhysicsThread::SCENE>		0076FC54@0	1	2
+CNArray<IDirect3DPixelShader9*>		0076E7F0@0	1	2
+CNArray<IDirect3DVertexDeclaration9*>		0076E7E0@0	1	1
+CNArray<IDirect3DVertexShader9*>		0076E7E8@0	1	1
+CNArray<RDMODEL_LIT*>		0076E808@0	1	2
+CNpc	CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	0077356C@0	113	91
+CNpcAnimal	CNpc, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	00773A7C@0	113	30
+CNpcBird	CNpc, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	00773CAC@0	39	6
+CNpcCar	CObjectCar, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00774024@0	43	7
+CNpcDog	CNpc, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	00774174@0	113	37
+CNpcEnemy	CNpc, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	00774574@0	113	73
+CNpcFishingThread	CRdObject	0077B334@0	19	1
+CNpcKiller	CNpc, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	0077A6AC@0	113	49
+CNpcMain	CEvManage	00774D94@0	1	4
+CNpcMob	CNpc, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	00774EDC@0	113	20
+CNpcNormal	CNpc, CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	0077563C@0	113	60
+CNpcRecord		0077A6A0@0	1	2
+CNpcRoute		00775A18@0	1	4
+CNpcRouteThread	CThfunc	0076FC88@0	2	2
+CNpcTable		00775A3C@0	1	3
+CNpcThrow	CRdObjectModelGame, CRdObjectModel, CRdObject	007748AC@0	33	3
+CObject	CRdObjectModelGame, CRdObjectModel, CRdObject	00773EC4@0	42	14
+CObjectAutoslide	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D594@0	42	6
+CObjectBlood	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D9B4@0	42	4
+CObjectBloodstain	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E4B4@0	42	5
+CObjectBoxBase	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D274@0	48	6
+CObjectBrianStoneConstruction	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C4B4@0	42	7
+CObjectBrokenDoor	CObjectDoor, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077AAD4@0	5	1
+CObjectBrokenTV	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077DBC4@0	42	4
+CObjectBronzeStatue	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C2A4@0	42	6
+CObjectCChain	CRdObjectModelGame, CRdObjectModel, CRdObject	0077A50C@0	34	2
+CObjectCHookChain	CObjectCChain, CRdObjectModelGame, CRdObjectModel, CRdObject	0077EAFC@0	34	6
+CObjectCPhysicsChain	CObjectCChain, CRdObjectModelGame, CRdObjectModel, CRdObject	0077EA6C@0	34	6
+CObjectCTackleChain	CObjectCChain, CRdObjectModelGame, CRdObjectModel, CRdObject	0077EB8C@0	34	7
+CObjectCar	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00773F74@0	42	23
+CObjectChain	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077EDCC@0	7	1
+CObjectChest	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C6C4@0	42	7
+CObjectClock	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077BBC4@0	42	10
+CObjectCloth	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077CFB4@0	42	8
+CObjectCoffee	CObjectItem, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077DDD4@0	43	4
+CObjectConceal	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D6F4@0	42	4
+CObjectConcreateBlockType1	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B594@0	42	5
+CObjectConcreateBlockType2	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B644@0	42	5
+CObjectCrowsNest	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E094@0	42	6
+CObjectDarts	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E354@0	42	8
+CObjectDartsMachine	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E404@0	42	8
+CObjectDeerHead	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	007774EC@0	42	5
+CObjectDeerLock	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077759C@0	42	5
+CObjectDestructGate	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077F1EC@0	42	5
+CObjectDetails	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077CF04@0	42	6
+CObjectDogHead	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077EC6C@0	42	6
+CObjectDonotCross	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077AF3C@0	42	5
+CObjectDoor	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077A87C@0	48	21
+CObjectElevator	CObjectExclusive, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00777A44@0	44	9
+CObjectEmCloth	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077ED1C@0	42	5
+CObjectExclusive	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077798C@0	44	7
+CObjectFallHand	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077F08C@0	42	5
+CObjectFan	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077BDD4@0	42	5
+CObjectFieldPhysics_BasketBall	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077CE54@0	42	6
+CObjectFieldPhysics_Drum	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077CCF4@0	42	6
+CObjectFieldPhysics_Type1	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077CAE4@0	42	6
+CObjectFieldPhysics_Type2	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077CB94@0	42	6
+CObjectFieldPhysics_Type3	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077CC44@0	42	7
+CObjectFieldPhysics_Type4	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077CDA4@0	42	6
+CObjectFountain	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E614@0	42	5
+CObjectFreight	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B4E4@0	42	7
+CObjectGarage	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077DF34@0	42	4
+CObjectGear	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D7A4@0	42	5
+CObjectGlass	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077EF2C@0	42	5
+CObjectHandDoor	CObjectDoor, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077AA0C@0	48	3
+CObjectHarryGate	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077ADDC@0	42	4
+CObjectHarryMonitor	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077DC74@0	42	5
+CObjectHideBox	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D114@0	42	5
+CObjectHut	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00777D64@0	42	6
+CObjectIntercept	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00777E24@0	42	6
+CObjectItem	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B384@0	43	7
+CObjectItemEffect	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B434@0	42	7
+CObjectItembox	CObjectBoxBase, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D33C@0	48	16
+CObjectIvyLock	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077AE8C@0	42	5
+CObjectJukebox	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00778444@0	42	7
+CObjectLever	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B7A4@0	42	7
+CObjectLight	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B6F4@0	42	7
+CObjectMRI	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D644@0	42	4
+CObjectManTarget	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077F13C@0	42	6
+CObjectMannequin	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B904@0	42	7
+CObjectMark	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077BB14@0	42	6
+CObjectMaterialOnFloor	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077F29C@0	42	3
+CObjectMergeTree	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D064@0	42	7
+CObjectMoniter	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077DD24@0	42	4
+CObjectMotionAction	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	007785DC@0	42	7
+CObjectMsPicture	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C144@0	42	6
+CObjectMsRedPicture	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C1F4@0	42	6
+CObjectMuDeadTree	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C564@0	42	6
+CObjectNoNameFlawer	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077CA34@0	42	6
+CObjectObserve	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077A5F4@0	42	4
+CObjectOldTree	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077DFE4@0	42	5
+CObjectPadlock	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B9B4@0	42	7
+CObjectParkingMob	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C984@0	42	7
+CObjectPhone	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D904@0	42	4
+CObjectPianoHarry	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	007787FC@0	34	4
+CObjectPotato	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077EE7C@0	42	5
+CObjectPushDoor	CObjectDoor, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077AC64@0	48	5
+CObjectPushWardrobe	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C354@0	42	6
+CObjectPutGrass_Far	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077BE84@0	42	6
+CObjectPutGrass_Near	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077BF34@0	42	6
+CObjectPutGrass_Usual	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077BFE4@0	42	6
+CObjectRedStandLamp	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077EFDC@0	42	6
+CObjectShaft	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D1C4@0	42	7
+CObjectShakingGrass	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C094@0	42	6
+CObjectShelf	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077F3A4@0	42	6
+CObjectShockWave	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E144@0	42	6
+CObjectShockWaveBody	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E1F4@0	42	9
+CObjectShopNeon	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	007789D4@0	42	6
+CObjectShopSign	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00778A84@0	42	5
+CObjectShutter	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077DE84@0	42	4
+CObjectSignal	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077BC74@0	42	7
+CObjectSlideDoor	CObjectDoor, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077AB9C@0	48	5
+CObjectSpecies	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E2A4@0	42	7
+CObjectSplinter	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077BA64@0	42	6
+CObjectStretcher	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00778B9C@0	42	8
+CObjectSuitcase	CObjectBoxBase, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D4CC@0	48	7
+CObjectSurveilCamera	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00778C6C@0	6	3
+CObjectTVScreen	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077DB14@0	42	8
+CObjectTarget	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D854@0	42	5
+CObjectTargetIcon		00772124@0	1	3
+CObjectTelegraphPole	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077BD24@0	42	7
+CObjectTelescope	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C8D4@0	42	6
+CObjectToolbox	CObjectBoxBase, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077D404@0	48	5
+CObjectToruso	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C614@0	42	6
+CObjectTreeshaphand	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077F454@0	42	8
+CObjectTreeshaphand::CWrist	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00778FD4@0	42	4
+CObjectTreeshaphand_Museam	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077F504@0	42	8
+CObjectTreeshaphand_Museam::CApple	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	00779084@0	42	4
+CObjectValve	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C774@0	42	5
+CObjectVendor	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077916C@0	42	5
+CObjectWater	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077B854@0	42	7
+CObjectWeed	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E564@0	42	8
+CObjectWell	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077E6C4@0	42	8
+CObjectWesternDoor	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077AD2C@0	42	4
+CObjectWinebox	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C824@0	42	6
+CObjectWirenet	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077DA64@0	42	4
+CObjectWoodenbox	CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077C404@0	42	6
+CObjectWristDoor	CObjectDoor, CObject, CRdObjectModelGame, CRdObjectModel, CRdObject	0077A944@0	48	6
+COctTree		00826988@0	1	1
+COctTree2		0076E794@0	4	1
+COption	CRdObject	007807AC@0	19	1
+CPassword	CRdObject	00780C94@0	19	1
+CPesObject				0
+CPhysicsBullet	CRdObject	007765A4@0	19	1
+CPhysicsCore		0076FE04@0	1	38
+CPhysicsCore::CNxContact	NxUserContactReport	0076FE0C@0	2	1
+CPhysicsCore::CNxEntity	NxUserEntityReport<NxShape*>	0076FE24@0	1	2
+CPhysicsCore::CNxRaycast	NxUserRaycastReport	0076FE18@0	2	1
+CPhysicsCore::CNxUserControllerHitReport	NxUserControllerHitReport	0076FDF4@0	3	3
+CPhysicsCore::CNxUserNotify	NxUserNotify	0076FDE0@0	4	3
+CPhysicsThread	CThfunc	0076FC64@0	2	4
+CPkMobMng	CRdObject	00772EAC@0	19	0
+CPlayer	CCharacter, CRdObjectModelGame, CRdObjectModel, CRdObject	007767FC@0	34	3
+CPreserve	CRdObject	0077306C@0	19	3
+CProfile		00780AE0@0	1	1
+CPut		0077A00C@0	1	3
+CRangeDamageVisualizer		007833F4@0	1	3
+CRdBoundingBox		00779374@0	1	4
+CRdCamera		0076E694@0	1	4
+CRdCore		0076E7B0@0	1	28
+CRdCriticalSection		0076E67C@0	1	3
+CRdData		0076E684@0	1	23
+CRdDebug		0076E7C8@0	1	7
+CRdDecl		0076E898@0	1	3
+CRdGui		0076E7C0@0	1	1
+CRdHandleUtil		00826ADC@0	1	1
+CRdIBuffer		0076E66C@0	1	4
+CRdInput		00826CDC@0	1	6
+CRdInstance		0076F010@0	1	15
+CRdInterp		0076E6AC@0	1	3
+CRdMesh		0076F2AC@0	1	4
+CRdModel		0076F008@0	1	6
+CRdModelInitializeThread	CThfunc	00826DBC@0	2	1
+CRdMotion		0076E69C@0	1	4
+CRdMovie		0076E7B8@0	1	6
+CRdObject		0076E6B4@0	19	28
+CRdObjectEffect	CRdObject	00782754@0	19	11
+CRdObjectLight	CRdObject	0077A5A4@0	19	12
+CRdObjectModel	CRdObject	0076E704@0	33	26
+CRdObjectModelGame	CRdObjectModel, CRdObject	00772BD4@0	33	6
+CRdPicture		0076F2B4@0	1	2
+CRdPost		0076F028@0	1	6
+CRdPrim		0076F000@0	1	12
+CRdScene		0076E78C@0	1	3
+CRdSceneCamera	CRdCamera	0076E6A4@0	1	3
+CRdSceneCross	CRdScene	0076E7A8@0	1	3
+CRdSceneDraw	CRdSceneCross, CRdScene	0076F020@0	1	8
+CRdShader		0076E8A0@0	3	3
+CRdShaderAddsubP	CRdShader	0076EAD0@0	3	0
+CRdShaderAddsubV	CRdShader	0076EAAC@0	3	1
+CRdShaderAnimNormalize	CRdShader	0076EE10@0	3	0
+CRdShaderAnimP	CRdShader	0076ED30@0	3	0
+CRdShaderAnimRipple	CRdShader	0076EE00@0	3	0
+CRdShaderAnimV	CRdShader	0076ED0C@0	3	0
+CRdShaderBrightPass	CRdShader	0076EFC8@0	3	0
+CRdShaderCalcLuminance	CRdShader	0076EFB8@0	3	0
+CRdShaderCasterP	CRdShader	0076EB80@0	3	1
+CRdShaderCasterV	CRdShader	0076EB5C@0	3	1
+CRdShaderClearScene	CRdShader	0076EE9C@0	3	0
+CRdShaderDefferedP	CRdShader	0076EE40@0	3	2
+CRdShaderDefferedV	CRdShader	0076EE20@0	3	2
+CRdShaderDiffuseP	CRdShader	0076EA0C@0	3	0
+CRdShaderDiffuseP_EYES	CRdShader	0076EB10@0	3	0
+CRdShaderDiffuseP_MIRR	CRdShader	0076EB00@0	3	0
+CRdShaderDiffuseP_MULT	CRdShader	0076EAF0@0	3	0
+CRdShaderDiffuseP_RAIN	CRdShader	0076EAE0@0	3	0
+CRdShaderDiffuseV	CRdShader	0076E98C@0	3	2
+CRdShaderDrawGaussian	CRdShader	0076EFD8@0	3	0
+CRdShaderParticleP	CRdShader	0076ECE8@0	3	1
+CRdShaderParticleV	CRdShader	0076EC98@0	3	1
+CRdShaderPostV	CRdShader	0076EE8C@0	3	0
+CRdShaderPrimP	CRdShader	0076E958@0	3	0
+CRdShaderPrimV	CRdShader	0076E8B0@0	3	0
+CRdShaderQuadScale	CRdShader	0076EFA8@0	3	0
+CRdShaderReceiverP	CRdShader	0076EC3C@0	3	1
+CRdShaderReceiverV	CRdShader	0076EBA0@0	3	2
+CRdShaderSizeV	CRdShader	0076E948@0	3	0
+CRdShaderToneMapping	CRdShader	0076EFE8@0	3	0
+CRdShaderZPassP	CRdShader	0076EB3C@0	3	1
+CRdShaderZPassV	CRdShader	0076EB20@0	3	1
+CRdTexture		0076E68C@0	1	3
+CRdVBuffer		0076E674@0	1	4
+CReel		0078022C@0	1	3
+CRiver	CRdObjectModel, CRdObject	0077B224@0	33	2
+CSafeRead		0076E644@0	1	4
+CSalary		00780BA8@0	1	3
+CSaveData		0076F5FC@0	1	3
+CScenedemoPostEffect		0077142C@0	1	1
+CSdCore		00828548@0	1	5
+CSdMain		00828150@0	1	20
+CSdVolume		0077314C@0	1	3
+CSetChange		00780D38@0	1	1
+CSetThread	CThfunc	0076FCA0@0	2	3
+CSetupLoadingThread	CThfunc	0076F69C@0	2	4
+CShockWave		00783414@0	1	3
+CShockWaveMng		0078341C@0	1	3
+CShop	CRdObject	00780FBC@0	19	3
+CShot	CRdObject	00775B64@0	19	1
+CSiHolder		00826D8C@0	1	1
+CSignOutMessage	CRdObject	0077EC1C@0	19	1
+CSignalcartridge	CRdObject	0077B0FC@0	19	1
+CSingleton<CCamera>	CCamera	007721BC@0	1	0
+CSingleton<CDartsDriver>	CDartsDriver	00773564@0	1	1
+CSingleton<CDoorManager>	CDoorManager	007721C4@0	1	0
+CSingleton<CEffectAdmin>	CEffectAdmin	0076E850@0	1	1
+CSingleton<CEffectLensflare>	CEffectLensflare	00779FD8@0	1	0
+CSingleton<CEvCore>	CEvCore, CEvManage	0076F2BC@0	1	2
+CSingleton<CEvent>	CEvent, CEvManage	0076E858@0	1	2
+CSingleton<CFadeManager>	CFadeManager	00771404@0	1	2
+CSingleton<CFunc>	CFunc	0076FEE8@0	1	0
+CSingleton<CGame>	CGame	0076F67C@0	1	1
+CSingleton<CItemManager>	CItemManager	007702C4@0	1	0
+CSingleton<CMessage>	CMessage	0076F6B4@0	1	0
+CSingleton<CNpcMain>	CNpcMain, CEvManage	00774DA4@0	1	0
+CSingleton<CNpcRoute>	CNpcRoute	00775A20@0	1	0
+CSingleton<CPhysicsCore>	CPhysicsCore	0076FE3C@0	1	1
+CSingleton<CRdCore>	CRdCore	0076E828@0	1	0
+CSingleton<CRdData>	CRdData	0076E820@0	1	1
+CSingleton<CRdDebug>	CRdDebug	0076E848@0	1	0
+CSingleton<CRdGui>	CRdGui	0076E840@0	1	0
+CSingleton<CRdInput>	CRdInput	0076E830@0	1	2
+CSingleton<CRdInstance>	CRdInstance	0076F040@0	1	1
+CSingleton<CRdModel>	CRdModel	0076F038@0	1	1
+CSingleton<CRdMovie>	CRdMovie	0076E838@0	1	0
+CSingleton<CRdPost>	CRdPost	0076F050@0	1	1
+CSingleton<CRdPrim>	CRdPrim	0076F030@0	1	1
+CSingleton<CRdScene>	CRdScene	008270B0@0	1	1
+CSingleton<CRdSceneDraw>	CRdSceneDraw, CRdSceneCross, CRdScene	0076F048@0	1	1
+CSingleton<CScenedemoPostEffect>	CScenedemoPostEffect	00771434@0	1	1
+CSingleton<CSdCore>	CSdCore	00773154@0	1	2
+CSingleton<CSdMain>	CSdMain	007713FC@0	1	2
+CSingleton<CTalkManager>	CTalkManager, CEvFlag	007702CC@0	1	2
+CSingleton<CTimer>	CTimer, CEvFlag	00772140@0	1	2
+CSingleton<CWeather>	CWeather, CEvFlag	007702BC@0	1	2
+CSleep		0078109C@0	1	1
+CSoukobanMng	CRdObject	007810BC@0	19	0
+CSoukobanMng_Mlk	CRdObject	0078110C@0	19	2
+CSound	CEvFlag	00773164@0	1	85
+CSoundLoop		0077A504@0	1	3
+CSpecial		00781300@0	1	3
+CSpreadDamage		0078340C@0	1	3
+CState<D3DXVECTOR4>		0076E800@0	1	3
+CState<float>		0076E7F8@0	1	3
+CState<int>		00826CD4@0	1	1
+CState<unsigned>		00785424@0	1	1
+CState<void*>		00826D94@0	1	1
+CStopWatch		0076F090@0	1	2
+CStorageDevice		00773188@0	1	1
+CSystemCallBack		00827548@0	1	1
+CSystemIconManager		0077A598@0	1	3
+CSysutil		00827528@0	1	1
+CTalkManager	CEvFlag	00780FB4@0	1	5
+CTarBomb	CRdObjectModelGame, CRdObjectModel, CRdObject	0078397C@0	33	3
+CTargetIconAxe	CObjectTargetIcon	007838CC@0	1	0
+CTargetManager		0077F348@0	1	4
+CTelescope		0078134C@0	1	1
+CTemporaryCache		008268EC@0	1	1
+CThfunc		0076F638@0	2	3
+CThrowLure	CRdObjectModel, CRdObject	0077E9E4@0	33	2
+CTimeKeeper		00780214@0	1	3
+CTimer	CEvFlag	00773280@0	1	27
+CTitle		0078145C@0	1	3
+CToolBox		0078163C@0	1	3
+CTrophy		00827BCC@0	1	1
+CVibrateDrv		00782818@0	1	2
+CVitalMng		007833FC@0	1	3
+CVolume		00773278@0	1	3
+CWeather	CEvFlag	007732B4@0	1	54
+CWireless		0078165C@0	1	1
+CXlSignIn		00772628@0	1	1
+CZpkPathTbl		0076E64C@0	1	4
+ControllerManagerAllocator	NxUserAllocator	00827034@0	8	4
+IMeadowAutoLock		0077859C@0	1	3
+MemAllocator	NxUserAllocator	008270B8@0	8	4
+MemoryReadBufferGame	NxStream	00773240@0	13	9
+MemoryWriteBufferGame	NxStream	00773208@0	13	11
+NxBoxControllerDesc	NxControllerDesc	0082707C@0	3	3
+NxBoxShapeDesc	NxShapeDesc	00826FB0@0	3	2
+NxCapsuleControllerDesc	NxControllerDesc	008270A0@0	3	3
+NxCapsuleShapeDesc	NxShapeDesc	00826FD0@0	3	2
+NxControllerDesc		0082708C@0	3	3
+NxConvexShapeDesc	NxShapeDesc	00827010@0	3	1
+NxCylindricalJointDesc	NxJointDesc	00826F50@0	3	0
+NxD6JointDesc	NxJointDesc	00826FA0@0	3	2
+NxDistanceJointDesc	NxJointDesc	00826F80@0	3	1
+NxFixedJointDesc	NxJointDesc	00826F70@0	3	0
+NxJointDesc		00826F2C@0	3	3
+NxPlaneShapeDesc	NxShapeDesc	00826FE0@0	3	2
+NxPrismaticJointDesc	NxJointDesc	00826F40@0	3	0
+NxPulleyJointDesc	NxJointDesc	00826F90@0	3	2
+NxRevoluteJointDesc	NxJointDesc	00826F1C@0	3	1
+NxShapeDesc		00826FC0@0	3	4
+NxSphereShapeDesc	NxShapeDesc	00826FF0@0	3	2
+NxSphericalJointDesc	NxJointDesc	00826F60@0	3	2
+NxStream		00773198@0	13	2
+NxTireFunctionDesc		00773EA8@0	3	6
+NxTriangleMeshShapeDesc	NxShapeDesc	00827000@0	3	1
+NxUserAllocator		00827058@0	8	4
+NxUserContactReport		0076FDB0@0	2	1
+NxUserControllerHitReport		0076FDD0@0	3	1
+NxUserEntityReport<NxShape*>				0
+NxUserNotify		0076FDBC@0	4	1
+NxUserOutputStream		008270F0@0	4	1
+NxUserRaycastReport		0076FDA4@0	2	2
+NxUserTriggerReport		00827110@0	2	1
+NxWheelShapeDesc	NxShapeDesc	00827020@0	4	3
+PhysicsResist				1
+ReportStream	NxUserOutputStream	008270DC@0	4	4
+SceneCallback	NxUserTriggerReport	00827104@0	2	2
+Single_00BD9E54				13
+Single_00BDA0D4				2
+Single_00BDA0D8				1
+Single_00BDBCC8				17
+Single_01393354				6
+Single_01470668				4
+Single_0147066C				1
+Single_014B0068				1
+TAverageCount<1,120,60>		0082740C@0	1	1
+TCallBackClass<CAudio>	CCallBack	008273E4@0	3	1
+TCallBackClass<CAudio_Data>	CCallBack	008272F8@0	3	1
+TCallBackClass<CInput>	CCallBack	00827624@0	3	1
+TCallBackClass<CSaveData>	CCallBack	0076F5C4@0	3	2
+TCallBackClass<CSysutil>	CCallBack	00827530@0	3	1
+TChainItem<TKeyItem<CAudio_Data::FILEITEM,CKey_Name>,0>		00827318@0	1	1
+TChainList<TKeyItem<CAudio_Data::FILEITEM,CKey_Name>,0>		008272F0@0	1	1
+TChainList<TKeyItem<CStopWatch::STOPITEM,CKey_Name>,0>		0076E810@0	1	1
+TEnter<0>		0076E654@0	1	3
+TEnter<1>		0076E860@0	1	3
+TFileStream<TPlatType<2>>		008272C0@0	1	1
+THashList<CAudio_Data::FILEITEM,CKey_Name,128,1>		008272E0@0	1	1
+THashList<CStopWatch::STOPITEM,CKey_Name,256,0>		0076EFF8@0	1	2
+TKeyItem<CAudio_Data::FILEITEM,CKey_Name>		00827320@0	1	1
+TKeyList<CAudio_Data::FILEITEM,CKey_Name,0>		008272E8@0	1	1
+TKeyList<CStopWatch::STOPITEM,CKey_Name,0>		0076E818@0	1	3
+TPoolList<CAudio::STREAM_ITEM,32,0>		008273F4@0	1	1
+TPoolList<CAudio_Data::LOADREQUEST_ITEM,64,0>		00827308@0	1	1
+TPopList<unsigned,32,0>		008273FC@0	1	1
+TPopList<unsigned,64,0>		00827310@0	1	1
+TSiHolder<CAudio>	CAudio	0076F5D4@0	1	4
+TSiHolder<CAudio_Category>	CAudio_Category	00827434@0	1	1
+TSiHolder<CAudio_Data>	CAudio_Data	0082741C@0	1	1
+TSiHolder<CAudio_Reverb>	CAudio_Reverb	0082742C@0	1	1
+TSiHolder<CAudio_Surround>	CAudio_Surround	00827424@0	1	1
+TSiHolder<CAudio_Util>	CAudio_Util	0082743C@0	1	1
+TSiHolder<CInput>	CInput	0076F5DC@0	1	4
+TSiHolder<CInput_Actuator>	CInput_Actuator	00827664@0	1	1
+TSiHolder<CSaveData>	CSaveData	0076F604@0	1	2
+TSiHolder<CStopWatch>	CStopWatch	0076F098@0	1	2
+TSiHolder<CSystemCallBack>	CSystemCallBack	00827540@0	1	1
+TSiHolder<CSysutil>	CSysutil	0076F5EC@0	1	6
+TSiHolder<CTrophy>	CTrophy	0076F5E4@0	1	4
+TTimeCount<10638,0>		00827404@0	1	1
+TTimeCount<33333,0>		00827654@0	1	1
+UserStream	NxStream	007731D0@0	13	16
+std::bad_alloc	std::exception	0076F06C@0	2	5
+std::bad_exception	std::exception	00866E70@0	2	4
+std::exception		00866D10@0	2	7
+std::length_error	std::logic_error, std::exception	0076F084@0	2	2
+std::logic_error	std::exception	0076F078@0	2	4
+std::out_of_range	std::logic_error, std::exception	0082B304@0	2	5
+type_info		00866D08@0	1	2

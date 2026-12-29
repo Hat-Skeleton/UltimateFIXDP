@@ -19,6 +19,11 @@ data or loaded as a number, or nothing refers to it (code that sits between know
 
 How a name or a class is got (the `source` column):
     mod        the mod's own table (src/sites.h) names this address
+    notes      named by reading what the mod's documents and sources say about this address (`notes?`: the
+               role follows from them but is not stated outright)
+    texts      named after the texts the function holds (file names, formats) and the mod's places inside it
+    slot       a slot of virtual methods whose meaning is known for a whole family of classes
+    field      named only after the save file field it reads or writes
     label      the function holds a text of the form Class::Method
     vmethod    a slot of a class's table of virtual methods; the owner is the class nearest the root that has it
     deldtor    a class's deleting destructor (its slot tests the "free the memory" flag)
@@ -116,9 +121,9 @@ class Image:
         if o is None:
             return None
         e = self.d.find(b"\0", o, o + limit)
-        if e < 0 or e - o < 4:
-            return None
-        s = self.d[o:e]
+        if e < 0 or e - o < 4 or (o > 0 and self.d[o - 1] != 0):
+            return None                                     # a text counts only from its first byte: a number
+        s = self.d[o:e]                                     # like 00800000h lands inside a long text by chance
         for c in s:
             if not (32 <= c < 127 or c in (9, 10, 13)):
                 return None
@@ -634,7 +639,7 @@ def labels_at(img, va, limit=200):
     if o is None:
         return ()
     e = img.d.find(b"\0", o, o + limit)
-    if e < 0 or e - o < 6:
+    if e < 0 or e - o < 6 or (o > 0 and img.d[o - 1] != 0):
         return ()
     out = []
     for m in TOKEN.finditer(img.d[o:e]):
@@ -650,6 +655,10 @@ def main():
     ap.add_argument("exe")
     ap.add_argument("--out", required=True)
     ap.add_argument("--sites", default=None, help="the mod's src/sites.h")
+    ap.add_argument("--names", default=None, help="names given by reading: address, name, kind of basis, basis")
+    ap.add_argument("--slots", default=None, help="names of virtual method slots: class, slot, name, basis")
+    ap.add_argument("--mask", default=None, help="words to replace in everything written: word, replacement")
+    ap.add_argument("--cards", default=None, help="write a card for every function still without a telling name")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
@@ -1325,6 +1334,42 @@ def main():
         if c:
             used_by[fi] = c
 
+    read_names = 0
+    if args.names and os.path.exists(args.names):
+        for ln in open(args.names, encoding="utf-8"):
+            ln = ln.rstrip("\n")
+            if not ln or ln.startswith("#") or ln.startswith("address"):
+                continue
+            cols = ln.split("\t")
+            a = int(cols[0], 16)
+            if a not in index:
+                sys.exit("exemap: %s names %08X, which is not a function's start" % (args.names, a))
+            fi = index[a]
+            if source[fi] in ("mod", "import", "label"):
+                continue
+            given = cols[1]
+            if klass[fi] and "::" not in given:
+                given = "%s::%s" % (klass[fi], given)
+            name[fi], source[fi] = given, cols[2] if len(cols) > 3 else "notes"
+            if cols[-1]:
+                hints[fi].insert(0, "named by: " + cols[-1])
+            read_names += 1
+    if args.slots and os.path.exists(args.slots):
+        rules = []
+        for ln in open(args.slots, encoding="utf-8"):
+            cols = ln.rstrip("\n").split("\t")
+            if len(cols) >= 3 and cols[1].isdigit():
+                rules.append((cols[0], int(cols[1]), cols[2], cols[3] if len(cols) > 3 else ""))
+        for va, cls, offset, slots in rtti.vtables:
+            if offset:
+                continue
+            for root, slot, given, basis in rules:
+                if (cls == root or root in ancestors.get(cls, ())) and slot < len(slots):
+                    fi = index.get(slots[slot])
+                    if fi is not None and source[fi] == "vmethod" and name[fi].endswith("::vf%d" % slot):
+                        name[fi], source[fi] = "%s::%s" % (klass[fi], given), "slot"
+                        hints[fi].insert(0, "named by: " + basis)
+
     dup = collections.Counter(n for n in name if n)
     for fi in range(nf):
         if name[fi] and dup[name[fi]] > 1:
@@ -1332,11 +1377,23 @@ def main():
 
     # ---- write
     os.makedirs(args.out, exist_ok=True)
+    masks = []
+    if args.mask and os.path.exists(args.mask):
+        for ln in open(args.mask, encoding="utf-8"):
+            cols = ln.rstrip("\n").split("\t")
+            if len(cols) == 2 and cols[0] and not cols[0].startswith("#"):
+                masks.append((re.compile(re.escape(cols[0]), re.I), cols[1]))
+
+    def clean(t):
+        for rx, to in masks:
+            t = rx.sub(lambda m: to.upper() if m.group().isupper() else to, t)
+        return t
+
     covered = sum(1 for m in mark if m in (1, 2))
     tabled = sum(1 for m in mark if m == 3)
     padded = sum(1 for m in mark if m == 4)
     unknown = len(text) - covered - tabled - padded
-    REAL = ("mod", "label", "getter", "deldtor", "dtor", "ctor", "import", "eh")
+    REAL = ("mod", "label", "getter", "deldtor", "dtor", "ctor", "import", "eh", "notes", "notes?", "texts", "slot")
     hinted = [False] * nf
     with open(os.path.join(args.out, "functions.tsv"), "w", encoding="utf-8") as f:
         f.write("address\tsize\tkind\tname\tsource\tclass\tused_by\tcallers\tfound\thints\n")
@@ -1347,9 +1404,9 @@ def main():
             if strings_of[fi]:
                 h.append("text: " + " | ".join(repr(x)[1:-1][:60] for x in strings_of[fi][:6]))
             hinted[fi] = bool(h)
-            f.write("%08X\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n" % (
+            f.write(clean("%08X\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n" % (
                 s, fsize[fi], kind[fi], name[fi], source[fi], klass[fi], used_by[fi], len(callers[fi]),
-                found_by.get(s, "?"), "; ".join(h).replace("\t", " ")))
+                found_by.get(s, "?"), "; ".join(h).replace("\t", " "))))
     with open(os.path.join(args.out, "classes.tsv"), "w", encoding="utf-8") as f:
         f.write("class\tbases\ttables\tslots\tfunctions\n")
         tabs = collections.defaultdict(list)
@@ -1358,20 +1415,20 @@ def main():
         per_class = collections.Counter(klass)
         for cls in sorted(known | set(per_class) - {""}):
             t = sorted(tabs.get(cls, []))
-            f.write("%s\t%s\t%s\t%s\t%d\n" % (cls, ", ".join(rtti.bases.get(cls, [])),
-                                              ", ".join("%08X@%d" % (va, off) for off, va, n in t),
-                                              ", ".join(str(n) for off, va, n in t), per_class[cls]))
+            f.write(clean("%s\t%s\t%s\t%s\t%d\n" % (cls, ", ".join(rtti.bases.get(cls, [])),
+                                                    ", ".join("%08X@%d" % (va, off) for off, va, n in t),
+                                                    ", ".join(str(n) for off, va, n in t), per_class[cls])))
     with open(os.path.join(args.out, "data.tsv"), "w", encoding="utf-8") as f:
         f.write("address\tname\n")
         for va in sorted(data_names):
-            f.write("%08X\t%s\n" % (va, data_names[va]))
+            f.write(clean("%08X\t%s\n" % (va, data_names[va])))
     safe = re.compile(r"[^A-Za-z0-9_@$?]")
     with open(os.path.join(args.out, "symbols.txt"), "w", encoding="utf-8") as f:
         for fi, s in enumerate(starts):
             if name[fi]:
-                f.write("%s 0x%08X f\n" % (safe.sub("_", name[fi].replace("::", "__")), s))
+                f.write(clean("%s 0x%08X f\n" % (safe.sub("_", name[fi].replace("::", "__")), s)))
         for va in sorted(data_names):
-            f.write("%s 0x%08X l\n" % (safe.sub("_", data_names[va].replace("::", "__")), va))
+            f.write(clean("%s 0x%08X l\n" % (safe.sub("_", data_names[va].replace("::", "__")), va)))
 
     per_kind = collections.Counter(kind)
     game = [fi for fi in range(nf) if kind[fi] == "game"]
@@ -1403,13 +1460,16 @@ def main():
         "the game's functions, %d bytes:" % gbytes,
         "  tied to a class or named: " + share(known_fn),
         "    tied to a class: " + share(tied),
-        "    with a name that says what it is (the mod's, a label, constructor, destructor, getter): " + share(real),
+        "    with a name that says what it is (the mod's table and notes, a label, the texts it holds, a named "
+        "slot, constructor, destructor, getter): " + share(real),
+        "    named only after the save field it touches: " + share([fi for fi in game if source[fi] == "field"]),
         "  no class, but every caller belongs to one class: " + share(near),
         "  none of that, hints only (texts, imports, the mod's places): " + share(only_hints),
         "  nothing: %d (%.1f%%)" % (nothing, 100.0 * nothing / max(1, len(game))),
         "  by source of the name:",
     ]
-    for k in ("mod", "label", "getter", "ctor", "dtor", "deldtor", "vmethod", "object", "member", "shared"):
+    for k in ("mod", "notes", "notes?", "texts", "slot", "field", "label", "getter", "ctor", "dtor", "deldtor",
+              "vmethod", "object", "member", "shared"):
         lines.append("    %-8s %d" % (k, counts[k]))
     lines += [
         "  of those tied to a class, to a nameless one (a singleton without a table of methods): %d" % sum(
@@ -1427,8 +1487,38 @@ def main():
         lines.append("  clash at %08X: %s (%X)" % (a, what, extra))
     for va, cname in bad_sites[:20]:
         lines.append("  not on an instruction: %08X %s" % (va, cname))
+    if masks:
+        lines.append("%d words are replaced in everything written (names that give the story away)" % len(masks))
     with open(os.path.join(args.out, "summary.txt"), "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(clean("\n".join(lines)) + "\n")
+
+    if args.cards:
+        # what a reader needs to name a function: its texts, what it calls by class, who calls it
+        with open(args.cards, "w", encoding="utf-8") as f:
+            todo = [fi for fi in game if source[fi] not in REAL]
+            todo.sort(key=lambda fi: -fsize[fi])
+            for fi in todo:
+                cc = collections.Counter()
+                for a, t in callees[fi]:
+                    ti = index.get(t)
+                    if ti is not None and ti != fi:
+                        cc[name[ti] if source[ti] in REAL else klass[ti] or ""] += 1
+                cc.pop("", None)
+                cb = collections.Counter(klass[c] for c in callers[fi] if klass[c])
+                if not (hints[fi] or strings_of[fi] or imp_of[fi] or cc):
+                    continue
+                f.write("%08X %d bytes, %d callers, %s\n" % (starts[fi], fsize[fi], len(callers[fi]),
+                                                             name[fi] or ("~" + used_by[fi] if used_by[fi] else "-")))
+                if hints[fi]:
+                    f.write("  H " + "; ".join(hints[fi])[:300] + "\n")
+                if strings_of[fi]:
+                    f.write("  S " + " | ".join(repr(x)[1:-1][:40] for x in strings_of[fi][:16]) + "\n")
+                if imp_of[fi]:
+                    f.write("  I " + ", ".join(x.split("!")[1] for x in imp_of[fi][:10]) + "\n")
+                if cc:
+                    f.write("  C " + ", ".join("%s x%d" % kv for kv in cc.most_common(8)) + "\n")
+                if cb:
+                    f.write("  B " + ", ".join("%s x%d" % kv for kv in cb.most_common(3)) + "\n")
     print("\n".join(lines))
 
 

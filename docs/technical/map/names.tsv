@@ -1,0 +1,729 @@
+address	name	basis_kind	basis
+00401310	ShutdownInReverseOrder	notes	shuts down in reverse order
+00401440	RenderFrame	notes	calls FUN_00401440 (render frame)
+00401A70	Tick	notes	the tick FUN_00401A70
+00401F50	GetMicroseconds	notes	returns microseconds for input polling
+00402870	SendMessageToObject	notes	calls the per-type handler stored at obj+0x44
+00403250	SetStateViaChangeCache	notes?	Render and sampler states pass through a change cache
+00404390	AllocateMemory	notes	The allocator FUN_00404390
+00408310	OnResourceLoaded_ByType	notes	type callback: creates CRdMesh, CRdPicture, registers scripts, byte-swaps tables
+00408BD0	WriteSaveFile	notes	the file itself is written by FUN_00408BD0
+00408C80	ReadSaveFile	notes	the file is read by FUN_00408C80
+00408D80	Sound_LoadBanks	texts	UPDATA/SOUND/BGM.XSB, SE.XSB, RCSE.XSB and their .XWB
+00409E90	NormalizeAngle	notes	normalises an angle to [-pi, pi]
+0040A1C0	SetupLoadingThread	notes	start-up only: draws the logo and presents
+0040A860	DrawLoadingThread	notes	draws the loading screen and presents, then Sleep(16)
+0040B310	LoadResourceByPath_Sync	notes	synchronous load by full path
+0040B330	LoadResourceById_Sync	notes	the game's loader, synchronous by id
+0040B850	SimulatePhysicsScene	notes	calls simulate with the frame time
+0040BE10	FlushRouteQueue	notes	Route queue flush; only sets a flag
+0040C630	RouteThread_SearchNpcRoutes	notes	NPC route search; woken at the end of each tick
+0040CC60	WaitForSetThread	notes	the game's own wait function for SetThread
+0040CC90	WakeSetThread	notes	wake SetThread
+0040CFE0	ServeCellQueue	notes?	SetThread serves a cell queue of 0x80 entries
+0040D0D0	BuildQueuedObjects	notes	SetThread builds queued objects (4096 requests)
+0040D2A0	SetThread_BuildWorldObjects	notes	builds open-world objects from a queue of 4096 requests
+0040DB00	PhysMesh_MakePath	texts	UPDATA\BG\00\00\FIELDPHY\%03d\%s, .xpm, TREEPHY, object folders
+0040ECB0	CompareStrings	notes	FUN_0040ECB0 is a strcmp, 0 = equal
+0040FCF0	BlendLayerOverSubtree	notes?	vtbl[5Ch] blends the layer over a subtree; negative blend takes it off
+00410210	SetFaceWeights	notes?	face weights are passed to virtual slot +0x68
+00410780	GetCarSeatNode	notes	gives the seat's node: driver, beside him, behind
+004113B0	StartVoiceByTextId	notes	starts the voice, chosen by the text id
+00411560	UpdateMouthOpening	notes?	Mouth: runs for 0x13 too; opening falls while no voice plays
+00412040	DetachItemFromSlot	notes	takes off the thing in a hand slot
+00412FE0	FindSkeletonNodes	texts	N_HEAD, N_NECK, N_FOOTL1 and the other bone names of a figure
+00414E50	AttachItemToSlot	notes	attaches an item to a slot at a node
+00416E80	StartMotionOnLayer	notes?	vtbl[58h] starts a motion on the layer
+00417020	CheckFootstepContact	notes?	a step sounds when a foot node comes near the ground
+004174C0	StartMotion	notes	vtbl+0x54 starts a motion
+00418210	UsesSave_RecordStart	field	save field: record start returned by the record getter
+0041A2E0	CastRayAndDealDamage	notes	cast a ray, fill a hit record and deliver it
+0041A510	CastRayAndDealDamage_Wrapper	notes	wrapper of FUN_0041A2E0
+0041B030	UsesSave_ScriptedCameraObject	field	save field: scripted camera request object pointer
+0041B5E0	IsSkippedByObjectWalks	notes?	bit 80000000h marks what the game's own walks skip
+0041EF40	Level_LoadAreaFiles	texts	%s/XOP/%02d_%02d.XOP, %s/BG/00/00/%03d/FIELD%03d.XMD, cloud models
+004213D0	RealTimeSceneTask	notes	Real-time scene CDemo task callback
+00427A90	StartRealTimeScene	notes?	one of the two functions of the real-time scene CDemo
+00427AF0	VideoTask_ShowSubtitles	notes	follows the subtitle schedule; video callback
+00428870	PlayMovie_RedirectToScene	notes	redirects most movie ids to real-time scenes
+00428F30	Menu_LoadLanguagePictures	texts	UPDATA_EU/_FR, _GE menu pictures, BTNWIDE.XPC
+004296C0	Addon_ParseDescription	texts	ADDON/LICENSE, .EDAT, TYPE, HOUSE, SUIT, NAME_EN, DESC_EN, PATH
+00429D90	RegisterAddonEntry	notes	Registration stores the CAddon entry
+0042A4A0	GetAddonSingleton	notes	CAddon singleton
+0042AB40	Addon_ScanFolder	texts	ADDON/*.*
+0042B350	FindSideMissionGiver	notes	finds the giver of mission n in SUBEVENT.PRM
+0042BB00	ScanScriptForResources	notes	walks a script without executing it, collects resources
+0042D010	IsFreePlay	notes	the game's own free play / no event test
+0042D080	SetEscortChaseMissionType	notes	stores type with a failure distance and event
+0042E280	ScriptOp_PlaceActor	notes	Script opcode 1Dh puts an actor somewhere
+0042F320	UsesSave_SecondActionMask	field	save field: second action mask
+00430660	ScriptOp_SaveResumePoint	notes?	opcode CD calls save slot; once-only list of resume points saved
+004309B0	UsesSave_EventCoreSnapshot	field	save field: event core snapshot, written at each save
+00430A10	UsesSave_EventCoreSnapshot	field	save field: event core snapshot, written at each save
+00430B20	ResolveSpeakerActor	notes	resolves the speaker's actor from the window style
+00430F20	GetActorPosition	notes?	actor 7F64h object is read for its position by it
+00432380	RunNpcTalkEvent	notes	NPC talk goes through it, finds the event by names
+004323F0	FindAndStartEvent	notes	returns -1 if the event does not exist, else starts it
+004332C0	CanSkipScriptedScene	notes?	asked before skipping a scripted scene; about 15 conditions
+00433B10	GetEventCar	notes	handler takes the car: handle at CEvent+0xC or numbered car
+00433E40	UsesSave_StoryFlagBits	field	save field: story flag bit array
+00434100	UsesSave_ActionPacketKind	field	save field: action packet kind/code
+00436450	UsesSave_ActionTalkPacket	field	save field: current action / talk packet
+004376B0	UsesSave_ScriptOpValue	field	save field: written 0x3C4C by script op at +0x80
+00438AA0	UsesSave_MusicTrackNumber	field	save field: current music track number
+00439690	UsesSave_CurrentAreaId	field	save field: current script/area id
+004399E0	UsesSave_ActionTalkPacket	field	save field: current action / talk packet
+00439C60	GetExamineSpotMessage	notes	reader of the examine spot table, answers a message number
+0043B220	OnNewMinute_TimedStoryEvents	notes	new minute: timed story events
+0043B3F0	UsesSave_SideMissionDoneChapter	field	save field: side mission chapter when done
+0043C140	RunEvent	notes	CEvent::RunEvent, returns the process slot or -1
+0043C200	DrawDistanceLabel	notes	draws the game's own "%d Yards" label
+0043C7E0	StartPartnerEvent	notes?	start flag 200000h is the partner's
+0043D270	OnScriptFlagSet_MissionsAndCompletion	notes	reacts to subevent flags and game-completed flag
+0043D400	UsesSave_ScriptSetFloat	field	save field: script-set float, default 50.0
+00440140	HandleTalkChoice	notes?	a talk starts events; the talk's choice checks shopkeeper
+004406A0	RunAreaEvent	notes	runs event 30000 + kind of LOCAL and area sections
+00440780	SkipScriptedScene	notes?	for a skipped scripted scene asks conditions then sets state
+004409B0	CheckEscortDistance	notes	checks the escort/chase distance each frame
+00441470	UsesSave_ScriptOpcodeByte	field	save field: byte set by script opcode, read by it
+00443060	UsesSave_StreamingFlagWord	field	save field: flag word with bits set by script
+00446890	InitEventSystem	notes	initialises the system, loads PROJECT.DPB and SUBEVENT.PRM
+00446AF0	StartPlaceArrivalScript	notes	starts event 30001 at every arrival
+004471A0	StartPressEvent	notes?	start flag 1000h is a press at a thing or person
+004474F0	UpdateEvents	notes	CEvent::Update each gameplay frame
+00447B50	RunScriptCommand	notes	runs every command of a script
+00448C20	CopyCommandHeader	notes?	interpreter copies each header to the stack with it
+00448F20	GetNodeChildId	notes	game's own accessor for a child id
+0044C120	UsesSave_ScriptedCameraHandle	field	save field: scripted camera request handle
+0044D520	MapWeaponClassToState	notes	maps the weapon class of the held item to a player state
+0044D710	PlayShotFlashAndSound	notes	muzzle flash and bang effect call
+0044E120	UsesSave_ChapterCounter	field	save field: chapter counter
+0044E360	UpdateResidentTalkIcon	notes?	the icon over a resident and on the map asks the talk flag
+0044EE90	UsesSave_WantedSuitDigit	field	save field: wanted/previous suit digit and variant
+0044F360	SwitchPlayerKind	notes	switches between the five playable-character kinds
+0044F620	UsesSave_PlayTimeSeconds	field	save field: play time in seconds
+0044F6C0	UsesSave_SeenIdList	field	save field: list of seen ids
+0044F6F0	UsesSave_SeenIdList	field	save field: list of seen ids
+0044F720	AddToSavedPairList	notes	pair list (add 0044f720, test 0044f760)
+0044F760	TestSavedPairList	notes	pair list (add 0044f720, test 0044f760)
+0044F7A0	UsesSave_ValueValidWithFlag100	field	save field: value valid while flag 0x100 is set
+0044F7C0	UsesSave_Episode	field	save field: episode
+0044F7D0	GetChapter	notes	s8 chapter (0044F7D0)
+0044F7E0	SetSubStep	notes	sub-step store: mov [ecx+8C60Ah],al
+0044F7F0	GetTimetableVariant	notes?	s8 timetable variant of the day at +8C60Ah
+0044F830	DeriveEpisodeFromChapter	notes	derives the episode from the chapter
+0044F9B0	IncrementSideMissionCounter	notes	side-mission counter kind 0 incremented by 0044f9b0
+0044F9E0	UsesSave_SideMissionCounters	field	save field: side-mission counters kind 0 and 1
+0044FC60	UsesSave_ResidentRecordById	field	save field: resident (NPC) record by id
+0044FCA0	UsesSave_SecondResidentRecord	field	save field: second resident record by id
+0044FCC0	UsesSave_NpcManagerTable	field	save field: table of 256 entries used by the NPC manager
+0044FE00	CarryOverProgressOnReplayLoad	notes	copies lasting things back from the game in progress
+00450460	UsesSave_AchievementCounters	field	save field: achievement/record counters by kind
+00450520	UsesSave_AchievementCounters	field	save field: achievement/record counters by kind
+004505C0	UsesSave_AchievementCounters	field	save field: achievement/record counters by kind
+00450670	UsesSave_SalaryCounter	field	save field: counter capped at 10, multiplies salary
+004506E0	UsesSave_CounterCappedAtTen	field	save field: counter capped at 10
+004508A0	UsesSave_GameFlags	field	save field: game flags
+004508D0	GetGameFlag_OpenTownField	notes?	game flags bit 1 is the scene shadow mode; 2 open town field
+004508E0	GetGameFlag_Bit4	notes	game flags: 4 (getter 004508e0)
+004508F0	GetGameFlag_Bit8000	notes	game flags: 0x8000 (getter 004508f0)
+00450900	GetGameFlag10000	notes	game flags: 0x10000 (getter 00450900)
+00450910	UsesSave_CharacterStateRecords	field	save field: character state records
+00450950	UsesSave_PerPlaceObjectState	field	save field: per-place object state
+00450A30	UsesSave_PerPlaceState	field	save field: per-place state, 8 bytes
+00450B10	UsesSave_SwitchableObjectState	field	save field: switchable object state
+00450C00	UsesSave_RemovedObjectList	field	save field: list A, objects removed/taken for good
+00450C70	AddDroppedItemPlace	notes	gives a re-pickable item a place in the game's table of 128 places
+00450CC0	UsesSave_DroppedObject	field	save field: placed/dropped object position and id
+00450CE0	FreeDroppedItemPlace	notes	frees the table place when the item leaves the world
+00450D10	UsesSave_CarriedItemCount	field	save field: game flags; item count carried
+00450DB0	UsesSave_CarriedListBackup	field	save field: backup of carried list in alternate inventory
+00450EF0	ClampStatisticsCounters	notes	statistics counters clamped by FUN_00450EF0 and FUN_004517C0
+00451450	WriteRoomLoadMask	notes	room mask CGame+99068h written by FUN_00451450
+00451690	UsesSave_CarriedItemCount	field	save field: item count carried; item lists; durability
+00451740	UsesSave_WeaponDurability	field	save field: weapon durability, carried and list 2
+004517C0	ClampStatisticsCounters_2	notes	statistics counters clamped by FUN_00450EF0 and FUN_004517C0
+00452270	GetStoryDestinationTarget	notes	returns first active target of bank 48h, the current story destination
+004524C0	SetSaveMode	notes?	what the save modes 0 to 5 of FUN_004524C0 mean; autosave request mode 6
+00452510	UsesSave_ChapterStartTime	field	save field: chapter time, rank counter, clock at chapter start
+00452570	UsesSave_SalaryCounter	field	save field: counter capped at 10, multiplies the salary
+004526D0	SetChapterAndEpisode	notes	chapter changes through it; stores episode and chapter, refreshes timetable
+00452720	SaveChapterRecord	notes	opcode CD calls FUN_00452720(slot): record of state at start of a chapter
+00452780	SetGameMode_FieldTask	notes?	game mode 7 = field task, set by FUN_00452780
+00452B40	UsesSave_ScriptedCameraRequest	field	save field: scripted camera request kind
+00452BC0	ResetForNewGame	notes	fills the save block for a new game; the reset of a new game
+00453270	UsesSave_OnceOnlyLists	field	save field: once-only lists kinds 0 to 3
+004533C0	UpdateField	notes?	the game's field function, handles action button at a car door
+004538D0	GetEnemyHealthByChapter	notes	enemy health comes from it by chapter and difficulty (balance table)
+00453A70	UsesSave_DestinationTimeWindows	field	save field: time windows of destinations
+00453CC0	UsesSave_CarriedItemCount	field	save field: item count carried (pockets)
+00453D80	UsesSave_PerPlaceObjectState	field	save field: per-place object state
+00453E40	UsesSave_PerPlaceObjectState	field	save field: per-place object state
+00453FC0	UsesSave_PerPlaceState	field	save field: per-place state, 8 bytes
+00454050	UsesSave_PerPlaceState	field	save field: per-place state, 8 bytes
+00454110	ApplyLocksToPlaceNodes	notes	writes the locks into the place's nodes, as at its beginning
+004541C0	UsesSave_SwitchableObjectState	field	save field: switchable object state
+00454260	UsesSave_SwitchableObjectState	field	save field: switchable object state
+004542C0	UsesSave_VisitedObjectList	field	save field: list of nodes already visited/used by the player
+00454370	UsesSave_NodeValueOverride	field	save field: node value override applied when the zone loads
+00454410	UsesSave_RemovedObjectList	field	save field: lists A and B of removed objects
+004544E0	UsesSave_RemovedObjectList	field	save field: lists A and B of removed objects
+004546F0	MapLogicalButtonBits	notes	gameplay maps logical bits through FUN_004546F0 (table to buttons)
+00454770	TestLogicalButton	notes?	gameplay input uses it, mapping logical bits through FUN_004546F0
+004547B0	TestLogicalButtonPress	notes	takes logical mask, returns 1 on rising edge of the button
+004548F0	LoadChapterRecord	notes	when a chapter replay record is loaded (FUN_004548F0)
+00454A30	UsesSave_GameFlags	field	save field: game flags; level kept across slot loads
+00454BE0	UsesSave_SavedZoneAndInterior	field	save field: saved zone id, interior mark, sub-zone, game flags
+00454D50	Loading_LoadPack	texts	UPDATA/LOADING
+004550A0	UsesSave_SuitDirtiness	field	save field: suit dirtiness value and dirt counters
+00455690	AccessGameFlags_A	notes?	one of the game's flag functions, constants passed to it are flag bits
+004556C0	AccessGameFlags_B	notes?	one of the game's flag functions, constants passed to it are flag bits
+004556F0	AccessGameFlags_C	notes?	one of the game's flag functions, constants passed to it are flag bits
+004557A0	UsesSave_SuitRow	field	save field: suit row and suit dirtiness
+00455BA0	StopAllWeedObjects	notes	'Stop all' of the pool of weed objects
+00455F50	Item_MakeModelPath	texts	UPDATA/CHARA/08_IT/ITM, 07_AN, model and texture names of items and animals
+00457E70	SpawnDroppedItem	notes	everything that falls out of a thing or enemy is made by it
+00459520	DrawSprite2D	notes	the game's 2D sprite draw
+0045A590	GetMessageWindowStyle	notes	speaker / window style from w0
+0045A6C0	CountMessageLines	notes	the line counter
+0045A700	FindNthRecordAfter	notes	finds the n-th record physically after id (NPC talk)
+0045A760	AddGlyphQuad	notes	every glyph quad goes through it, added to the batch
+0045A870	CopyItemNameIntoTemplate	notes	puts the item name into a message template
+0045A940	SetFirstPageTimer	notes	Mes_Open sets the first page timer (FUN_0045A940)
+0045ABF0	FlushGlyphBatch	notes	flushes the batch and binds only FONTWIDE
+0045B370	Mes_Open	notes	script line opcode 0x80 calls Mes_Open = FUN_0045B370
+0045B640	ShowTimedSubtitle	notes?	video subtitles: calls FUN_0045B640(id, time) and Mes_Draw
+0045B820	DrawByteStringText	notes	the byte-string text draw
+0045BC50	DrawByteStringText_2	notes	one of the two byte-string drawers
+0045C540	PrintFormattedText	notes	printf-style text print in the game's font
+0045C720	PrintFormattedText_2	notes?	printf-style wrapper calling vsprintf then FUN_0045B820
+0045C9F0	Mes_Draw	notes	Mes_Draw draws all 16-bit text
+0045F170	UpdateMessageWindow	notes	the message window update
+0045F610	BindMessageResources	notes	binds font atlas, button icons, backgrounds and MES data once
+00460540	GetStageNodeMap	notes?	game's own accessor the mod reads map data like
+004608C0	PlayObjectSound	notes	FUN_004608C0(obj, sound, 9) plays a sound by hand
+00461FB0	Cars_ModelFiles	texts	the OCA3xxxx.XMD and .XPC names of the cars
+00464590	LoadSaveHeaderAfterRead	notes?	after reading: header copy, statistics, cards, 'there is a save'
+00465170	LoadFromSaveImage	notes?	file image is read by FUN_00465170; load screen takes from memory
+00465270	SaveMenu_SlotText	texts	money, date and time formats of a save slot
+00465CB0	SaveMenu_SlotText	texts	money, date and time formats of a save slot
+00466ED0	SaveMenu_SlotText	texts	slot number, money, date and time formats of a save slot
+00467AF0	SaveMenu_SlotText	texts	slot number, money, date and time formats of a save slot
+00468800	UpdateGameTicks	notes?	listed as 'game ticks (FUN_00468800)'
+00469590	PlayFootstepSound	notes?	footstep sound made through it with a ground row mask
+0046A430	PlayVoiceByNumber	notes	voice file VO_%05d with the message number
+0046AC40	StartSound2D	notes?	2D play path that takes the kind from a sound table byte
+0046B050	PlayVoiceAtPlace	notes	voice is played at the place of the player who reads
+0046B0E0	StopVoice	notes	stops a voice at once
+0046B160	GetVoicePlayingState	notes	asks for the voice's state, non-zero = playing
+0046BF70	PlayMusic	notes	the music player
+0046C8E0	OnNewHour_Sound	notes?	listed among new hour handlers
+0046DE00	FadeEventSounds	notes	leaving an event fades every event sound over one second
+0046DEB0	UsesSave_CurrentMusicTrack	field	save field: current music track number
+0046EA70	UsesSave_CurrentMusicTrack	field	save field: current music track number
+0046F360	UpdateSoundPerFrame	notes	updates all of the sound layer once per frame
+00470300	GetTimeOfDay	notes?	CTimer hour, minute, second (00470300)
+00470450	IsTimeInStretch	notes	is now in [from, to), may run over midnight
+00470590	WaitForScriptTime	notes?	a script waiting for a time: runs the clock fast until reached
+004708B0	UsesSave_SavedClock	field	save field: saved clock day, hour, minute, second
+00470900	UsesSave_SavedClock	field	save field: saved clock day, hour, minute, second
+00470950	SetTimeOfDay	notes	SetTimeOfDay sets time, applies weather, refreshes NPCs
+004709F0	OnNewDay_WeatherAndResidents	notes	new day handler: weather profile, residents
+00470B10	CanClockRun	notes	test whether the clock may run; only reads
+00470B80	AdvanceClockSeconds	notes	adds seconds to the clock, carries into the day
+00470C20	UpdateClock	notes	each field frame adds frame delta and carries at 60
+00470E70	IsRaining	notes?	CWeather +1270h is not 0 while it rains (00470E70)
+00471E30	FadeToSkyRow	notes	fades the sky to a row of the game's table
+00472240	UsesSave_WeatherOverride	field	save field: weather override day, part of day, value
+00472C70	PickDailyWeatherProfile	notes	on each new day picks a weather profile at random
+00472D00	ApplyWeather	notes	applies weather type with a 4-second transition
+004734B0	OnNewHour_Weather	notes	new hour: FUN_004734B0 (weather)
+004735F0	UsesSave_WeatherOverride	field	save field: weather override day, part of day
+004740A0	UsesSave_WeatherState	field	save field: weather state bytes, type, preset, rain flag
+00474F70	WaterRecordCallback	notes	the water callback reads weight, mix and colour from a record
+00475810	Debug_PrintObjectLists	texts	ACT[%d:%03d], DELETE:%d, ACTIVE:%d, LISTNO:%d
+00478540	SetCullMode_TwoSided	notes?	parts drawn two-sided: 006E7F11 calls it, cull mode
+00478880	PlayMotionById	notes	plays a motion by number: (obj, id, blend, keep)
+00478940	SetEnemyQuaternion	notes	enemy turned by a quaternion (+78h) set by it
+00479C70	GiveResidentWeapon	notes?	game uses the weapon creation call for residents here
+0047A160	NoteEnemyYaw	notes?	for turned enemies it then only notes his yaw
+0047FDA0	DispatchAiState	notes	AI state dispatched by it through vtbl
+00480010	GetCapsule	notes?	capsule at +6D4h, negative when it has none
+00489300	HandCarToComputerDriver	notes?	driven bit removed where a car is handed to a computer driver
+0048DCF0	CanHitEnemy	notes	the hit handler asks it first; it answers no during a grip
+00491DF0	TakeDamage	notes	enemies take damage in FUN_00491DF0
+00499170	ChooseFallDeadMotion	notes?	game throws dice for one of two ways to fall dead
+0049F090	WakeHiddenEnemyOnZone	notes?	hidden enemies wake when York walks into their zone (message 277Eh)
+004A0C10	DropEnemyWeaponWhileFalling	notes?	Enemy lets go of his weapon while he falls (FUN_004A0C10)
+004AB200	SpawnNpcFromRecord	notes	Native spawn call is known: FUN_004AB200 with a record of kind 3
+004AB560	GetLoadedTimetables	notes?	+D1Ch[12] the loaded timetables (004AB560)
+004AB570	GetNpcListRecord	notes?	+D4Ch NPC_LIST.PRM records, index = resident id (004AB570)
+004ABF90	RegisterNpc_ReturnsSlot	notes?	Registry of live NPCs, 128 slots; FUN_004ABF90 returns -1 when full
+004AC110	GetNpcPartner	notes?	Partner fetched by FUN_004AC110 on the NPC manager, used unchecked
+004AE260	UsesSave_NpcManagerMode	field	save field: NPC manager mode
+004AECA0	UsesSave_CounterSelector	field	save field: small counter/selector (NPC code 004aeca0/004c0010)
+004B0050	Npc_LoadMotions	texts	UPDATA/MOTION/08_PD/%02d/*.*, UPDATA/MOTION/03_SHD/*.*, .XAM, .XNV
+004B09C0	OnNewMinute_ResidentsAndShops	notes	new minute: FUN_004B09C0 (residents, shops)
+004B0F60	UsesSave_NpcManagerTable	field	save field: table of 256 four-byte entries used by the NPC manager
+004B0F80	UsesSave_CharacterStateRecords	field	Character state records; entries 0..99 keyed (004b0f80)
+004B1560	UsesSave_CharacterStateRecords	field	save field: character state records
+004B19F0	RefreshTimetables	notes	Only the next refresh, FUN_004B19F0, rewrites the table pointers
+004B1C30	CreateResidentObjectsOnZoneLoad	notes	At every zone load FUN_004B1C30 creates an object for each resident id
+004B21B0	SetNpcManagerMode	notes	NPC manager mode (setter 004b21b0)
+004B3570	SpawnNightEnemiesByChance	notes	FUN_004B3570 makes them by chance (kind, weapon) at night in open country
+004B38D0	UsesSave_NpcManagerTable	field	save field: table of 256 four-byte entries used by the NPC manager
+004B5610	UsesSave_ScriptedCameraRequest	field	save field: scripted camera request: two floats, kind, active flag
+004B5780	UsesSave_ScriptedCameraRequest	field	save field: scripted camera request: active flag
+004B6A10	ClearResidentsAndFlushRoutes	notes	Clears the residents and flushes the route queue (FUN_004B6A10)
+004B80C0	LoadCrowdModels	texts	CNF1421.XMD, CNM0911.XMD, pack, .XAM, .XMD, .XPC
+004C0010	GetResidentTimetableBlock	notes	FUN_004C0010 block of a resident
+004C08D0	UsesSave_SecondResidentRecord	field	save field: second resident record by id
+004C08F0	UsesSave_ResidentRecordById	field	save field: resident (NPC) record by id
+004C0930	ChooseTimetableByDayOrRain	notes	FUN_004C0930 takes the day variant, or the R table when it rains
+004C18D0	GetResidentArea	notes	FUN_004C18D0 area of a resident
+004C6EC0	WeighTravelTime	notes?	FUN_004C6EC0 weighs the travel time
+004C7300	UsesSave_ResidentRecordById	field	save field: resident record by id and second resident record
+004C75A0	PickResidentTimetable	notes	FUN_004C75A0 picks the table: forced slot or day/rain variant
+004C8DE0	DrawResidentSign	notes	push "No.%03d" in the drawing of a resident's sign (004C8DE0)
+004D3780	AdvanceToNextTimetableEntry	notes?	Game goes straight on to the next entry for dummy entries (004D3780)
+004D4830	GetNpcKind_Resident	notes	vtable +A4h returns the kind (resident: mov al,1 / ret at 004D4830)
+004D8CA0	LookupPlaceNode	notes	The place lookup FUN_004D8CA0 returns -1 for a place absent from table
+004DB440	FindTimetableBlock	notes	FUN_004DB440 finds a block in a table
+004DB480	IsTimetableBlockInUse	notes	FUN_004DB480 (block in use): first record must have a place
+004DB640	GetPlaceArea	notes	FUN_004DB640 area of a place: atoi of first two characters
+004DBB20	GetTimetableEntryForTime	notes	FUN_004DBB20 returns the entry whose interval contains the time
+004DC3D0	UsesSave_ActionPacketRequestedAction	field	save field: action packet: requested action number
+004DCAD0	UsesSave_IdFromObject	field	save field: id, -1 = none (set from object +0x9F4)
+004DCED0	SitDownAtWheel	notes	Bit 8000000h raised when the player sits down at the wheel (FUN_004DCED0)
+004DCF50	GetOutOfCar_RaiseReleaseBit	notes?	What the game does when York gets out; 004DCF50 raises the bit
+004DDDB0	GetIntoCarAsDriver	notes	FUN_004DDDB0 (get in, as the driver)
+004DE1D0	GetOutOfCar	notes	The game's get-out FUN_004DE1D0 frees the car's physics
+004DE5D0	HandleWalkToCarDoorState	notes	Handler of state 38h (004DE5D0, the walk to the door and the door)
+004DEDA0	CreateHeldItemObject	notes	Weapon object made by FUN_004DEDA0(owner, item, hand, 1)
+004DEE70	Weapon_LoadModelAndNodes	texts	%s.XMD, %s.XPC, PN_SIGHT, PN_FIRE, PN_MUZZLE, NT_SLIDE
+004E3110	SyncCapsuleAfterTeleport	notes	The game's own sync after a teleport: shape swept down onto ground
+004E31F0	PutPlayerShapesAtPosition	notes	FUN_004E31F0(dy) only puts both shapes where York is
+004E3280	UpdatePlayerPhysics	notes	The player's physics FUN_004E3280 (ground, fall, collisions)
+004F2D40	SleepAndAdvanceTime	notes	Sleeping (FUN_004F2D40) adds hours * 3600, then calls SetTimeOfDay
+004F7060	UsesSave_ActionPacketAngle	field	save field: action packet: angle
+004FA400	UsesSave_BitSetWithCounter	field	save field: bit set; first setting of a bit bumps counter kind 1
+004FA790	UsesSave_ActionPacketKind	field	save field: action packet: kind/code
+004FD450	UsesSave_ItemCountStored	field	save field: item count, list 1 of 3 (stored)
+004FD540	CountSecondStorageItemsByCategory	notes	List 2 of 3 (second storage; counted per category by 004fd540)
+004FD820	SetPlayerActionFlags	notes	64-bit action flags: FUN_004FD820 set
+004FD840	ClearPlayerActionFlags	notes	64-bit action flags: FUN_004FD840 clear
+004FD860	TestPlayerActionFlags	notes	64-bit action flags: FUN_004FD860 test
+004FD890	UsesSave_ActionPacketTargetId	field	save field: action packet: target id, -1 = none
+004FD8A0	SetEquipmentSlot	notes	FUN_004FD8A0 sets an equipment slot
+004FD920	UsesSave_EquippedItemPerSlot	field	save field: equipped item per slot
+004FD970	UsesSave_SecondStorageItemCount	field	save field: item count, list 2 of 3 (second storage)
+004FD9F0	UsesSave_CarriedItemCount	field	save field: item count carried (pockets)
+004FDFB0	UsesSave_ItemObtainedBits	field	save field: bit set by item id, item ever obtained flags
+004FDFE0	UsesSave_ClipRoundsPerWeapon	field	save field: rounds in the clip per weapon item
+004FE190	TakeRoundFromClipOnShot	notes	FUN_004FE190 takes one for every shot
+004FE4D0	UsesSave_PlayableCharacterKind	field	save field: playable-character kind loaded; max health per kind
+004FE520	UsesSave_HealthPerKind	field	save field: health per character kind
+004FE590	UsesSave_ValueSetByThisFunction	field	save field: value set by 004fe590
+004FE5B0	UsesSave_PulseStaminaLimit	field	save field: pulse/stamina limit
+004FE5C0	UsesSave_PulseStaminaLimit	field	save field: pulse/stamina limit
+004FE5E0	UsesSave_PulseStaminaValue	field	save field: pulse/stamina value
+004FE670	UsesSave_HealthPerKind	field	save field: health per character kind
+004FE6C0	UsesSave_ShownHealthPerKind	field	save field: shown health per kind
+004FE6E0	UsesSave_RecoveryDelayTimer	field	save field: recovery delay timer
+004FE710	UsesSave_PulseRateMultiplier	field	save field: pulse rate multiplier per kind
+004FE730	UsesSave_PulseRateMultiplierTimer	field	save field: timer of that multiplier per kind
+004FE750	UsesSave_GaugeBSecondValue	field	save field: gauge B second value
+004FE770	UsesSave_GaugeBPerKind	field	save field: gauge B per kind, 0..100
+004FE790	UsesSave_GaugeBRateMultiplier	field	save field: gauge B rate multiplier
+004FE7B0	UsesSave_GaugeBMultiplierTimer	field	save field: gauge B multiplier timer
+004FE7D0	UsesSave_GaugeASecondValue	field	save field: gauge A second value
+004FE7F0	UsesSave_GaugeAPerKind	field	save field: gauge A per kind, 0..100
+004FE810	UsesSave_GaugeARateMultiplier	field	save field: gauge A rate multiplier
+004FE830	UsesSave_GaugeAMultiplierTimer	field	save field: gauge A multiplier timer
+004FEDE0	UsesSave_ForbiddenActionMask	field	save field: mask of actions the scenario forbids
+004FEE60	IsActionAllowed	notes	FUN_004FEE60(mask) answers whether an action is allowed
+004FEEA0	UsesSave_SecondActionMask	field	save field: second action mask
+004FEF00	UsesSave_ThirdActionMask	field	save field: third action mask
+004FEF40	ApplyRequestedMotion	notes	FUN_004FEF40 (apply the requested motion)
+004FFC40	StartScriptedRestrictedMode	notes?	Writes byte when a scripted restricted mode starts or ends
+004FFC70	EndScriptedRestrictedMode	notes?	Writes byte when a scripted restricted mode starts or ends
+004FFF40	UpdateTorchLights	notes	York's torch: two lights led along node PN_LIGHT by FUN_004FFF40
+00501780	UsesSave_ItemCountStored	field	save field: item count, list 1 of 3 (stored)
+005019B0	GiveItem	notes	The game's native give call FUN_005019B0(CGame, id, count, 1, 0, 0)
+005026B0	WalkStageCameraAreas	notes	FUN_005026B0 walks the camera areas the player stands in
+00503C60	HandleInputStateTransitions	notes	FUN_00503C60 (input to state transitions)
+00504510	UpdateStaminaAndBreath	notes	FUN_00504510 (stamina and breath)
+005079B0	UsesSave_TwoObjectHandles	field	save field: two object handles (runtime)
+00509080	UsesSave_PlayerPositionRotation	field	save field: saved player position and rotation
+005091D0	MapActionEventToState	notes	FUN_005091D0 maps action events to states with a capability check
+0050A060	UsesSave_ActionPacketClearedField	field	save field: action packet: field cleared by 0050a060
+0050B240	UsesSave_ActionTalkPacket	field	save field: current action / talk packet
+00520860	PickDefaultMotionForState	notes	FUN_00520860 picks the default motion for the state
+00522D50	HandleWalkState	notes	The walk handler FUN_00522D50 leaves the wanted motion in +0x628
+00524BF0	HandleQuickTurnState	notes	Quick turn, player state 0Bh: FUN_00524BF0 turns the heading
+00527660	UsesSave_PlayerHelperValue	field	save field: value used by 0x527660..0x527AC0 (player helper)
+00527A60	UsesSave_PlayerHelperValue	field	save field: value used by 0x527660..0x527AC0 (player helper)
+00527AC0	UsesSave_PlayerHelperValue	field	save field: value used by 0x527660..0x527AC0 (player helper)
+00528F40	SetPlayerState	notes	The state setter FUN_00528F40(player, new)
+005348D0	Player_MainStep	texts	the mod's place "player physics call" is inside; names of the hero's weapon and seat nodes
+00534C60	SelectCameraModeForState	notes	Selects camera mode from table 0x8A9980[new] through FUN_00534C60
+005354D0	RunCameraModeHandler	notes	FUN_005354D0 calls the mode handler from table 0x8A9BC8
+00535750	UpdateCamera_EaseFieldOfView	notes?	The game's camera update eases the field of view towards target
+00537270	CopyToRenderCamera	notes	FUN_00537270 copies the result to the render camera at 0xBD9648
+00537F10	UpdateCarCamera	notes	The car camera FUN_00537F10, called by the driven car's code
+0053A580	GetTargetWaistBone	notes	target's waist bone (FUN_0053A580: PM_WAIST)
+0053AFE0	UsesSave_ScriptedCameraPosition	field	save field: scripted camera request: position; one-shot flag
+0053B8B0	UpdateAimingCamera	notes	The aiming camera FUN_0053B8B0 reads the right stick
+0053D960	UpdatePushedCrate	notes?	Crates York pushes are moved by the game's code (FUN_0053D960)
+00540EA0	GetStandingPlacesBesideCar	notes	Places to stand beside a car come from FUN_00540EA0(car, out, n)
+00541760	SetCarPositionAndRotation	notes	FUN_00541760 writes position and angles and rebuilds the model pose
+00541990	StopCarSounds	notes?	FUN_0054E480 starts voices; FUN_00541990 stops them
+00543160	Car_FindNodes	texts	CarPhysics, flare, splash and seat node names
+005443B0	LayCarLevelOnGround	notes	laying it level on the ground (005443B0)
+00544AB0	HandleCarMessages	notes	The car's handler FUN_00544AB0 (message 3 parts, message 5 control)
+00547BE0	SetSubtractiveBlendMode	notes?	Blend mode 2 subtractive (REVSUBTRACT) set by FUN_00547BE0
+0054A700	TestCarMoving	notes	player states' test of whether the car moves (against 2.0)
+0054BFC0	SetCarGearRevsPitchFromSpeed	notes	FUN_0054BFC0(car, 0) sets gear, revs and pitch from the speed
+0054DD00	UsesSave_CarFuel	field	save field: car value from car object +0x11D8 (fuel)
+0054DD40	UsesSave_CarDurability	field	save field: car value from car object +0x11F4 (durability)
+0054DDB0	GetCarModelResource	notes	answers with the resource number of the car's model
+0054E2E0	LoadCarTankAndDurability	notes	the game loads tank size and durability when the player takes the wheel
+0054E480	StartCarEngineVoices	notes	starts engine voices when the voice handle is 0
+0054F000	BuildParkedCarCollisionBoxes	notes	builds a set of static boxes once when the player comes near
+005501F0	OnPlayerTakesWheel_EnablePhysics	notes?	run when player sits at wheel; sets +0x12F0 so physics is rebuilt
+00551570	UpdateCarNpcDriver	notes?	named among writers of steering field by drivers that are not the player
+00554900	SetupBoardedCarPhysics	notes	setup of the car the player gets into; copies CARSPEC record to physics
+00558820	UpdateCarInput	notes	per frame: message 1, FUN_00558820, input, effects and engine sound
+0055DED0	Car_FindTireNodes	texts	NT_R1_TIRE .. NT_L5_TIRE, N_BODY, N_CARRIER
+0055FE10	UpdatePushedCrate	notes	the update of a pushed crate
+00569360	UpdateStuckDart_Expire	notes?	stuck dart goes after seven seconds by the game's own step
+0056E6E0	StartDoorOpening	notes?	called with side and push flag when York takes the door handle
+0056EC60	UpdateLiftDoorState	notes?	lift door state +4A8h: at rest, up, waits, down
+0056F840	SwingDoubleDoorWings	notes?	both wings swing by themselves (FUN_0056F840)
+0056F9A0	UpdateInCarBillboard	notes	the in-car billboard, one of four readers of the point list
+00570FC0	CloseDoorAfterMotion	notes?	when the motion is over the door shuts by itself
+005711C0	HandleDoorMessage	notes	message kind 19h handled in FUN_005711C0
+005716E0	OnDoorHandleTaken	notes	when he takes the handle FUN_005716E0 calls the opening function
+00571EA0	InitHeavyDoorFromRecordAngle	notes?	the game reads the angle word when the door is made
+00572040	UpdateHeavyDoorPush	notes?	one of two functions of the door that is pushed and falls shut
+005722D0	UpdateHeavyDoorPushedOpen	notes?	heavy door pushed along; pushed fully it stays open for good
+005747C0	HandleLiftDoorMessage	notes	lift door answers message 46h: up, a wait, down
+005754D0	CheckIvyLockBarrierFree	notes?	a barrier counts as free when it has a record without flag 1
+0057C370	UsesSave_CounterModulo10	field	save field: small counter kept modulo 10
+0057CC90	ExplodePowderBarrel	notes	hits everything within 50 units when the fuse goes off
+0058C6F0	UpdateItemMovementSpeed	notes	computes a movement speed as distance / frameDelta for item objects
+0058D0E0	LayDownDroppedItem	notes	things that fall out are made, then laid down by FUN_0058D0E0
+0059E380	UpdateFreeBodyThing	notes?	things with a free body read their place from the body at every update
+005A2780	CheckBlowFacing	notes	asks which way the attacker faces and refuses who stands behind it
+005A48F0	MovePushedCrate	notes?	crates York pushes are moved by the game's own code
+005AACE0	UsesSave_OneShotFlag	field	save field: one-shot flag
+005B0DD0	MoveAndBobTargetIcon	notes	moves the icon and runs its bobbing
+005B1050	SetupTargetIconTexture	notes?	fetches the GOAL.XPC texture record and gives the type 0 icon its colour
+005B1120	DrawTargetBeacon	notes	draws the beacon: projects position, draws arrows from GOAL.XPC
+005B19A0	GetObjectiveIconSize	notes	the size it gives an objective's icon: 128 or 102
+005B1BD0	IsTargetShown	notes	the objective object's 'do I show' test
+005B1CB0	UpdateTargetObject	notes	the byte is written only by the object's update
+005B2E80	UsesSave_CounterModulo10	field	save field: small counter kept modulo 10
+005BF1D0	SetWaterGoneDown	notes?	record 'has gone down' sets +434h = 2 as its message 6Ch does
+005C59E0	UpdateWoodenBox	notes?	things with a free body read their place from the body at every update
+005C6E00	OfferInteractionToPlayer	notes	the door offers itself to him (kinds 45h to 4Ch)
+005C8C40	ReadThingRecordMarks	notes	reads the marks every thing has when a thing is made
+005C92C0	DispatchThingMessage	notes	hands every message on
+005CCDD0	FindAnimatedMaterials	texts	material tags SHIN, THUN, RIP1..3, UVL, UVF, UVR, SWT
+005CDE00	UsesSave_FieldTaskValue	field	save field: field-task value and two field-task flags
+005D0880	IsNativePauseState	notes	pause skips the step when FUN_005D0880 returns 1
+005D2100	UsesSave_RoomLoadMask	field	reads the room mask; save field: bit mask built from 64 slots
+005D26B0	RunFieldTask	notes	the field task, root task of game mode 7
+005D4DE0	PrepareLevelStep	notes	25-step level preparation (objects, physics, light)
+005D5B20	Sun_FindNodes	texts	SUNS, PN_SUN_CENTER, SUNLIGHT
+005D86B0	CopyEnvSettingsTable	notes	the game copies the table once
+005D8720	WriteEnvTable	notes?	a second writer of the table
+005DA8E0	StartLoadingScreenAndPrepareLevel	notes	starts loading-screen thread and loops over level preparation
+005DAAE0	DropRoom	notes?	boxes on the floor drop other rooms with FUN_005DAAE0
+005DAD10	UsesSave_FrameCounterPairs	field	save field: two pairs of frame counters, capped at 36000
+005DBD30	UsesSave_FieldTaskFlag	field	save field: field-task flag
+005DBD40	UsesSave_FieldTaskFlag	field	save field: field-task flag
+005DCA50	UsesSave_FieldTaskValue	field	save field: field-task value (seconds-like, scaled)
+005DCC60	Field_FindRoadTextures	texts	ASPHALT01..09.DDS, SITING01.DDS, WOODS.DDS
+005DD0A0	Field_LoadTile	texts	FIELD%03d_%s.XMD, FIELD.XPC, the road textures ASPHALT01..09.DDS
+005DD600	Sky_LoadModels	texts	CLOUD_ETERNITY_X0/X1, CLOUD_D, DV01 models and textures
+005DF190	ChangeLevelThroughDoor	notes	what a door calls with area, variant, entry, mode and force
+005DF5B0	LoadRoom	notes	boxes on the floor load the next rooms with it
+005DF740	StartRandomScreenFlash	notes	a flash the game starts at random intervals sets the factor to 1
+005DF8E0	UsesSave_FieldTaskFlags	field	save field: two field-task flags
+005E05C0	UsesSave_CounterModulo10	field	save field: small counter kept modulo 10
+005E10A0	UsesSave_RoomLoadMask	field	reads the room mask; save field: bit mask built from 64 slots
+005E19E0	GetNavNodePosition	notes	navigation table lookup: writes a node's position to a buffer
+005E1AE0	GetMapNodeRecord	notes	the game's own accessor for a node's record
+005E1ED0	GetNavNodeData_NoBoundsCheck	notes?	reads node[index] without bounds check; writes a position out
+005E2150	GetMapNodeType	notes	the game's own accessor for a node's type
+005E6DE0	GetMapPointEntry	notes	pointer to the map point list entry
+005E6E10	CheckStoryDestinationTable	notes?	story: destination table byte at 008BF560h is 1
+005E71A0	MarkMapPointsDirty	notes	sets bit 0x800 that triggers the map point list rebuild
+005E71B0	GetMapPointPositionAndType	notes	position and type of entry i
+005E7620	CreateObject	notes	the object factory: makes a thing by type
+005EA350	SendObjectMessageFromScript	notes?	scripts send the same door messages through FUN_005EA350
+005EB040	Field_FindRoadTextures	texts	ASPHALT02..09.DDS, SITING01.DDS, WOODS.DDS
+005EBB20	WarmUpArea	notes	warms an area up at once
+005EBB90	WarmUpArea_WithFlag	notes	warms an area up at once; has a second argument
+005EBEE0	RestoreDroppedItemsAfterLoad	notes	makes the items again from the table after a load
+005EBFC0	UpdateCellStateMachine	notes	the cell state machine is FUN_005EBFC0 (states 1..4)
+005EC6C0	Light_LoadFile	texts	UPDATA/LIGHT/%s
+005ECF90	UsesSave_StreamingFlagWord	field	save field: flag word tested by the streaming code
+005EDB20	StreamMapTiles	notes	tile streamer keeps at most four tiles loaded
+005EE3F0	DrawFixedTargetIcons	notes	the four fixed target icons; 2D draw branch
+005EF6F0	UsesSave_StreamingFlagWord	field	save field: flag word tested by the streaming code
+005EFF20	RebuildMapPointList	notes	only FUN_005EFF20 writes the list; rebuilds map points
+005F0A50	ProcessObjectQueueEntry	notes?	object queue is served through FUN_0040D0D0 which calls it
+005F0C70	ResetAndQueueLevelObjects	notes	zeroes the object pointer table and queues every level object
+005F1790	SetObjectDetailTarget	notes	asks the engine for an object's full model, target 0 = full
+005F1840	LoadAndShowNumberedCar	notes	loads and shows car N, as scripts do for reward cars
+005F19B0	UpdateStreamingResidency	notes	the residency state machine
+005F2430	StreamAroundCameraLookAt	notes?	runs every frame around the camera's look-at point
+005F5DF0	Hud_CarCockpit	texts	UPDATA/COCKPIT/CAR, clock and percent formats; the mod's 2D viewport places
+005F86E0	ChapterClear_Screen	texts	UPDATA/CLEAR, UPDATA/CLEAR/%02d, play time format
+005FB4D0	GetYorkSuitRow	notes	the game computes the suit row for York's costume
+005FB8C0	Menu_Suitcase	texts	UPDATA/MENU/SUITCASE, tie node names, price format (the mod's notes disagree about it)
+005FFE80	DrawHud_GameGate	notes?	the game's own HUD gate (the HUD function)
+006039F0	PlayDartsCallSound	notes?	darts game plays its calls as effects through it
+00603F80	UpdateDartsGame	notes	The darts game (FUN_00603F80) plays its calls as effects
+00604FA0	UsesSave_ModuleStateBlock	field	save field: block of the 0x604..0x60A module: flags, three ids, u16 values
+00606B50	Darts_Load	texts	UPDATA/MINIGAME/DARTS
+00608510	UsesSave_ModuleStateBlock	field	save field: block of the 0x604..0x60A module: flags, three ids, u16 values
+0060FB90	UsesSave_FourCounters	field	save field: four counters, incremented by 0x60FB90..0x60FF10
+0060FBD0	UsesSave_FourCounters	field	save field: four counters, incremented by 0x60FB90..0x60FF10
+0060FC00	UsesSave_FourCounters	field	save field: four counters, incremented by 0x60FB90..0x60FF10
+0060FC60	UsesSave_OptionBytes	field	save field: three option bytes of the 0x60F/0x614 module
+0060FF10	UsesSave_FourCounters	field	save field: four counters, incremented by 0x60FB90..0x60FF10
+00611E80	UsesSave_ActionPacketSubKind	field	save field: action packet: sub-kind byte
+006127B0	DrawFishingLinePiece	notes?	game's own piece of line, from ring to ring along the rod, then to the water
+00614E10	UsesSave_OptionBytes	field	save field: three option bytes of the 0x60F/0x614 module
+0061A8E0	GameOver_Screen	texts	UPDATA/GAMEOVER; the mod's place "again after a Game Over"
+0061BE90	Menu_LoadItemModels	texts	paths of weapons, items, keys and trading cards for a menu
+00627240	LoadFishModels	texts	UPDATA/CHARA/08_IT/ITM/ITM403 .. ITM407 models
+00627AB0	UpdateProfiling	notes?	the profiling (FUN_00627AB0, four places that ask for the button)
+00629620	Menu_Salary	texts	SALARY.PRM, UPDATA/MENU/MONEY
+0062E640	UsesSave_Level	field	save field: level -1..n compared by the 0x56F9A0 / 0x62E640 code
+0062EAE0	UsesSave_IndexBitMask64	field	save field: 64-bit mask per index used by the 0x62E/0x62F code
+0062EB30	UsesSave_IndexBitMask64	field	save field: 64-bit mask per index used by the 0x62E/0x62F code
+0062F000	UsesSave_IndexBitMask64	field	save field: 64-bit mask per index used by the 0x62E/0x62F code
+0062F630	HandleNpcConversation	notes?	FUN_0045A700 is used only by NPC conversations, FUN_0062F630
+0062F9B0	Menu_Shop	texts	UPDATA/MENU/SHOP, price formats; the mod's place "the shop gives what was bought"
+00633B80	CarCockpit_LoadPictures	texts	UPDATA/COCKPIT/CAR, UPDATA/SOURCE/CAR/Instruction.dds
+00637C80	PauseMenu_Main	texts	UPDATA/MENU/MAIN, UPDATA/MENU/SPECIAL, trading card pictures M_TC%03d.XPC
+00642640	UpdateTitleScreen	notes	the title screen is FUN_00642640, one function with a state number
+006474B0	UpdateToolBoxFade	notes	the fade helpers FUN_006474B0 (toolbox) and FUN_0064F130 (pause menu)
+00647730	Menu_Items	texts	UPDATA/MENU/IMG_ITEM, UPDATA/MENU/MAIN, counters %03d/%03d
+0064DA20	SetEnteredZoneBit	notes?	save field: bit mask 1<<zone set on entering a zone
+0064F130	UpdatePauseMenuFade	notes	the fade helpers FUN_006474B0 (toolbox) and FUN_0064F130 (pause menu)
+0064FA30	UsesSave_Counter	field	save field: counter (0064fa30); toggle used by 0x64FA30 / 0x650C60
+00650C60	UsesSave_Toggle	field	save field: toggle used by 0x64FA30 / 0x650C60
+006516E0	UpdatePauseMenu	notes	the pause menu FUN_006516E0 (CMenu, six pages)
+006584D0	UpdatePauseMap	notes	the pause map update FUN_006584D0
+00659B40	DrawPauseMap	notes	the pause map draw FUN_00659B40
+00662B80	TradingCard_Picture	texts	UPDATA/MENU/MAIN/IMG_TC/M_TC%03d.XPC
+006632F0	TradingCard_Picture	texts	M_TC%03d.XPC
+0066DBA0	FillEnvBlockByHourAndWeather	notes	ENV block filled from a table by hour and weather set (FUN_0066DBA0)
+0066F510	WriteTimeScale	notes?	who writes the time scale core+0x67CC8 in FUN_0066F510
+00673480	Cloth_FindParts	texts	HAIR, SKIRT, APRON, BELT, COAT, TIE01, TIE02
+00674D00	PickBloodColourEffectFolder	notes?	description from RED or GREEN folder by the region's blood colour
+00674F40	UpdateTyreEffects	notes?	constant step of 1.0 instead of frame step; FUN_00674F40 (tyre effects)
+00678FD0	SpawnEffect	notes	damage handlers pass effect numbers to the spawn function 00678FD0h
+00680070	UsesSave_ScriptedCameraRequest	field	save field: scripted camera request: floats, object pointer, vectors, position
+0068B9C0	UsesSave_ScriptedCameraRequest	field	save field: scripted camera request: two 4-float vectors
+0068D280	GetBossFightStage	notes?	stage of the fight is worked out from the share that is left
+006981D0	GetBossFightStage	notes?	stage of the fight is worked out from the share that is left
+0069F160	HealBossSelf	notes?	what he heals of himself, FUN_0069F160
+006ACAB0	BuildSaveFileImage	notes	The file image is built by FUN_006ACAB0
+006AE0C0	SaveIcon_PathByLanguage	texts	updata_eu/_xx/menu/save/save.dds for five languages
+006AF0C0	BuildLooseFilePath	notes	Files outside the index go through the path helper FUN_006AF0C0
+006AF370	ReadLooseFile	notes	FUN_006AF370 reads a loose file and unpacks XZP1 records
+006AF5B0	InflateXzp1Record	notes	FUN_006AF5B0 inflates with zlib 1.2.1
+006AFC90	GetArchivePathByNumber	notes?	+0Ch archive number, +1Ch path in the exe image, FUN_006AFC90
+006AFD60	OpenDpserialArchives	notes	DPSERIAL archives opened once with fopen and kept open (FUN_006AFD60)
+006AFE40	InflateRecord_Unused	notes?	FUN_006AFE40 and FUN_006B0510, which nothing calls; inflate room step
+006B0000	ReadArchiveRecord	notes	reads the bytes from an archive (FUN_006B0000)
+006B0240	ApplyLanguageRedirection	notes	It applies the language redirection (FUN_006B0240)
+006B0350	HashResourceName	notes	hash tables serve name lookups (hash function FUN_006B0350)
+006B0510	InflateRecord_Unused	notes?	FUN_006AFE40 and FUN_006B0510, which nothing calls; inflate room step
+006B1310	DispatchResourceRequest	notes	Dispatcher FUN_006B1310: expands directory ids, queues or mails requests
+006B1780	EvaluateInputBinding	notes	FUN_006B1780 evaluates one binding code
+006B2570	InitResourceSlots	notes	FUN_006B2570 initialises it with 0x4BD8 slots
+006B2780	LoadQueuedResource	notes?	loader thread calls FUN_006B4F20 -> FUN_006B2780 -> FUN_006B33F0
+006B2810	LoadFlbPacks_Dead	notes?	FLB packs are dead code: FUN_006B2810 has no callers
+006B2830	ReleaseResourceRef	notes	FUN_006B2830 decrements the count and sets the free flag
+006B29E0	ReleaseResourcesByTag	notes	FUN_006B29E0 releases all slots with a tag
+006B2A40	CollectFreedResources	notes	the collector FUN_006B2A40, run from the main tick
+006B2BE0	GetResourceById	notes	gives the pointer for an id, or 0 when not in memory
+006B2C70	GetResourceByNumber	notes?	loader asks for the picture by number first (through 006B2C70h)
+006B2D50	GetResourceIdByPointer	notes	FUN_006B2D50(resourceManager, pointer) gives the resource id
+006B33F0	LoadResourceIntoSlot	notes	FUN_006B33F0 is the single funnel; builds a slot after the callback succeeds
+006B3760	LoadFlbPack_Dead	notes	FLB packs, loader FUN_006B3760, are dead code
+006B3AA0	DestroyResource	notes	invokes the callback in destroy mode, frees the data and zeroes the slot
+006B3BA0	CreateLoaderThread	notes	The thread is created in FUN_006B3BA0
+006B3C00	RequestResourceSync	notes	One mailbox for synchronous resource requests (FUN_006B3C00)
+006B3CB0	SleepWaitForLoader	notes	FUN_006B3CB0 sleeps while the queue is empty; synchronous callers wait in it
+006B4DE0	LoadThreadBody	notes	The loader thread (LoadThread, body FUN_006B4DE0)
+006B4F20	ProcessLoadRequest	notes?	loader thread calls FUN_006B4F20 -> FUN_006B2780 -> FUN_006B33F0
+006B5190	ParseXpc2TexturePack	notes	XPC2 texture pack, parser FUN_006B5190
+006B5660	GetPictureTextureRecord	notes	FUN_006B5660(picture, 0, 0) gives the first texture record
+006B58D0	CreateTextureFromDds	notes	FUN_006B58D0 calls D3DXCreateTextureFromFileInMemoryEx with DDS header sizes
+006B5DE0	BindRenderTarget	notes	Binding a target (FUN_006B5DE0) sets the viewport and logical rectangle
+006B6020	BindTexture	notes	FUN_006B6020 binds exactly that texture
+006B62E0	BuildCameraMatrices	notes	FUN_006B62E0 builds the view and projection matrices
+006B6870	ProjectedToHudCoords	notes	x / w and -y / w scaled to the HUD size
+006B8080	StepAnimator	notes	the animator (obj+178h, step at 006B8080)
+006BA970	TestObjectVisibility	notes	hands the box to the test against the camera's planes
+006BAB20	DeferredDeleteObject	notes	the game's own deferred delete (FUN_006BAB20)
+006BAB80	MakeDartStuck	notes?	make one of the game's own that is stuck already (FUN_006BAB80)
+006BABF0	UpdateMatrixAndVisibilityBox	notes	0x006BABF0(object, 1, 0): the matrix and the visibility box anew
+006BB370	TestBoxAgainstCameraPlanes	notes	hands them to the test against the camera's planes, 0x006BB370
+006BB4F0	PickFrustumByVisibilityClass	notes	FUN_006BB4F0 picks the class from bits at obj+0x138
+006BCF10	BuildBoneBodies	notes	FUN_006BCF10 builds bodies tied to its bones (hair, clothes)
+006BE6E0	SetObjectModel	notes	given a model by FUN_006BE6E0(obj, model, textures, nodes, 0)
+006BEF30	MapMotionTracksToNodes	notes	builds the map of tracks to nodes again, by node name (FUN_006BEF30)
+006BF550	AdvanceMotionFrame	notes	FUN_006BF550(obj, dt) moves the frame on by dt * rate
+006C0480	PlayMotionByPointer	notes	FUN_006C0480 plays a motion given by pointer
+006C1430	UpdateModelPose	notes	0x006C1430(object, 0): the model's pose
+006C2880	AttachToModelNode	notes	FUN_006C2880 attaches a character to a named node of the car model
+006C2B70	UpdateAttachedObject	notes	FUN_006C2B70 updates an attached object
+006C3B80	GetNodeWorldMatrix	notes	FUN_006C3B80 gives a node's matrix
+006C5AE0	RegisterObject_ReturnsHandle	notes	registers an object in one of 256 list groups and gives it a handle
+006C5DA0	DeleteObject	notes	FUN_006C5DA0 deletes it; deferred during the update phase
+006C7070	DestroyFlaggedObjects	notes	destroy flagged objects FUN_006C7070
+006C7420	DispatchRenderEvent	notes	dispatches render event 0x12 (HUD and menus, FUN_006C7420)
+006C75F0	RunDeferredCallbacks	notes	deferred callbacks FUN_006C75F0
+006C7650	AllocateObjectHandle	notes	The allocator FUN_006C7650 loops for ever when all slots are taken
+006C86C0	CastRay	notes	it casts the game's ray (FUN_006C86C0)
+006C88A0	ReadCollisionHitList	notes?	second reader of the collision hit list, FUN_006C88A0
+006CA310	SummarizeGroundHits	notes	sums up what a body stands on from the list of its collision hits
+006CBD00	RecreateDeviceResources	notes	recreates the resources from the registry (FUN_006CBD00)
+006CC290	CreateD3DDevice	notes	FUN_006CC290 creates the device once
+006CC6D0	BeginSceneFrame	notes	FUN_006CC6D0 (BeginScene, state-cache reset)
+006CC8D0	EndSceneAndPresent	notes	FUN_006CC8D0 (EndScene, Present)
+006CCA80	PushRenderTarget	notes	render-target stack (push FUN_006CCA80, pop FUN_006CCB20)
+006CCB20	PopRenderTarget	notes	render-target stack (push FUN_006CCA80, pop FUN_006CCB20)
+006CCEF0	RecoverLostDevice	notes	the game's device recovery routine, FUN_006CCEF0
+006D1440	BuildOccluderBoxes_Area0	notes?	Occluders are hand-placed oriented boxes, 68 in total, only for area 0
+006D2290	RebuildSceneTargets	notes	can rebuild 12 scene targets for a new size; only caller is a dead branch
+006D32E0	RunScenePass	notes	The render frame runs the scene pass FUN_006D32E0
+006D54F0	DrawOverlayModel	notes	draws an overlay model
+006D57B0	CullAndBucketVisibleObjects	notes	Cull, LOD, bucket: visible objects, model parts into 8 draw lists
+006D6210	RebaseToCameraPosition	notes	Rebase: subtracts camera position from model matrices and lights
+006D69E0	DrawGBufferPass	notes	G-buffer pass (depth and normal) drawn by FUN_006D69E0
+006D6E70	DrawMaterialPass	notes	The material pass and translucent draws (FUN_006D6E70)
+006D7C40	DrawColourPass	notes?	Colour: FUN_006D7C40, FUN_006D6E70 into HDR target, background objects and layers
+006D85F0	FillMaterialBlock	notes	fills the material block for each draw
+006D8790	PickForwardLights	notes	Forward lighting picks three lights per model part
+006D88C0	DrawParticles_SetBlendMode	notes?	takes the blend mode of an emitter from its field +0xFC; particle batches
+006D8B50	DrawPlanarReflection	notes	Reflections: planar reflection, called twice
+006D93D0	SetReflectionClipPlane	notes?	planar reflection uses a mirrored camera and a user clip plane (FUN_006D93D0)
+006D9480	DrawSunShadowPass	notes	The sun shadow pass (FUN_006D9480, once a frame)
+006D9CD0	DrawObjectShadows	notes?	Shadows row: sun cascades, object shadows, spot shadows (second of three)
+006DA560	DrawSpotShadows	notes?	Shadows row: sun cascades, object shadows, spot shadows (third of three)
+006DB2C0	BuildWaterNormalMap	notes	global pass: three scrolled height map layers into one water normal map
+006DBF70	BuildOccluderVolume	notes	builds a volume of up to nine planes behind each occluder box
+006DC930	DrawLightBuffer	notes	Light buffer: full-screen quads, 16 lights per quad
+006DD3C0	CullVisibleObjects	notes?	Cull, LOD, bucket: FUN_006DD3C0, FUN_006D57B0
+006DD990	RecordBoundShader	notes?	The game keeps its own record of the bound shader (FUN_006DD990)
+006DFF70	PickVertexDeclaration	notes?	vertex layouts the game has declarations for and how it picks one
+006E07D0	BuildReflectionBiasMatrix	notes	Reflection bias matrix (FUN_006E07D0)
+006E0D20	SetWaterDistortionConstant_C10	notes	c10 is written by FUN_006E0D20 from the mesh draw
+006E10F0	SetSpecialMaterialSlot	notes	sets the special material slot of a draw
+006E1420	CheckSkipShadowMapRedraw	notes?	can skip the redrawing of the maps for a frame
+006E20A0	CreateShadersFromBlob	notes	creates one shader per offset
+006E22A0	BindShaderCached	notes	binds a shader variant through a cache
+006E2360	SetShaderConstants	notes	Constants are set with FUN_006E2360
+006E2640	Load2DShaders	notes	shader blobs: 2D loaded by FUN_006E2640
+006E2840	BeginQuad2D	notes	FUN_006E3360 draws a quad (FUN_006E2840 begin)
+006E28B0	FlushQuad2D	notes	draws a quad: FUN_006E28B0 flush
+006E5A70	LoadModelShaders	notes	models shaders loaded by FUN_006E5A70 (1289 shaders)
+006E7F00	SetModelPartCullMode	notes	Culling of a model part is chosen in FUN_006E7F00
+006E7FA0	LoadParticleShaders	notes	particles shaders loaded by FUN_006E7FA0
+006E82B0	DrawParticleBatches_A	notes?	Particles: instanced batches
+006E8300	DrawParticleBatches_B	notes?	Particles: instanced batches
+006E9460	RunPostProcessing	notes	Post-processing (FUN_006E9460)
+006E9790	DownsampleScene	notes	runs downsample (FUN_006E9790)
+006E9830	DownsampleScene_Second	notes	a second downsample (FUN_006E9830)
+006E98F0	BlurBloomGaussian	notes	5-tap gaussian bloom with sigma 7.0
+006E9AD0	BlurDepthOfFieldCopy	notes	3-tap gaussian for depth of field, sigma 0.5
+006E9D10	ComputeAutoExposure	notes	8-step luminance chain for automatic exposure
+006E9F60	DrawCompositeToneMap	notes	composite and tone-map quad drawn into the back buffer
+006EA5B0	BlurShadowMask	notes	Shadow-mask blur of the alpha of +0x60C8
+006EA8E0	SetToneMapVariantSwitch	notes?	fifth switch of the tone-map variant index, which the game still sets
+006EAA40	SetAliasFilterConstant_C17	notes	still sets c17 every frame (FUN_006EAA40)
+006EAB60	StepPhysics_SkipIfPaused	notes	skips the physics step when time scale is 0
+006EACE0	PickPhysicsSubsteps	notes	picks number of fixed PhysX steps from the frame delta
+006EAE20	SetPhysicsSceneTiming	notes	calls NxScene::setTiming(longest step, most steps, method)
+006F10B0	BuildPhysicsJoints	notes?	spring multipliers of type 8 are constants in the code (FUN_006F10B0)
+006F72D0	LoadMeshFile	texts	%s_%02d.xpm, %s.xpm
+006F97B0	ReleaseController	notes	releases the controller
+006F98C0	CreateController	notes	creates a controller from the game's own record
+006F9CE0	SetControllerPosition	notes	setPosition
+006F9D70	SetControllerCollision	notes	setCollision
+006F9DC0	MoveController	notes	move with active groups 1, then reportSceneChanged
+006FA1F0	GetControllerPosition	notes	getPosition
+00700650	WinMain	notes	WinMain (FUN_00700650): messages, logic, physics, rendering
+00702750	XactBankLoadingThread	notes?	Callback threads: XACT bank loading, sound stream updates, input polling
+00702890	UpdateAudioData	notes	main tick calls CAudio_Data update FUN_00702890, which walks the pool
+007039F0	TakeSoundLoadRequest	notes	Taking a request (FUN_007039F0) pops from the pool of 64
+00703AE0	GetSoundRequestsInUse	notes?	number of requests in use is at +4 (FUN_00703AE0)
+00705660	SoundStreamUpdateThread	notes?	Callback threads: XACT bank loading, sound stream updates, input polling
+00708350	CommitPolledInput	notes	commits the input mailbox before the poll
+00708910	QueryInputMask	notes	Consumers call FUN_00708910(pad, kind, mask): held, press, repeat
+00708B00	PollInput	notes	polls once per tick into a one-deep mailbox
+00709400	EvaluateSticks	notes	turns four raw axes into floats: dead zone and slew
+00709840	InputPollingThread	notes?	Callback threads: XACT bank loading, sound stream updates, input polling
+00709C40	BuildPadInputRecord	notes	builds a record of 0x6C bytes per slot from joyGetPosEx or keys
+0070A370	ApplyStickDeadZoneSlew	notes?	Sticks get dead zone and slew per poll (FUN_00709400, FUN_0070A370)
+0070AAF0	QueryActionBinding_A	notes?	action functions FUN_0070AAF0 and FUN_0070ABA0 ask for the bindings
+0070ABA0	QueryActionBinding_B	notes?	action functions FUN_0070AAF0 and FUN_0070ABA0 ask for the bindings
+0070AF50	ReadMouseMovementX	notes	reader of the mouse movement (x)
+0070B000	ReadMouseMovementY	notes	reader of the mouse movement (y)
+0070BBE0	ConvertByteOrderByFormat	notes?	converts byte order with a format string describing each record
+0070BD20	ParseXmd3Model	notes	XMD3 model, parser FUN_0070BD20
+0070DD40	RegisterScriptBuffer	notes	loader registers a script buffer in a slot table and relocates it
+0070DFE0	GetStoryFlagNumberInGroup	notes?	adds the local number to the first flag of the group
+0070E0B0	TestStoryFlag	notes	FUN_0070E0B0 / 0070E0E0 / 0070E110 test, set and clear
+0070E0E0	SetStoryFlag	notes	FUN_0070E0B0 / 0070E0E0 / 0070E110 test, set and clear
+0070E110	ClearStoryFlag	notes	FUN_0070E0B0 / 0070E0E0 / 0070E110 test, set and clear
+0070E300	StartEventScript	notes	Every story event is a DSB script started by FUN_0070E300
+0070E6C0	CompareEventGroup	notes?	group u8 is compared with the event group by 0070E6C0
+0070F640	SetProcessStateForScene	notes	sets process state 1 only if process is at least 10 frames old
+0070FAD0	SetProcessState2	notes?	Who sets process state 2 in normal play: only the uncalled FUN_0070FAD0
+0070FC00	ServeThreadRequest	notes	serve the thread's request to the core
+0070FE90	GetStoryFlagBit	notes?	pointer to story flags, one bit each (FUN_0070FE90)
+00712A20	CreateThreadWrapper	notes	All threads are created by one wrapper, FUN_00712A20
+00712B40	WaitForThreadEvent	notes?	waits for SetThread's turn finished event (FUN_00712B40)
+00712D30	ThreadEntry	notes	threads are entered through FUN_00712D30
+00713E60	PlaceXnvTablesAndBuildBodies	notes?	places the XNV tables by the count in the header
+00713FA0	BuildPhysicsBodiesFromNodes	notes	one body for each node that has shapes
+007178C0	CarryCarCollisionBoxes	notes	boxes of the car are carried by FUN_007178C0 every frame
+007184F0	UpdateObjectPhysicsBodies	notes?	reads for every object with bodies the list and the bone behind each body
+00718F00	FreeObjectPhysics	notes	frees the static boxes and physics body
+00719990	TieBodiesToBones	notes	ties the boxes to the car's bones
+0071B2A0	ClassifyBodyByNodeName	notes	Every body gets a class from the model's node name
+0071C190	UpdateEffectStep	notes?	effects take a constant step 1.0 instead of frame step
+00720050	SetVoiceGain	notes	sets a multiplier on a playing voice
+007203A0	CopySoundParamsToVoice	notes?	ten dwords FUN_007203A0 copied into the voice
+007217C0	FadeLampLightByDistance	notes	fades each lamp light out towards a largest camera distance
+00722B70	RunScriptThread	notes	core loops FUN_00722B70 (run); the script interpreter
+00722C60	DispatchBaseScriptCommand	notes	command goes to the base dispatcher (opcodes 1..0x42)
+007237C0	SkipScriptFastForward	notes	Skipping is a fast-forward: every waiting command gets zero duration
+007239A0	CheckScriptCommandCondition	notes?	command 0Bh that runs another script, and at its condition
+0072A1C0	OverrideToneValue_A	notes?	FUN_0072A1C0 / FUN_0072A380 can override single values
+0072A380	OverrideToneValue_B	notes?	FUN_0072A1C0 / FUN_0072A380 can override single values
+0072A470	UsesSave_EventCoreSnapshot	field	save field: event core snapshot, written at each save
+0072A5A0	RelocateScriptBuffer	notes	names relocated at load by FUN_0072A5A0
+0072BA00	ConstructSdCore	notes	CSdCore constructor owns XACT engine and banks
+0072CB00	UpdatePlayingCues3D	notes	every tick gives each playing cue SetMatrixCoefficients
+0072DA80	InitializeX3DAudio	notes	X3DAudioInitialize as DP.exe calls it
+0072DB80	CalculateX3DAudio	notes	X3DAudioCalculate as DP.exe calls it
+0072DCB0	ApplyXact3DOnCueStart	notes	XACT3DApply of the SDK: full X3DAudio matrix when a cue starts
+007307C0	zlib_inflate	texts	the error texts of zlib 1.2.1 inflate (incorrect data check, invalid block type)
+00732C20	ReadDdsHeader	notes?	width, height, mip count taken from the DDS header (FUN_00732C20)
+007334C0	FitSunShadowCascade	notes	The fit of one sun shadow cascade
+00737580	RefillSoundStream	notes	the refill callback FUN_00737580 is never called
+00737A80	StartSoundStream	notes	request taken by the start of a stream (FUN_00737A80)
+007380A0	StopSoundStream	notes	is given back by its stop (FUN_007380A0)
+00738E80	zlib_inflate_fast	texts	invalid distance too far back, invalid distance code, invalid literal/length code

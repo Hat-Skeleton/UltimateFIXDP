@@ -1,0 +1,3 @@
+class	slot	name	basis
+CObject	33	Init	the file holds the texts CObjectCar::Init and CObjectCar::Move; slot 33 of the object classes loads the model and finds its nodes
+CObject	41	Move	the car's slot 41 is its step of every frame (the mod's places "car control call", "car after-step call")
