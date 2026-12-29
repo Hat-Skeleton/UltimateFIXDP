@@ -22,6 +22,9 @@ How a name or a class is got (the `source` column):
     notes      named by reading what the mod's documents and sources say about this address (`notes?`: the
                role follows from them but is not stated outright)
     texts      named after the texts the function holds (file names, formats) and the mod's places inside it
+    code       named by a reading of the function's own code (the listing `--read` writes), done by a language
+               model and not checked in the game (`code?`: the reading fits, another one is possible); when the
+               function was tied to a class before, the hint `class by:` keeps how
     slot       a slot of virtual methods whose meaning is known for a whole family of classes
     field      named only after the save file field it reads or writes
     label      the function holds a text of the form Class::Method
@@ -659,6 +662,9 @@ def main():
     ap.add_argument("--slots", default=None, help="names of virtual method slots: class, slot, name, basis")
     ap.add_argument("--mask", default=None, help="words to replace in everything written: word, replacement")
     ap.add_argument("--cards", default=None, help="write a card for every function still without a telling name")
+    ap.add_argument("--read", default=None, help="write the code of functions, with names put in, for reading")
+    ap.add_argument("--read-list", default=None, help="addresses to write with --read (default: all without a telling name)")
+    ap.add_argument("--read-max", type=int, default=200, help="longer functions are written as an outline")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
@@ -920,7 +926,8 @@ def main():
         oc = owner_class(u[0] for u in uses)
         body = text[t - tlo:fend[fi] - tlo] if fend[fi] > t else b""
         is_del = fsize[fi] <= 96 and (b"\xf6\x44\x24\x08\x01" in body or b"\xf6\x45\x08\x01" in body
-                                      or b"\xf6\x44\x24\x0c\x01" in body or b"\xf6\x44\x24\x10\x01" in body)
+                                      or b"\xf6\x44\x24\x0c\x01" in body or b"\xf6\x44\x24\x10\x01" in body
+                                      or body.startswith(b"\xf6\x44\x24\x04\x01"))
         if oc is None:
             setname(fi, "shared_%08X" % t, "shared")
             hints[fi].append("in the tables of %d unrelated classes" % len(set(u[0] for u in uses)))
@@ -1347,7 +1354,14 @@ def main():
             fi = index[a]
             if source[fi] in ("mod", "import", "label"):
                 continue
+            if len(cols) > 3 and cols[2] == "read":
+                # no name: only what a reader of the code could say about it
+                hints[fi].append("read: " + cols[-1])
+                continue
             given = cols[1]
+            if source[fi] in ("vmethod", "object", "member", "shared"):
+                # the new name hides how the class was got: keep it among the hints
+                hints[fi].append("class by: %s (was %s)" % (source[fi], name[fi]))
             if klass[fi] and "::" not in given:
                 given = "%s::%s" % (klass[fi], given)
             name[fi], source[fi] = given, cols[2] if len(cols) > 3 else "notes"
@@ -1393,12 +1407,51 @@ def main():
     tabled = sum(1 for m in mark if m == 3)
     padded = sum(1 for m in mark if m == 4)
     unknown = len(text) - covered - tabled - padded
-    REAL = ("mod", "label", "getter", "deldtor", "dtor", "ctor", "import", "eh", "notes", "notes?", "texts", "slot")
+    REAL = ("mod", "label", "getter", "deldtor", "dtor", "ctor", "import", "eh", "notes", "notes?", "texts", "slot",
+            "code", "code?")
     hinted = [False] * nf
+    SHAPES = (
+        (r"ret( \S+)?", "does nothing"),
+        (r"(?:xor eax, eax|xor al, al) / ret( \S+)?", "returns 0"),
+        (r"mov (?:eax|al), (\S+) / ret(?: \S+)?", "returns the number {0}"),
+        (r"(?:mov (?:eax|ax|al)|movzx eax|movsx eax|fld), (?:dword|word|byte) ptr \[ecx(?: \+ (\S+))?\] / ret",
+         "returns the field +{0} of its object"),
+        (r"lea eax, \[ecx \+ (\S+)\] / ret", "returns the address of the member +{0} of its object"),
+        (r"mov (?:dword|word|byte) ptr \[ecx(?: \+ (\S+))?\], (\S+) / ret", "sets the field +{0} of its object to {1}"),
+        (r"mov (?:eax|al|ax), (?:dword|word|byte) ptr \[esp \+ 4\] / mov (?:dword|word|byte) ptr \[ecx(?: \+ (\S+))?\], "
+         r"(?:eax|al|ax) / ret 4", "sets the field +{0} of its object from its argument"),
+    )
+    SHAPES = tuple((re.compile(rx + "$"), txt) for rx, txt in SHAPES)
+
+    def shape(fi):
+        # what a function of one to three instructions does, said in words
+        if fsize[fi] > 16:
+            return ""
+        o = starts[fi] - tlo
+        ins = [(mn + " " + ops).strip() for _, _, mn, ops in code.md.disasm_lite(bytes(text[o:o + fsize[fi]]), starts[fi])]
+        if not ins or len(ins) > 3:
+            return ""
+        if len(ins) == 1 and ins[0].startswith("jmp 0x"):
+            t = int(ins[0][4:], 16)
+            if t in index:
+                return "only jumps to %s" % (name[index[t]] or "%08X" % t)
+            return ""
+        line = " / ".join(ins)
+        for rx, txt in SHAPES:
+            m = rx.match(line)
+            if m:
+                g = [x if x else "0" for x in m.groups()]
+                return txt.format(*[x[2:].upper() + "h" if x.startswith("0x") else x for x in g]) if g else txt
+        return ""
+
     with open(os.path.join(args.out, "functions.tsv"), "w", encoding="utf-8") as f:
         f.write("address\tsize\tkind\tname\tsource\tclass\tused_by\tcallers\tfound\thints\n")
         for fi, s in enumerate(starts):
             h = list(hints[fi])
+            if kind[fi] == "game" and source[fi] not in REAL:
+                sh = shape(fi)
+                if sh:
+                    h.append("shape: " + sh)
             if imp_of[fi]:
                 h.append("calls " + ", ".join(imp_of[fi][:8]))
             if strings_of[fi]:
@@ -1436,9 +1489,11 @@ def main():
     counts = collections.Counter(source[fi] for fi in game)
     tied = [fi for fi in game if klass[fi]]
     real = [fi for fi in game if source[fi] in REAL]
-    known_fn = [fi for fi in game if klass[fi] or source[fi] in REAL]
-    near = [fi for fi in game if not klass[fi] and source[fi] not in REAL and used_by[fi]]
-    only_hints = [fi for fi in game if not klass[fi] and source[fi] not in REAL and not used_by[fi] and hinted[fi]]
+    known_fn = [fi for fi in game if source[fi]]
+    near = [fi for fi in game if not source[fi] and used_by[fi]]
+    only_hints = [fi for fi in game if not source[fi] and not used_by[fi] and hinted[fi]]
+    said = [fi for fi in game if source[fi] not in REAL and any(h.startswith("read: ") for h in hints[fi])]
+    shaped = [fi for fi in game if source[fi] not in REAL and shape(fi)]
     nothing = len(game) - len(known_fn) - len(near) - len(only_hints)
 
     def share(fis):
@@ -1458,18 +1513,22 @@ def main():
         "%d objects; members with a known class: %d" % (len(known), len(primary), len(rtti.vtables), len(g_class),
                                                          len(o_class), len(field)),
         "the game's functions, %d bytes:" % gbytes,
-        "  tied to a class or named: " + share(known_fn),
+        "  tied to a class or named in any way: " + share(known_fn),
         "    tied to a class: " + share(tied),
         "    with a name that says what it is (the mod's table and notes, a label, the texts it holds, a named "
-        "slot, constructor, destructor, getter): " + share(real),
+        "slot, constructor, destructor, getter, a reading of its code): " + share(real),
+        "      of them named by a reading of the code: surely " + share([fi for fi in game if source[fi] == "code"])
+        + ", likely " + share([fi for fi in game if source[fi] == "code?"]),
         "    named only after the save field it touches: " + share([fi for fi in game if source[fi] == "field"]),
         "  no class, but every caller belongs to one class: " + share(near),
-        "  none of that, hints only (texts, imports, the mod's places): " + share(only_hints),
+        "  none of that, hints only (texts, imports, the mod's places, what the code does): " + share(only_hints),
         "  nothing: %d (%.1f%%)" % (nothing, 100.0 * nothing / max(1, len(game))),
+        "  without a telling name, but with its code's work said in words: read %d, one to three instructions %d"
+        % (len(said), len(shaped)),
         "  by source of the name:",
     ]
-    for k in ("mod", "notes", "notes?", "texts", "slot", "field", "label", "getter", "ctor", "dtor", "deldtor",
-              "vmethod", "object", "member", "shared"):
+    for k in ("mod", "notes", "notes?", "texts", "code", "code?", "slot", "field", "label", "getter", "ctor", "dtor",
+              "deldtor", "vmethod", "object", "member", "shared"):
         lines.append("    %-8s %d" % (k, counts[k]))
     lines += [
         "  of those tied to a class, to a nameless one (a singleton without a table of methods): %d" % sum(
@@ -1519,6 +1578,117 @@ def main():
                     f.write("  C " + ", ".join("%s x%d" % kv for kv in cc.most_common(8)) + "\n")
                 if cb:
                     f.write("  B " + ", ".join("%s x%d" % kv for kv in cb.most_common(3)) + "\n")
+    if args.read:
+        want = None
+        if args.read_list:
+            want = set()
+            for ln in open(args.read_list, encoding="utf-8"):
+                if ln.strip() and not ln.startswith("#"):
+                    want.add(int(ln.split()[0], 16))
+        owned = collections.defaultdict(list)
+        for o in range(len(text)):
+            if mark[o] == 1 and owner[o] >= 0:
+                owned[owner[o]].append(o)
+        impcall = dict(code.imp_calls)
+        impcall.update(code.imp_jumps)
+        hexnum = re.compile(r"0x[0-9a-f]+")
+        rsec = img.sec(".rdata")
+        rlo, rhi = rsec[1], rsec[1] + rsec[2]
+
+        def fname(fi):
+            return name[fi] or "fn_%08X" % starts[fi]
+
+        def listing(fi):
+            s0 = starts[fi]
+            out = []
+            for o in owned[fi]:
+                a = tlo + o
+                ins = next(code.md.disasm_lite(bytes(text[o:o + isz[o]]), a), None)
+                if ins is None:
+                    continue
+                _, _, mn, ops = ins
+                note = []
+                keep = mn in ("call", "ret", "retn")
+                if a in impcall:
+                    ops = imports[impcall[a]].split("!")[1]
+                    keep = True
+                else:
+                    def put(m):
+                        v = int(m.group(), 16)
+                        if tlo <= v < thi:
+                            if v in index:
+                                return fname(index[v])
+                            if owner[v - tlo] == fi:
+                                return "+%X" % (v - s0)
+                            return m.group()
+                        if not img.in_data(v):
+                            return m.group()
+                        if v in data_names:
+                            note.append("")
+                            return data_names[v]
+                        t = img.cstr(v)
+                        if t is not None and len(t) >= 2:
+                            note.append("")
+                            return '"%s"' % repr(t)[1:-1][:48]
+                        if rlo <= v < rhi and mn[0] == "f" and "[" in ops:
+                            try:
+                                if "qword" in ops:
+                                    note.append("%.6g" % struct.unpack_from("<d", img.d, img.off(v))[0])
+                                elif "dword" in ops:
+                                    note.append("%.6g" % struct.unpack_from("<f", img.d, img.off(v))[0])
+                            except Exception:
+                                pass
+                        return "g_%08X" % v
+                    ops = hexnum.sub(put, ops)
+                if note:
+                    keep = True
+                tail = " ".join(x for x in note if x)
+                out.append((keep, "%X %s %s%s" % (a - s0, mn, ops, "  ; " + tail if tail else "")))
+            return out
+
+        with open(args.read, "w", encoding="utf-8") as f:
+            for fi in game:
+                if want is not None:
+                    if starts[fi] not in want:
+                        continue
+                elif source[fi] in REAL:
+                    continue
+                rows = listing(fi)
+                f.write("== %08X %d bytes%s%s\n" % (starts[fi], fsize[fi], ", class " + klass[fi] if klass[fi] else
+                                                    ", used by " + used_by[fi] if used_by[fi] else "",
+                                                    ", now " + name[fi] if name[fi] else ""))
+                cs = collections.Counter(fname(c) for c in callers[fi])
+                if cs:
+                    f.write("called by %d: %s\n" % (len(cs), ", ".join(k for k, _ in cs.most_common(8))))
+                if hints[fi]:
+                    f.write("hints: " + "; ".join(hints[fi])[:400] + "\n")
+                if len(rows) <= args.read_max:
+                    for _, r in rows:
+                        f.write(r + "\n")
+                else:
+                    head = 50
+                    for _, r in rows[:head]:
+                        f.write(r + "\n")
+                    f.write("... outline of the other %d instructions (calls, texts, globals, numbers):\n" % (len(rows) - head))
+                    last, rep, shown = None, 0, 0
+                    for keep, r in rows[head:]:
+                        if not keep:
+                            continue
+                        body = r.split(" ", 1)[1]
+                        if body == last:
+                            rep += 1
+                            continue
+                        if rep:
+                            f.write("  (the same %d more times)\n" % rep)
+                        if shown >= 2 * args.read_max:
+                            f.write("  ... cut\n")
+                            rep = 0
+                            break
+                        f.write(r + "\n")
+                        last, rep, shown = body, 0, shown + 1
+                    if rep:
+                        f.write("  (the same %d more times)\n" % rep)
+                f.write("\n")
     print("\n".join(lines))
 
 
