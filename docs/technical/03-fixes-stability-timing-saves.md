@@ -209,11 +209,11 @@ Background for the whole section. The game measures a frame with `QueryPerforman
 
 - **Symptom** — at a high frame rate a dart of the dart gun flips end over end in the air (a player's recording at 150 to 200 FPS: point up, point down, up and down again within half a second).
 - **Cause** — in the step of a dart (`FUN_00569360`), two things:
-  - the pitch (+0x474) of a dart at full speed is `-atan2` of how far its tip (node 4) moved since the last frame (`0x569764`). The pitch turns the node the tip hangs on, so it moves the tip itself. At 60 FPS the flight of a frame is longer than that; at 150 to 200 FPS it is not, the pitch feeds on itself and the dart flips. A small model of the step shows it: no flip at 30 and 60 FPS, dozens of frames upside down from 120 FPS up. The ray that looks for the hit goes from the old tip to the new one, so it swings with it. The flight in slow motion (the last dart of a round, flag +0xD8 of the mini game, `FUN_00603A60`) takes the pitch from the velocity and is steady;
+  - the pitch (+0x474) of a dart at full speed is `-atan2` of how far its tip (node 4) moved since the last frame (`0x569764`). The pitch turns the node the tip hangs on, so it moves the tip itself. At 60 FPS the flight of a frame is longer than that; at 150 to 200 FPS it is not, the pitch feeds on itself and the dart flips. The formula divides by the whole length of the way, so the pitch itself never passes 45 degrees: the point swings up and down between those limits. The game's own bytes run in an emulator with a model of the tip show it: steady at 30 FPS, swings from frame to frame at 120 to 200 FPS, none with the fix. The ray that looks for the hit goes from the old tip to the new one, so it swings with it. The flight in slow motion (the last dart of a round, flag +0xD8 of the mini game, `FUN_00603A60`) takes the pitch from the velocity and is steady;
   - the turn about its own axis (+0x47C) grows by pi/10 every frame, with no delta (`fadd qword [0x777460]` at `0x5697F9`, in slow motion `0x569751`): 3 turns a second at 60 FPS, 10 at 200.
 - **Fix** — the 48 bytes at `0x569764` that take the tip's movement load the velocity instead (+0x464, +0x468 plus the fall +0x484, +0x46C) into the same places; both adds of the turn are taken out. `[Fixes] DartSpinFix=1`, switched at once. Taking out the turn alone is not enough: the dart still tumbles.
 - **Code** — `src/modules/stability.cpp` (`InstallDartSpinFix`), `kSiteDartSpin` and `kDartStraight` in `src/sites.h`.
-- **Status** — confirmed in the game by a player (Steam version, 150 to 200 FPS). Not tried on the GOG version: its addresses in `tools/gog_map.json` were worked out from the shift of the code and constants around them, not read from a GOG `DP.exe`; where they do not fit, the byte check leaves the game as it is.
+- **Status** — confirmed in the game by a player (Steam version, 150 to 200 FPS). Not run on the GOG version; its addresses in `tools/gog_map.json` were checked against the GOG `DP.exe` by `tools/gog_map.py`. Contributed by Hat-Skeleton (pull request 48, 1.0.5).
 
 ### 1.15 The flies round a dirty suit
 
@@ -221,7 +221,7 @@ Background for the whole section. The game measures a frame with `QueryPerforman
 - **Cause** — `FUN_004550A0` makes them (up to 20, one more every hour of the game), and the step of each, `FUN_004FC970`, has no frame delta: every frame a fly turns to York by 4 to 8 degrees (`0x4FC9D6`) and goes 0.5 to 1.5 units on (`0x4FCADF`). That is 60 units a second at 60 FPS and 200 at 200 FPS.
 - **Fix** — both are multiplied by the frame delta, the turn and the step alike, so a fly's circle stays as wide as it was. In a model of the step the speed is 60 units a second and the median distance from York 11 units at 30, 60, 120 and 200 FPS. `[Fixes] SuitFliesFix=1`, switched at once.
 - **Code** — `src/modules/stability.cpp` (`InstallSuitFliesFix`), `BuildThenTimesDelta` in `src/stubs.h`, `kSiteSuitFlies` in `src/sites.h`.
-- **Status** — confirmed in the game by a player (Steam version). Not tried on the GOG version: its addresses were worked out from the shift of the code around them, not read from a GOG `DP.exe`.
+- **Status** — confirmed in the game by a player (Steam version). Not run on the GOG version; its addresses were checked against the GOG `DP.exe` by `tools/gog_map.py`. Contributed by Hat-Skeleton (pull request 49, 1.0.5).
 
 ## 2. The 45 FPS problem: the missing-pad poll
 

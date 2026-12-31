@@ -32,8 +32,8 @@ _Універсальний фікс для_ **Deadly Premonition: The Director'
 One DLL in the game folder instead of DPfix, a stability fix, a map fix and a crash fix, for the Steam and GOG versions of the game (1.01b) on Windows, Steam Deck and Linux.
 No installer: press **F10** in game and everything is there. The mod also gives the game 4 GB of memory by itself (from the second start).
 
-> **Version 1.0.4.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
-> <br>Newest: soft sun shadows (experimental) and a script that remakes the game's textures and models on your PC. **Work on the fix is paused until new feedback, test results or reports of faults arrive** — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
+> **Version 1.0.5.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
+> <br>Newest: the first two fixes made by a player: darts that fly straight and flies at their proper speed at a high frame rate. **Work on the fix is paused until new feedback, test results or reports of faults arrive** — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="The new F10 menu"/>
 
@@ -150,7 +150,7 @@ port with the Xbox 360 original:
   ran out of time. A swap now counts as at 60 FPS.
 - 🎯 **Darts fly straight** — the game took a flying dart's tilt from how far
   its tip moved in a frame, and the tilt moves the tip: from about 120 FPS the
-  dart flipped end over end. It also spun by the frame, not by the time. Now it
+  dart jerked its point up and down. It also spun by the frame, not by the time. Now it
   flies point first at any frame rate. _Seen in the game (Steam)._
 - 🪰 **Flies at high FPS** — the flies round York in a dirty suit moved by the
   frame: at 200 FPS they were over three times as fast as at 60. Now they fly
@@ -216,6 +216,14 @@ port with the Xbox 360 original:
 
 ### What's new
 
+**1.0.5**
+
+- **The first fixes made by a player.** Both were written by [Hat-Skeleton](https://github.com/Hat-Skeleton) and sent to the mod's repository. Thank you! Both are on by default and change at once, without a restart. _Hat-Skeleton has seen both working in the Steam version at a high frame rate; in the GOG version nobody has run them yet, only their places in its `DP.exe` were checked._
+- **Darts fly straight** ([#48](https://github.com/LittleBitUA/UltimateFIXDP/pull/48)): from about 120 FPS a dart in flight jerked its point up and down, because the game took its tilt from how far the point had moved since the last frame, and the tilt itself moves the point. The tilt now comes from the dart's speed. The turn about its own axis, which went by the frame, is gone. **F10 → Game and world → "Darts fly straight"**, `[Fixes] DartSpinFix`.
+- **The flies round a dirty suit** ([#49](https://github.com/LittleBitUA/UltimateFIXDP/pull/49)): they moved by the frame, so at 200 FPS they were over three times as fast as at 60. They now fly as at 60 FPS at any frame rate. **F10 → Game and world → "Flies at high FPS"**, `[Fixes] SuitFliesFix`.
+- **For those who take the game apart**: a map of `DP.exe`: every function, its class and what is known about it, with a name for 7,047 of the game's 9,724 functions; most of the names come from reading the code and are leads, not facts (`docs/technical/15-executable-map.md`).
+- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
+
 **1.0.4**
 
 - **Please test.** New in this version: soft sun shadows (off by default) and a script that remakes the game's textures and models on your PC. The soft shadows' wide edge has not been seen in the game yet. Copy `savedata\dp.sav` first.
@@ -223,17 +231,6 @@ port with the Xbox 360 original:
 - **Please try again what you asked for.** Most of what players asked for has been done, but many of our answers in the issues are still without a reply. If one of these is yours, please try it in this version and tell us there whether it works: [#4](https://github.com/LittleBitUA/UltimateFIXDP/issues/4) a hole in the hotel wall at some camera angles, [#13](https://github.com/LittleBitUA/UltimateFIXDP/issues/13) a floating character (please try the same spot without the mod), [#16](https://github.com/LittleBitUA/UltimateFIXDP/issues/16) tips that vanish too soon, [#19](https://github.com/LittleBitUA/UltimateFIXDP/issues/19) the bridge that is see-through from below, [#21](https://github.com/LittleBitUA/UltimateFIXDP/issues/21) a far area that gets brighter as the camera turns, [#24](https://github.com/LittleBitUA/UltimateFIXDP/issues/24) the voice line that never ends in the third storeroom job, [#25](https://github.com/LittleBitUA/UltimateFIXDP/issues/25) the overhead camera of the storeroom job, [#28](https://github.com/LittleBitUA/UltimateFIXDP/issues/28) the brightness of the objective's light pillar, [#29](https://github.com/LittleBitUA/UltimateFIXDP/issues/29) the jingle cut off after a race, [#34](https://github.com/LittleBitUA/UltimateFIXDP/issues/34) a diagonal line across the picture, [#38](https://github.com/LittleBitUA/UltimateFIXDP/issues/38) the car's handling, [#39](https://github.com/LittleBitUA/UltimateFIXDP/issues/39) shadows that crawl as the camera moves, [#41](https://github.com/LittleBitUA/UltimateFIXDP/issues/41) the colour of the spray when a shadow is hit, [#43](https://github.com/LittleBitUA/UltimateFIXDP/issues/43) and [#45](https://github.com/LittleBitUA/UltimateFIXDP/issues/45) the crashes in the collision code, [#44](https://github.com/LittleBitUA/UltimateFIXDP/issues/44) the right stick of a DualSense through Steam, [#46](https://github.com/LittleBitUA/UltimateFIXDP/issues/46) the jerky run animation, [#47](https://github.com/LittleBitUA/UltimateFIXDP/issues/47) the picture drawn into a smaller rectangle. One line and `UltimateFix\ufx.log` are enough.
 - **Soft sun shadows** (_experimental_): **F10 → Game and world → Experimental → "Soft sun shadows"** (16 or 36 taps) and **"Soft shadow edge width"** under it. The game smooths the edge of a sun shadow over about one pixel of its shadow map: hard, and stair-stepped where the map is coarse. The mod makes the edge about 9, 18 or 36 cm wide near the camera (with "Steady sun shadows" on; with the game's own fit of the shadow maps the width is another), and far shadows stay as sharp as the game's. Both rows change at once; the option costs the video card time, the more the higher the 3D resolution. It is a look the game never had, not a console restoration. _The first build ran on the author's PC with no fault, but its edge was too narrow to see; the wide edge of this version has not run in the game yet._ What helps: is the edge softer, are there dark specks or stripes on lit ground, slopes and walls, does grain show on the edge.
 - **All textures and the characters' models, remade on your PC**: `tools/remaster.py` in the mod's repository (with `remaster.bat`; for a Windows PC with an NVIDIA card) enlarges the game's textures with a neural network and refines the characters' models, in nine parts that can be made one at a time, and writes each part as a mod made from your own copy of the game. Nothing of the game is distributed; how to use it is in [tools/README.md](https://github.com/LittleBitUA/UltimateFIXDP/blob/main/tools/README.md). _On the author's RTX 5070 four parts were made (the hero, weapons, cars, the open world); in the game the hero's textures and the hero's refined model were seen, the rest not yet._
-- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
-
-**1.0.3**
-
-- **Please test.** Everything new in this version was made from the game's code and files and tested only outside the game: **none of it has been seen in the game yet.** The three new switches are off by default; they are in **F10 → Game and world → Experimental** and need a restart of the game. Copy `savedata\dp.sav` first.
-- **Clothes physics in real time** (_experimental_): coat tails, tie and hair move by a physics of their own, and in free play it takes one step of 1/30 second for every frame shown. At 30 frames a second that is real time, at 60 twice as fast as the hero himself, at 120 four times. The switch gives it the frame's real length; cars and the rest of the world's physics are not touched. _The cause is worked out from the game's code; how the cloth looks with the switch has not been seen in the game yet._ A comparison "off / on" at 60 frames a second or more would help a lot.
-- **Fixes of the game's scripts** (_experimental_): four slips of the game's authors in the event scripts are corrected in memory, the game's files are not changed. Side mission 2 hands over the promised trading card also when its last talk is held on a sofa; the destination marks come back to the map after 10 seconds, as meant; three paintings of the gallery show the common remark their neighbours show; in the talks with six residents in a car the game finds the gesture for an angry answer. _Found by reading the scripts, not checked in the game yet._
-- **Residents' timetable: misspelt action names** (_experimental_): in 34 rows of the timetables the action's name has a typing slip (`idirng`, `shoping`, `relaxr`...), the game finds no such action and the resident is left with nothing to do for that time. With the switch the mod looks the action up under the name as the other rows spell it. _Found by reading the game's tables, not checked in the game yet._
-- **The game's 3D models can be changed**: `tools/xmd.py` turns a model into an OBJ file for Blender and puts the changed shape back; the changed model goes into a mod under the game's own file name. A mod's model is looked over by the mod first: a damaged one is not taken, and the game loads its own. _In the game so far: the hero's model refined by `xmd.py smooth` (sixteen times the triangles) was loaded and drawn; a model edited in Blender has not run yet._
-- **The physics of coat, tie and hair can be tuned**: the `.XNV` file that lies beside a model is decoded; `tools/xnv.py` shows it and writes a changed copy (weight, springs, joint limits). Such a file from a mod is looked over too before the game gets it. _Not checked in the game yet._
-- **For those who take the game apart**: the format of the models and of the physics file (`docs/technical/14-models.md`); a cross-check of all 617 scripts of the game against each other and against its tables: the slips found, the unused content (`docs/technical/12-event-scripts.md`, section 14).
 - **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
 
 Earlier versions: [CHANGELOG.md](CHANGELOG.md). The Releases page keeps only the newest version.
@@ -298,6 +295,8 @@ The code is our own (MIT). The ideas, facts and addresses came from earlier comm
 | **Fix** (texture mod, shipped with the mod) | Darkanioid1997 | The smoke texture of the prologue and the Greenvale signs, from the Xbox 360 version; the finding that the PC port uses a black texture for the smoke |
 | **[AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR)** | AMD | The RCAS formula of the adaptive sharpening, written in our own HLSL (MIT) |
 
+🛠️ **Contributors:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: the darts and the flies at a high frame rate (1.0.5).
+
 🧪 **Testers:** **Gold flin**, **Tree Fan** and **EliParker**. Thank you for playing the unfinished builds and reporting everything that broke.
 
 ### 🤖 Who did what: Claude and Dmytro
@@ -305,7 +304,7 @@ The code is our own (MIT). The ideas, facts and addresses came from earlier comm
 Someone wrote to us: *"Claude, fix Deadly Premonition, make no mistakes."* So here it is, honestly.
 
 **Claude** (Anthropic's AI model, working in Claude Code):
-- wrote the mod's code: the patches and assembly stubs, the F10 menu, the updater, the checks that compare every patch with the real `DP.exe`. Every commit in this repository is co-authored by Claude;
+- wrote the mod's code: the patches and assembly stubs, the F10 menu, the updater, the checks that compare every patch with the real `DP.exe`. Every commit in this repository is co-authored by Claude, except those sent by contributors;
 - read the decompiled game code and the bytes of `DP.exe`, looked for the causes of the bugs and the addresses to fix them at, and carried ideas from the projects above over into our own code;
 - wrote the README, the release notes and the website, packs the test builds and the releases, and since 0.8 publishes fixes for reported issues and answers in the issues, under the rules Dmytro set;
 - **cannot run the game.** Claude has never seen a frame of it live: everything was written blind, from code, logs and screenshots;
@@ -445,8 +444,8 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 Одна DLL у теці гри замість DPfix, фіксу стабільності, фіксу мапи й фіксу вильотів, для версій гри зі Steam і GOG (1.01b) на Windows, Steam Deck і Linux.
 Без інсталятора: натисніть **F10** у грі, і все там. Мод також сам дає грі 4 ГБ пам'яті (з другого запуску).
 
-> **Версія 1.0.4.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
-> <br>Найновіше: м'які тіні сонця (експериментально) і скрипт, що переробляє текстури й моделі гри на вашому ПК. **Роботу над фіксом призупинено, доки не з'являться нові відгуки, результати тестів або повідомлення про помилки** — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
+> **Версія 1.0.5.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
+> <br>Найновіше: перші два виправлення від гравця: на високому FPS дротики летять рівно, а мухи — з належною швидкістю. **Роботу над фіксом призупинено, доки не з'являться нові відгуки, результати тестів або повідомлення про помилки** — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="Нове меню F10"/>
 
@@ -561,6 +560,13 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 - 🕹️ **QTE на високому FPS** — QTE «розхитування» множило рух стіка на час
   кадру, тож на 180 FPS кожне перемикання A↔D рахувалось на третину і час
   вичерпувався. Тепер перемикання рахується, як на 60 FPS.
+- 🎯 **Дротики летять рівно** — гра рахувала нахил дротика за рухом його вістря
+  від кадру до кадру, а нахил рухає вістря: приблизно від 120 FPS дротик
+  смикався в польоті. Тепер він летить вістрям уперед на будь-якому FPS.
+  _Бачили в грі (Steam)._
+- 🪰 **Мухи на високому FPS** — мухи довкола Йорка в брудному костюмі рухалися
+  за кадрами: на 200 FPS утричі швидше, ніж на 60. Тепер вони літають як на
+  60 FPS. _Бачили в грі (Steam)._
 - 🧠 **2 ГБ пам'яті** — гра 32-бітна і бачить лише 2 ГБ; великий масштаб
   рендеру їх вичерпує. Мод сам ставить `DP.exe` прапор 4 ГБ (з наступного
   запуску, оригінал лишається як `DP.exe.bak`).
@@ -620,6 +626,14 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 
 ### Що нового
 
+**1.0.5**
+
+- **Перші виправлення від гравця.** Автор обох: [Hat-Skeleton](https://github.com/Hat-Skeleton). Дякуємо! Обидва типово ввімкнені й змінюються одразу, без перезапуску. _Hat-Skeleton підтверджує, що обидва працюють у версії Steam на високому FPS; у версії GOG їх ще ніхто не запускав, перевірено лише їхні місця в її `DP.exe`._
+- **Дротики летять рівно** ([#48](https://github.com/LittleBitUA/UltimateFIXDP/pull/48)): приблизно від 120 FPS дротик у польоті смикався вістрям угору й униз, бо гра рахувала його нахил за тим, наскільки вістря зсунулося від минулого кадру, а нахил сам рухає вістря. Тепер нахил береться зі швидкості дротика. Обертання навколо осі, яке йшло за кадрами, прибрано. **F10 → Гра і світ → «Дротики летять рівно»**, `[Fixes] DartSpinFix`.
+- **Мухи довкола брудного костюма** ([#49](https://github.com/LittleBitUA/UltimateFIXDP/pull/49)): вони рухалися за кадрами, тож на 200 FPS були втричі швидші, ніж на 60. Тепер на будь-якому FPS вони літають як на 60. **F10 → Гра і світ → «Мухи на високому FPS»**, `[Fixes] SuitFliesFix`.
+- **Для тих, хто розбирає гру**: мапа `DP.exe`: кожна функція, її клас і що про неї відомо, з назвами для 7047 із 9724 функцій гри; більшість назв дало читання коду, це підказки, а не факти (`docs/technical/15-executable-map.md`).
+- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
+
 **1.0.4**
 
 - **Просимо протестувати.** Нове в цій версії: м'які тіні сонця (типово вимкнено) і скрипт, що переробляє текстури й моделі гри на вашому ПК. Широкий край м'яких тіней у грі ще не бачили. Спершу зробіть копію `savedata\dp.sav`.
@@ -627,17 +641,6 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 - **Перевірте, будь ласка, ще раз те, про що просили.** Більшість прохань гравців виконано, але багато наших відповідей у зверненнях лишилися без відповіді. Якщо це ваше звернення, спробуйте в цій версії й напишіть там, чи працює: [#4](https://github.com/LittleBitUA/UltimateFIXDP/issues/4) дірка в стіні готелю під певним кутом камери, [#13](https://github.com/LittleBitUA/UltimateFIXDP/issues/13) персонаж, що висить у повітрі (спробуйте те саме місце без мода), [#16](https://github.com/LittleBitUA/UltimateFIXDP/issues/16) підказки, що зникають надто швидко, [#19](https://github.com/LittleBitUA/UltimateFIXDP/issues/19) міст, прозорий знизу, [#21](https://github.com/LittleBitUA/UltimateFIXDP/issues/21) далека ділянка, що світлішає при повороті камери, [#24](https://github.com/LittleBitUA/UltimateFIXDP/issues/24) репліка, що не закінчується, у третьому завданні на складі, [#25](https://github.com/LittleBitUA/UltimateFIXDP/issues/25) камера згори в завданні на складі, [#28](https://github.com/LittleBitUA/UltimateFIXDP/issues/28) яскравість світлового стовпа цілі, [#29](https://github.com/LittleBitUA/UltimateFIXDP/issues/29) мелодія, що обривається після перегонів, [#34](https://github.com/LittleBitUA/UltimateFIXDP/issues/34) діагональна лінія через картинку, [#38](https://github.com/LittleBitUA/UltimateFIXDP/issues/38) керування автомобілем, [#39](https://github.com/LittleBitUA/UltimateFIXDP/issues/39) тіні, що повзуть за камерою, [#41](https://github.com/LittleBitUA/UltimateFIXDP/issues/41) колір бризок від влучання в тінь, [#43](https://github.com/LittleBitUA/UltimateFIXDP/issues/43) і [#45](https://github.com/LittleBitUA/UltimateFIXDP/issues/45) вильоти в коді колізії, [#44](https://github.com/LittleBitUA/UltimateFIXDP/issues/44) правий стік DualSense через Steam, [#46](https://github.com/LittleBitUA/UltimateFIXDP/issues/46) смикана анімація бігу, [#47](https://github.com/LittleBitUA/UltimateFIXDP/issues/47) картинка, намальована в меншому прямокутнику. Досить одного рядка і файла `UltimateFix\ufx.log`.
 - **М'які тіні сонця** (_експериментально_): **F10 → Гра і світ → Експериментальне → «М'які тіні сонця»** (16 або 36 відліків) і **«Ширина краю м'яких тіней»** під ним. Гра згладжує край тіні сонця приблизно на один піксель мапи тіней: він жорсткий, а де мапа груба — «сходинками». Мод робить край приблизно 9, 18 або 36 см завширшки біля камери (зі «Стабільними тінями сонця»; з ігровою підгонкою мап тіней ширина інша), а далекі тіні лишаються чіткими, як у грі. Обидва рядки змінюються одразу; опція коштує часу відеокарти, і то більше, що вища роздільність 3D. Це вигляд, якого в грі не було, не відновлення з консолі. _Перша збірка пропрацювала на ПК автора без збоїв, але її край був надто вузький, щоб його побачити; широкий край цієї версії в грі ще не запускали._ Що допоможе: чи край м'якший, чи немає темних цяток або смуг на освітленій землі, схилах і стінах, чи видно зерно на краю.
 - **Усі текстури й моделі персонажів, перероблені на вашому ПК**: `tools/remaster.py` у репозиторії мода (разом із `remaster.bat`; для ПК з Windows і відеокартою NVIDIA) збільшує текстури гри нейромережею й подрібнює моделі персонажів, дев'ятьма частинами, які можна робити по одній, і записує кожну частину як мод із вашої власної копії гри. Нічого з гри не поширюється; як користуватися, написано в [tools/README.md](https://github.com/LittleBitUA/UltimateFIXDP/blob/main/tools/README.md). _На RTX 5070 автора зроблено чотири частини (герой, зброя, автомобілі, відкритий світ); у грі бачили текстури героя та його подрібнену модель, решту ще ні._
-- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
-
-**1.0.3**
-
-- **Просимо протестувати.** Усе нове в цій версії зроблено за кодом і файлами гри та перевірено лише поза грою: **у грі нічого з цього ще не бачили.** Три нові перемикачі вимкнено за замовчуванням; вони у **F10 → Гра і світ → Експериментальне** і потребують перезапуску гри. Спершу зробіть копію `savedata\dp.sav`.
-- **Фізика одягу за реальним часом** (_експериментально_): поли плаща, краватка й волосся рухаються окремою фізикою, і у вільній грі вона робить один крок 1/30 секунди на кожен показаний кадр. На 30 к/с це реальний час, на 60 — удвічі швидше за самого героя, на 120 — учетверо. Перемикач дає їй справжню тривалість кадру; автомобілів і решти фізики світу він не зачіпає. _Причину виведено з коду гри; як тканина виглядає з перемикачем, у грі ще не бачили._ Будемо вдячні за порівняння «вимкнено / увімкнено» на 60 к/с і більше.
-- **Виправлення сценаріїв гри** (_експериментально_): чотири описки авторів гри у сценаріях подій виправляються в пам'яті, файли гри не змінюються. Побічне завдання №2 дає обіцяну колекційну картку й тоді, коли остання розмова відбувається на дивані; мітки місць призначення повертаються на мапу за 10 секунд, як і задумано; три картини в галереї показують спільну репліку, яку показують сусідні; у розмовах із шістьма жителями в автомобілі гра знаходить жест сердитої відповіді. _Знайдено читанням сценаріїв, у грі ще не перевірено._
-- **Розклад жителів: описки в назвах дій** (_експериментально_): у 34 рядках розкладів назву дії записано з опискою (`idirng`, `shoping`, `relaxr`…), гра такої дії не знаходить, і житель лишається без заняття на цей час. З перемикачем мод шукає дію під назвою, як її записано в інших рядках. _Знайдено читанням таблиць гри, у грі ще не перевірено._
-- **3D-моделі гри можна змінювати**: `tools/xmd.py` перетворює модель на файл OBJ для Blender і вкладає змінену форму назад; змінену модель кладуть у мод під іменем файлу гри. Модель із мода мод спершу перевіряє: пошкоджену не візьме, і гра завантажить свою. _У грі поки що: модель героя, подрібнену `xmd.py smooth` (у 16 разів більше трикутників), гра завантажила й намалювала; модель, змінену в Blender, ще не запускали._
-- **Фізику плаща, краватки й волосся можна налаштовувати**: файл `.XNV`, що лежить поруч із моделлю, розібрано; `tools/xnv.py` показує його й записує змінену копію (вага, пружини, межі шарнірів). Такий файл із мода теж перевіряється, перш ніж його отримає гра. _У грі ще не перевірено._
-- **Для тих, хто розбирає гру**: формат моделей і файлу фізики (`docs/technical/14-models.md`); звірка всіх 617 сценаріїв гри між собою та з її таблицями: знайдені описки, невикористаний вміст (`docs/technical/12-event-scripts.md`, розділ 14).
 - **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
 
 Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md). На сторінці Releases лежить лише найновіша версія.
@@ -702,6 +705,8 @@ _Те саме в приміщенні: `/go` і `/all` приводять гр�
 | **Fix** (текстурний мод, іде разом із модом) | Darkanioid1997 | Текстура диму прологу й вивіски Greenvale з версії для Xbox 360; знахідка, що комп'ютерна версія малює дим чорною текстурою |
 | **[AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR)** | AMD | Формула RCAS для адаптивної різкості, переписана нашим власним HLSL (MIT) |
 
+🛠️ **Учасники:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: дротики й мухи на високому FPS (1.0.5).
+
 🧪 **Тестувальники:** **Gold flin**, **Tree Fan** і **EliParker**. Дякуємо, що грали в недороблені збірки й повідомляли про все, що ламалось.
 
 ### 🤖 Хто що робив: Claude і Dmytro
@@ -709,7 +714,7 @@ _Те саме в приміщенні: `/go` і `/all` приводять гр�
 Нам написали: *«Claude, fix Deadly Premonition, make no mistakes»*. Тож чесно.
 
 **Claude** (ШІ-модель Anthropic, працює в Claude Code):
-- написав код мода: правки й асемблерні вставки, меню F10, оновлювач, перевірки, які звіряють кожну правку зі справжнім `DP.exe`. Кожен коміт у цьому репозиторії має Claude як співавтора;
+- написав код мода: правки й асемблерні вставки, меню F10, оновлювач, перевірки, які звіряють кожну правку зі справжнім `DP.exe`. Кожен коміт у цьому репозиторії, крім надісланих учасниками, має Claude як співавтора;
 - читав декомпільований код гри й байти `DP.exe`, шукав причини багів і адреси, де їх виправити, переносив ідеї з проєктів вище у власний код;
 - написав README, описи релізів і сайт, пакує тестові збірки й релізи, а від 0.8 сам публікує виправлення за зверненнями гравців і відповідає в issues, за правилами, які встановив Dmytro;
 - **не може запустити гру.** Claude жодного разу не бачив її наживо: усе написано наосліп, з коду, логів і скриншотів;
