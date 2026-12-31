@@ -45,6 +45,7 @@ struct Config {
     int fogFix;              // smoke volumes are kept out of the G-buffer (the black hole in the prologue doorways)
     int qteFix;              // the stick-waggle QTE counts a swap as at 60 FPS (restart needed)
     int dartSpinFix;         // a dart in flight points where it flies: no tumbling above 60 FPS, no spin about its own axis
+    int suitFliesFix;        // the flies round a dirty suit fly by time, as at 60 FPS
     int checkUpdates;        // ask GitHub for a newer release at the start (F9 on the start card / About page updates)
     int autoLargeAddress;    // the mod gives DP.exe the 4 GB flag itself (from the next start)
     int fasterLoading;       // the loader thread waits 1 ms instead of 16 between requests

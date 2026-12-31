@@ -22,6 +22,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x5E19E
    - [1.12 The waggle QTE gauge](#112-the-waggle-qte-gauge)
    - [1.13 x87 precision kept at 24 bits (PinFpu)](#113-x87-precision-kept-at-24-bits-pinfpu)
    - [1.14 The tumbling dart](#114-the-tumbling-dart)
+   - [1.15 The flies round a dirty suit](#115-the-flies-round-a-dirty-suit)
 2. [The 45 FPS problem: the missing-pad poll](#2-the-45-fps-problem-the-missing-pad-poll)
    - [2.1 ThrottleMissingPad](#21-throttlemissingpad)
    - [2.2 PadPollThread](#22-padpollthread)
@@ -213,6 +214,14 @@ Background for the whole section. The game measures a frame with `QueryPerforman
 - **Fix** — the 48 bytes at `0x569764` that take the tip's movement load the velocity instead (+0x464, +0x468 plus the fall +0x484, +0x46C) into the same places; both adds of the turn are taken out. `[Fixes] DartSpinFix=1`, switched at once. Taking out the turn alone is not enough: the dart still tumbles.
 - **Code** — `src/modules/stability.cpp` (`InstallDartSpinFix`), `kSiteDartSpin` and `kDartStraight` in `src/sites.h`.
 - **Status** — confirmed in the game by a player (Steam version, 150 to 200 FPS). Not tried on the GOG version: its addresses in `tools/gog_map.json` were worked out from the shift of the code and constants around them, not read from a GOG `DP.exe`; where they do not fit, the byte check leaves the game as it is.
+
+### 1.15 The flies round a dirty suit
+
+- **Symptom** — the flies that come when the suit's dirtiness is at 100 rush at a high frame rate.
+- **Cause** — `FUN_004550A0` makes them (up to 20, one more every hour of the game), and the step of each, `FUN_004FC970`, has no frame delta: every frame a fly turns to York by 4 to 8 degrees (`0x4FC9D6`) and goes 0.5 to 1.5 units on (`0x4FCADF`). That is 60 units a second at 60 FPS and 200 at 200 FPS.
+- **Fix** — both are multiplied by the frame delta, the turn and the step alike, so a fly's circle stays as wide as it was. In a model of the step the speed is 60 units a second and the median distance from York 11 units at 30, 60, 120 and 200 FPS. `[Fixes] SuitFliesFix=1`, switched at once.
+- **Code** — `src/modules/stability.cpp` (`InstallSuitFliesFix`), `BuildThenTimesDelta` in `src/stubs.h`, `kSiteSuitFlies` in `src/sites.h`.
+- **Status** — confirmed in the game by a player (Steam version). Not tried on the GOG version: its addresses were worked out from the shift of the code around them, not read from a GOG `DP.exe`.
 
 ## 2. The 45 FPS problem: the missing-pad poll
 
@@ -599,6 +608,7 @@ These change no game behaviour. They are listed because they are how several fix
 | 1.12 Waggle QTE gauge | `[Fixes] QteFix` | 1 | not confirmed |
 | 1.13 x87 precision at 24 bits | `[Fixes] PinFpu` | 1 | not confirmed |
 | 1.14 The tumbling dart | `[Fixes] DartSpinFix` | 1 | confirmed (Steam) |
+| 1.15 Flies round a dirty suit | `[Fixes] SuitFliesFix` | 1 | confirmed (Steam) |
 | 2.1 Missing-pad throttle | `[Input] ThrottleMissingPad` | 1 | confirmed |
 | 2.2 Missing-pad worker thread | `[Input] PadPollThread` | 1 | not confirmed |
 | 2.3 Only pad slot 0 | `[Input] OnlyFirstPad` | 1 | not confirmed |

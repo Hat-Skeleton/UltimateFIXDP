@@ -773,6 +773,16 @@ inline size_t BuildLockOnHeightStub(uint8_t* out, uint32_t outVa, uint32_t heigh
     return (size_t)(p - out);
 }
 
+// Called in place of an x87 instruction of 6 bytes with a constant in memory (kSiteSuitFlies): does it, then st0 x the frame delta.
+// <the instruction> / fmul dword [delta] / ret. No register and no flag changes.
+inline size_t BuildThenTimesDelta(uint8_t* out, const uint8_t* instruction, uint32_t deltaVa) {
+    uint8_t* p = out;
+    for (int i = 0; i < 6; ++i) *p++ = instruction[i];
+    *p++ = 0xD8; *p++ = 0x0D; StubPut32(p, deltaVa);  // fmul dword [delta]
+    *p++ = 0xC3;                                      // ret
+    return (size_t)(p - out);
+}
+
 inline size_t BuildQteGaugeStub(uint8_t* out, uint32_t deltaVa) {
     uint8_t* p = out;
     *p++ = 0xD9; *p++ = 0x05; StubPut32(p, deltaVa);  // fld dword [delta]
