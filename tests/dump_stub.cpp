@@ -384,6 +384,13 @@ int main(int argc, char** argv) {
               q[10] == 0xDA && q[11] == 0xC1 && q[12] == 0xDD && q[13] == 0xD9 && q[14] == 0xDE && q[15] == 0xC9 && q[16] == 0xC3, "qte", "stub bytes");
         Check(Rd32(kSiteQteGauge.bytes + 2) == 0x14AFFE0, "qte", "the site multiplies by the frame delta");
     }
+    // the flies: the site's own instruction, then x the frame delta
+    for (const SiteDef& s : kSiteSuitFlies) {
+        uint8_t f[16];
+        const size_t n = BuildThenTimesDelta(f, s.bytes, 0x14AFFE0);
+        Check(s.len == 6 && s.bytes[1] == 0x05 && (s.bytes[0] == 0xDD || s.bytes[0] == 0xDC), s.name, "one x87 instruction with a double");
+        Check(n == 13 && memcmp(f, s.bytes, 6) == 0 && f[6] == 0xD8 && f[7] == 0x0D && Rd32(f + 8) == 0x14AFFE0 && f[12] == 0xC3, s.name, "stub bytes");
+    }
     // a dart's flight: two whole `fadd qword [pi/10]` taken out, and 48 bytes in a row that ended with fstp [esp+20h] exchanged for
     // loads of the velocity into the same four places
     {

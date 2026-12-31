@@ -91,6 +91,8 @@ static const char kDefaultIni[] =
     "QteFix=1\r\n"
     "; 1 = a dart flies straight, its point first. At a high frame rate the game flips it end over end and spins it about its axis.\r\n"
     "DartSpinFix=1\r\n"
+    "; 1 = the flies round York in a dirty suit fly as fast as at 60 FPS. The game moves them by the frame, so above 60 they rush.\r\n"
+    "SuitFliesFix=1\r\n"
     "; Experiment, no visible change yet: 1 = smoke volumes (the doorways of the prologue) are not drawn into the G-buffer.\r\n"
     "FogFix=0\r\n"
     "; 1 = the light pillar of an objective is half transparent, as its texture says. The game draws it without blending when\r\n"
@@ -1490,6 +1492,7 @@ void LoadConfig(const wchar_t* ini) {
     g_cfg.fasterLoading = GetPrivateProfileIntW(L"Fixes", L"FasterLoading", 1, ini) ? 1 : 0;
     g_cfg.qteFix = GetPrivateProfileIntW(L"Fixes", L"QteFix", 1, ini) ? 1 : 0;
     g_cfg.dartSpinFix = GetPrivateProfileIntW(L"Fixes", L"DartSpinFix", 1, ini) ? 1 : 0;
+    g_cfg.suitFliesFix = GetPrivateProfileIntW(L"Fixes", L"SuitFliesFix", 1, ini) ? 1 : 0;
     g_cfg.smokeFix = GetPrivateProfileIntW(L"Debug", L"SmokeFix", 0, ini) ? 1 : 0;  // [Fixes] SmokeFix of the 0.7.8 test builds is not read: unfinished
     g_cfg.fogFix = GetPrivateProfileIntW(L"Fixes", L"FogFix", 0, ini) ? 1 : 0;
     g_cfg.markerLightFix = GetPrivateProfileIntW(L"Fixes", L"MarkerLightFix", 1, ini) ? 1 : 0;

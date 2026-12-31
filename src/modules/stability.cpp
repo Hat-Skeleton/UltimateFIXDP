@@ -145,6 +145,23 @@ bool InstallQteFix() {
     return true;
 }
 
+bool InstallSuitFliesFix() {
+    for (const SiteDef& s : kSiteSuitFlies)
+        if (!BytesMatch(s.va, s.bytes, s.len)) {
+            Log("stability: the flies' step at %08X differs from DP.exe 1.01b, left as it is", s.va);
+            return false;
+        }
+    u8* stub[2] = {AllocStub(16), AllocStub(16)};
+    if (!stub[0] || !stub[1]) return false;
+    for (int i = 0; i < 2; ++i) {
+        const SiteDef& s = kSiteSuitFlies[i];
+        BuildThenTimesDelta(stub[i], s.bytes, 0x14AFFE0);
+        if (!PatchCall(s.va, s.bytes, s.len, stub[i])) return false;
+    }
+    Log("stability: the flies round a dirty suit fly by time, as at 60 FPS");
+    return true;
+}
+
 bool InstallDartSpinFix() {
     for (const SiteDef& s : kSiteDartSpin)
         if (!BytesMatch(s.va, s.bytes, s.len)) {
@@ -178,6 +195,7 @@ bool InstallStability() {
     // the stick-waggle QTE counts each swap as at 60 FPS (above 60 the frame delta made every swap count less)
     if (g_cfg.qteFix) any = InstallQteFix() || any;
     if (g_cfg.dartSpinFix) any = InstallDartSpinFix() || any;
+    if (g_cfg.suitFliesFix) any = InstallSuitFliesFix() || any;
     // The window is not swapped for a white "not responding" ghost while a long load keeps the game thread busy.
     typedef void(WINAPI * GhostFn)();
     if (GhostFn ghost = (GhostFn)(void*)GetProcAddress(GetModuleHandleW(L"user32.dll"), "DisableProcessWindowsGhosting")) ghost();
