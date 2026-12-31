@@ -12,13 +12,14 @@ bool InstallItemTimers();    // experimental.cpp
 bool InstallEventFade();     // experimental.cpp
 bool InstallMoreTicks();     // phys_freeze.cpp
 bool InstallQteFix();        // stability.cpp
+bool InstallDartSpinFix();   // stability.cpp
 bool InstallFasterLoading(); // stability.cpp
 bool InstallAimTolerance();  // gameplay.cpp
 bool InstallLockOnAim();     // gameplay.cpp
 
 namespace {
 
-constexpr int kMostBytes = 32, kOptions = 7;
+constexpr int kMostBytes = 32, kOptions = 8;
 
 struct Option {
     const int* value;
@@ -35,6 +36,7 @@ const Option kOption[kOptions] = {
     {&g_cfg.expEventFade, 2, InstallEventFade, kSiteEventSoundFade, 2, nullptr, "EventSoundFade"},
     {&g_cfg.expMoreTicks, 1, InstallMoreTicks, kSiteMoreTicks, (int)(sizeof(kSiteMoreTicks) / sizeof(kSiteMoreTicks[0])), nullptr, "MoreTickCounters"},
     {&g_cfg.qteFix, 1, InstallQteFix, &kSiteQteGauge, 1, nullptr, "QteFix"},
+    {&g_cfg.dartSpinFix, 1, InstallDartSpinFix, kSiteDartSpin, (int)(sizeof(kSiteDartSpin) / sizeof(kSiteDartSpin[0])), nullptr, "DartSpinFix"},
     {&g_cfg.fasterLoading, 1, InstallFasterLoading, &kSiteLoaderSleep, 1, nullptr, "FasterLoading"},
     {&g_cfg.aimTolerance, 1, InstallAimTolerance, &kSiteAimH, 1, &kSiteAimV, "AimTolerance"},
     {&g_cfg.lockOnAim, 1, InstallLockOnAim, &kSiteLockOnDrop, 1, &kSiteLockOnHeight, "LockOnAim"},

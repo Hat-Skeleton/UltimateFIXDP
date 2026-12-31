@@ -148,6 +148,10 @@ port with the Xbox 360 original:
 - 🕹️ **The QTE at high FPS** — the stick-waggle QTE multiplied the stick travel
   by the frame time, so at 180 FPS every A↔D swap counted a third and the QTE
   ran out of time. A swap now counts as at 60 FPS.
+- 🎯 **Darts fly straight** — the game took a flying dart's tilt from how far
+  its tip moved in a frame, and the tilt moves the tip: from about 120 FPS the
+  dart flipped end over end. It also spun by the frame, not by the time. Now it
+  flies point first at any frame rate. _Seen in the game (Steam)._
 - 🧠 **2 GB of memory** — the game is 32-bit and sees only 2 GB; a big render
   scale runs it out. The mod gives `DP.exe` the 4 GB flag by itself (from the
   next start, the original kept as `DP.exe.bak`).

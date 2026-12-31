@@ -116,6 +116,7 @@ const Place kPlaces[] = {
     {L"Відбиття на мокрих поверхнях", kWorldPlay, 0, {L"Калюжі й мокрий асфальт", L"Puddles and wet roads"}},
     {L"Вода річки, як на Xbox 360", kWorldPlay, 0, {L"Відбиття й хвилі замість пласкої води", L"Reflections and waves, not flat water"}},
     {L"QTE на високому FPS", kWorldPlay, 0, {L"Хитання стіком як на 60 к/с", L"Stick wiggling as at 60 fps"}},
+    {L"Дротики летять рівно", kWorldPlay, 0, {L"Вістрям уперед, без перекидання", L"Point first, no tumbling"}},
     {L"Пропускати заставки", kWorldPlay, 0, {L"Одразу до титульного екрана", L"Straight to the title screen"}},
     {L"Об'ємний звук 5.1 / 7.1", kWorldPlay, 0, {L"Лише з багатоканальним пристроєм", L"Needs a multichannel device"}},
     {L"Виправлення диму в пролозі", kWorldPlay, 1, {L"Дим замість чорної плями", L"Smoke instead of a black blot"}},

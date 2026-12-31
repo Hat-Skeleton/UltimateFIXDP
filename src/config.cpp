@@ -89,6 +89,8 @@ static const char kDefaultIni[] =
     "AutoLargeAddress=1\r\n"
     "; 1 = the stick-waggle QTE (alternate A/D) counts every swap as at 60 FPS; above 60 the game counted each swap less. Restart needed.\r\n"
     "QteFix=1\r\n"
+    "; 1 = a dart flies straight, its point first. At a high frame rate the game flips it end over end and spins it about its axis.\r\n"
+    "DartSpinFix=1\r\n"
     "; Experiment, no visible change yet: 1 = smoke volumes (the doorways of the prologue) are not drawn into the G-buffer.\r\n"
     "FogFix=0\r\n"
     "; 1 = the light pillar of an objective is half transparent, as its texture says. The game draws it without blending when\r\n"
@@ -1487,6 +1489,7 @@ void LoadConfig(const wchar_t* ini) {
     g_cfg.compressBackups = GetPrivateProfileIntW(L"Save", L"CompressBackups", 1, ini) ? 1 : 0;
     g_cfg.fasterLoading = GetPrivateProfileIntW(L"Fixes", L"FasterLoading", 1, ini) ? 1 : 0;
     g_cfg.qteFix = GetPrivateProfileIntW(L"Fixes", L"QteFix", 1, ini) ? 1 : 0;
+    g_cfg.dartSpinFix = GetPrivateProfileIntW(L"Fixes", L"DartSpinFix", 1, ini) ? 1 : 0;
     g_cfg.smokeFix = GetPrivateProfileIntW(L"Debug", L"SmokeFix", 0, ini) ? 1 : 0;  // [Fixes] SmokeFix of the 0.7.8 test builds is not read: unfinished
     g_cfg.fogFix = GetPrivateProfileIntW(L"Fixes", L"FogFix", 0, ini) ? 1 : 0;
     g_cfg.markerLightFix = GetPrivateProfileIntW(L"Fixes", L"MarkerLightFix", 1, ini) ? 1 : 0;

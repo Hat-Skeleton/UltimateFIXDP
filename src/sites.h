@@ -916,6 +916,32 @@ constexpr uint32_t kReflectionChoiceBack = 0x6D44E6;
 constexpr SiteDef kSitePlayerPhysicsCall = {"player physics call", 0x52F55D, 5, {0xE8, 0x1E, 0x3D, 0xFB, 0xFF}};
 constexpr uint32_t kPlayerPhysicsFn = 0x4E3280, kPlayerShapesToFn = 0x4E31F0, kPlayerLandFn = 0x4E3110;
 constexpr SiteDef kSiteQteGauge = {"waggle QTE gauge x frame delta", 0x4EB60E, 6, {0xD8, 0x0D, 0xE0, 0xFF, 0x4A, 0x01}};
+// A dart in flight (FUN_00569360, the step of a dart): its turn about its own axis (+47Ch) grows by pi/10 (the double at 00777460)
+// every frame, whatever the frame lasted: 3 turns a second at 60 FPS, 10 at 200. The first place is the flight in slow motion (the
+// mini game's flag +D8h: the dart moves at a quarter of its speed, the turn does not slow down), the second the flight at full
+// speed. The turn is only drawn (FUN_00567050), it starts at 0 with the throw, and without the two `fadd` it stays there.
+//
+// The tumbling, end over end: at full speed the game takes the dart's pitch (+474h) from how far its tip (node 4) went since the last
+// frame. The pitch itself moves the tip, so once a frame's flight is short against the dart's length (from about 120 FPS) the pitch
+// feeds on itself and the dart flips over; the ray that looks for the hit goes from tip to tip and swings along. The three runs
+// (48 bytes in a row) fill [esp+14h..20h] with that difference; they get the dart's velocity instead (+464h, +468h with the fall
+// +484h, +46Ch, 0), which is what the flight in slow motion uses. Only the direction counts there, so the frame's length does not.
+constexpr SiteDef kSiteDartSpin[5] = {
+    {"dart spin (slow motion)", 0x569751, 6, {0xDC, 0x05, 0x60, 0x74, 0x77, 0x00}},
+    {"dart spin (full speed)", 0x5697F9, 6, {0xDC, 0x05, 0x60, 0x74, 0x77, 0x00}},
+    {"dart pitch from its tip 1", 0x569764, 16, {0xD9, 0x44, 0x24, 0x44, 0xD8, 0x64, 0x24, 0x34, 0xD9, 0x5C, 0x24, 0x14, 0xD9, 0x44, 0x24, 0x48}},
+    {"dart pitch from its tip 2", 0x569774, 16, {0xD8, 0x64, 0x24, 0x38, 0xD9, 0x5C, 0x24, 0x18, 0xD9, 0x44, 0x24, 0x4C, 0xD8, 0x64, 0x24, 0x3C}},
+    {"dart pitch from its tip 3", 0x569784, 16, {0xD9, 0x5C, 0x24, 0x1C, 0xD9, 0x44, 0x24, 0x50, 0xD8, 0x64, 0x24, 0x40, 0xD9, 0x5C, 0x24, 0x20}},
+};
+constexpr uint8_t kDartStraight[5][16] = {
+    {0x90, 0x90, 0x90, 0x90, 0x90, 0x90},
+    {0x90, 0x90, 0x90, 0x90, 0x90, 0x90},
+    // fld [esi+464h] / fstp [esp+14h] / fld [esi+46Ch] / fstp [esp+1Ch] / fld [esi+468h] / fadd [esi+484h] / fstp [esp+18h] /
+    // fldz / fstp [esp+20h] / 6 nop
+    {0xD9, 0x86, 0x64, 0x04, 0x00, 0x00, 0xD9, 0x5C, 0x24, 0x14, 0xD9, 0x86, 0x6C, 0x04, 0x00, 0x00},
+    {0xD9, 0x5C, 0x24, 0x1C, 0xD9, 0x86, 0x68, 0x04, 0x00, 0x00, 0xD8, 0x86, 0x84, 0x04, 0x00, 0x00},
+    {0xD9, 0x5C, 0x24, 0x18, 0xD9, 0xEE, 0xD9, 0x5C, 0x24, 0x20, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90},
+};
 // Lock-on (FUN_0053A5C0, the branch with a target in player+0x808): the camera pitch goes from York's head (NT_FHEAD) to the
 // target's waist bone (FUN_0053A580: PM_WAIST from +0x5FE, N_BODY2 for kinds 4/5), and the height of that point is lowered by
 // 0.1 x the horizontal distance (`fld qword [0076F6F8h]` = 0.1, `fmul st(1)` / `fsubp st(2)`): at 30 units 3 below the waist,
@@ -1274,7 +1300,7 @@ constexpr const SiteDef* kAllSites[] = {
     &kSiteQuestShop,
     &kSiteQuestBegin,
     &kSiteSoundEffect, &kSiteSoundMusic, &kSiteSoundAreaMusic, &kSiteSoundStop,
-    &kSiteDartBoard, &kSiteDrawAsked, &kSiteFoeMade, &kSiteFoeHit, &kSiteStoryDrop, &kSiteStoryPlace, &kSiteStoryGot, &kSiteStoryWindow, &kSiteStoryDoor, &kSiteStoryUpdate, &kSiteStoryScripts, &kSiteStoryStart, &kSiteStoryCommand, &kSiteStoryChoice, &kSiteStoryButtons, &kSiteStorySkip, &kSiteStorySkipEnter, &kSiteStorySceneSkip, &kSiteStoryMovieEnter, &kSiteStoryLoad, &kSiteStoryNew, &kSiteStoryReplay, &kSiteStoryRetry, &kSiteStoryShop, &kSiteTitleUpdate, &kSiteTitleDraw, &kSiteTitleConfirm, &kSiteTitleUp, &kSiteTitleDown, &kSiteTitleRow, &kSiteFoeStep, &kSiteStoryMovieSkip[0], &kSiteStoryMovieSkip[1], &kSiteStoryPage[0], &kSiteStoryPage[1], &kSiteStoryPage[2], &kSiteStoryPage[3], &kSiteStoryProfileSkip[0], &kSiteStoryProfileSkip[1], &kSiteStoryProfileSkip[2], &kSiteStoryProfileSkip[3],
+    &kSiteDartSpin[0], &kSiteDartSpin[1], &kSiteDartSpin[2], &kSiteDartSpin[3], &kSiteDartSpin[4], &kSiteDartBoard, &kSiteDrawAsked, &kSiteFoeMade, &kSiteFoeHit, &kSiteStoryDrop, &kSiteStoryPlace, &kSiteStoryGot, &kSiteStoryWindow, &kSiteStoryDoor, &kSiteStoryUpdate, &kSiteStoryScripts, &kSiteStoryStart, &kSiteStoryCommand, &kSiteStoryChoice, &kSiteStoryButtons, &kSiteStorySkip, &kSiteStorySkipEnter, &kSiteStorySceneSkip, &kSiteStoryMovieEnter, &kSiteStoryLoad, &kSiteStoryNew, &kSiteStoryReplay, &kSiteStoryRetry, &kSiteStoryShop, &kSiteTitleUpdate, &kSiteTitleDraw, &kSiteTitleConfirm, &kSiteTitleUp, &kSiteTitleDown, &kSiteTitleRow, &kSiteFoeStep, &kSiteStoryMovieSkip[0], &kSiteStoryMovieSkip[1], &kSiteStoryPage[0], &kSiteStoryPage[1], &kSiteStoryPage[2], &kSiteStoryPage[3], &kSiteStoryProfileSkip[0], &kSiteStoryProfileSkip[1], &kSiteStoryProfileSkip[2], &kSiteStoryProfileSkip[3],
     &kSiteCascadeFitCall, &kSiteCascadeFitCallWorld,
     &kSiteGetInCall, &kSiteGetOutCall, &kSiteGetInJump, &kSiteGetOutCall2,
     &kSiteSteerLimit, &kSiteCarSuspension[0], &kSiteCarSuspension[1], &kSiteCarSuspension[2], &kSiteCarSuspension[3], &kSiteCarSuspension[4], &kSiteCarTorque[0], &kSiteCarTorque[1], &kSiteCarTorque[2], &kSiteCarTorque[3], &kSiteCarTorque[4], &kSiteCarTorque[5], &kSiteCarTorque[6], &kSiteCarTorque[7], &kSiteCarTorque[8], &kSiteCarTorque[9], &kSiteCarTorque[10], &kSiteLampLight[0], &kSiteLampLight[1], &kSiteLampLight[2], &kSiteLampLight[3], &kSiteLampLight[4], &kSiteLampLight[5], &kSiteItemTimers[0], &kSiteItemTimers[1], &kSiteSunShadowFar[0], &kSiteSunShadowFar[1], &kSiteSunShadowFar[2], &kSiteSunShadowFar[3], &kSiteSunShadowFar[4], &kSiteSunShadowFar[5], &kSiteSunShadowFar[6], &kSiteEventSoundFade[0], &kSiteEventSoundFade[1], &kSiteMoreTicks[0], &kSiteMoreTicks[1], &kSiteMoreTicks[2], &kSiteMoreTicks[3], &kSiteMoreTicks[4], &kSiteMoreTicks[5], &kSiteMoreTicks[6], &kSiteMoreTicks[7], &kSiteMoreTicks[8], &kSiteMoreTicks[9], &kSiteMoreTicks[10], &kSiteMoreTicks[11], &kSiteMoreTicks[12], &kSiteTipLife, &kSiteBalanceChapter,

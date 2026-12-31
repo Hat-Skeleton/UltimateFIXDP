@@ -21,6 +21,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x5E19E
    - [1.11 Zero-frame menus](#111-zero-frame-menus)
    - [1.12 The waggle QTE gauge](#112-the-waggle-qte-gauge)
    - [1.13 x87 precision kept at 24 bits (PinFpu)](#113-x87-precision-kept-at-24-bits-pinfpu)
+   - [1.14 The tumbling dart](#114-the-tumbling-dart)
 2. [The 45 FPS problem: the missing-pad poll](#2-the-45-fps-problem-the-missing-pad-poll)
    - [2.1 ThrottleMissingPad](#21-throttlemissingpad)
    - [2.2 PadPollThread](#22-padpollthread)
@@ -202,6 +203,16 @@ Background for the whole section. The game measures a frame with `QueryPerforman
 - **Status** — not confirmed in the game.
 
 ---
+
+### 1.14 The tumbling dart
+
+- **Symptom** — at a high frame rate a dart of the dart gun flips end over end in the air (a player's recording at 150 to 200 FPS: point up, point down, up and down again within half a second).
+- **Cause** — in the step of a dart (`FUN_00569360`), two things:
+  - the pitch (+0x474) of a dart at full speed is `-atan2` of how far its tip (node 4) moved since the last frame (`0x569764`). The pitch turns the node the tip hangs on, so it moves the tip itself. At 60 FPS the flight of a frame is longer than that; at 150 to 200 FPS it is not, the pitch feeds on itself and the dart flips. A small model of the step shows it: no flip at 30 and 60 FPS, dozens of frames upside down from 120 FPS up. The ray that looks for the hit goes from the old tip to the new one, so it swings with it. The flight in slow motion (the last dart of a round, flag +0xD8 of the mini game, `FUN_00603A60`) takes the pitch from the velocity and is steady;
+  - the turn about its own axis (+0x47C) grows by pi/10 every frame, with no delta (`fadd qword [0x777460]` at `0x5697F9`, in slow motion `0x569751`): 3 turns a second at 60 FPS, 10 at 200.
+- **Fix** — the 48 bytes at `0x569764` that take the tip's movement load the velocity instead (+0x464, +0x468 plus the fall +0x484, +0x46C) into the same places; both adds of the turn are taken out. `[Fixes] DartSpinFix=1`, switched at once. Taking out the turn alone is not enough: the dart still tumbles.
+- **Code** — `src/modules/stability.cpp` (`InstallDartSpinFix`), `kSiteDartSpin` and `kDartStraight` in `src/sites.h`.
+- **Status** — confirmed in the game by a player (Steam version, 150 to 200 FPS). Not tried on the GOG version: its addresses in `tools/gog_map.json` were worked out from the shift of the code and constants around them, not read from a GOG `DP.exe`; where they do not fit, the byte check leaves the game as it is.
 
 ## 2. The 45 FPS problem: the missing-pad poll
 
@@ -587,6 +598,7 @@ These change no game behaviour. They are listed because they are how several fix
 | 1.11 Zero-frame menus | `[Fixes] ZeroFrameMenus` | 1 | not confirmed |
 | 1.12 Waggle QTE gauge | `[Fixes] QteFix` | 1 | not confirmed |
 | 1.13 x87 precision at 24 bits | `[Fixes] PinFpu` | 1 | not confirmed |
+| 1.14 The tumbling dart | `[Fixes] DartSpinFix` | 1 | confirmed (Steam) |
 | 2.1 Missing-pad throttle | `[Input] ThrottleMissingPad` | 1 | confirmed |
 | 2.2 Missing-pad worker thread | `[Input] PadPollThread` | 1 | not confirmed |
 | 2.3 Only pad slot 0 | `[Input] OnlyFirstPad` | 1 | not confirmed |
