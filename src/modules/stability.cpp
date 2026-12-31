@@ -145,6 +145,18 @@ bool InstallQteFix() {
     return true;
 }
 
+bool InstallDartSpinFix() {
+    for (const SiteDef& s : kSiteDartSpin)
+        if (!BytesMatch(s.va, s.bytes, s.len)) {
+            Log("stability: the dart's spin at %08X differs from DP.exe 1.01b, left as it is", s.va);
+            return false;
+        }
+    for (int i = 0; i < 5; ++i)
+        if (!WriteCode(kSiteDartSpin[i].va, kDartStraight[i], kSiteDartSpin[i].len)) return false;
+    Log("stability: a dart in flight points where it flies: it does not tumble above 60 FPS and does not spin about its own axis");
+    return true;
+}
+
 bool InstallStability() {
     bool any = false;
     if (g_cfg.fasterLoading) any = InstallFasterLoading() || any;
@@ -165,6 +177,7 @@ bool InstallStability() {
     }
     // the stick-waggle QTE counts each swap as at 60 FPS (above 60 the frame delta made every swap count less)
     if (g_cfg.qteFix) any = InstallQteFix() || any;
+    if (g_cfg.dartSpinFix) any = InstallDartSpinFix() || any;
     // The window is not swapped for a white "not responding" ghost while a long load keeps the game thread busy.
     typedef void(WINAPI * GhostFn)();
     if (GhostFn ghost = (GhostFn)(void*)GetProcAddress(GetModuleHandleW(L"user32.dll"), "DisableProcessWindowsGhosting")) ghost();

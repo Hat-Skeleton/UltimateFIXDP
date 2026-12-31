@@ -384,6 +384,28 @@ int main(int argc, char** argv) {
               q[10] == 0xDA && q[11] == 0xC1 && q[12] == 0xDD && q[13] == 0xD9 && q[14] == 0xDE && q[15] == 0xC9 && q[16] == 0xC3, "qte", "stub bytes");
         Check(Rd32(kSiteQteGauge.bytes + 2) == 0x14AFFE0, "qte", "the site multiplies by the frame delta");
     }
+    // a dart's flight: two whole `fadd qword [pi/10]` taken out, and 48 bytes in a row that ended with fstp [esp+20h] exchanged for
+    // loads of the velocity into the same four places
+    {
+        for (int i = 0; i < 2; ++i) {
+            const SiteDef& s = kSiteDartSpin[i];
+            Check(s.len == 6 && s.bytes[0] == 0xDC && s.bytes[1] == 0x05 && Rd32(s.bytes + 2) == Rd32(kSiteDartSpin[0].bytes + 2), s.name, "fadd qword [step]");
+        }
+        uint8_t was[48], now[48];
+        for (int i = 0; i < 3; ++i) {
+            const SiteDef& s = kSiteDartSpin[2 + i];
+            Check(s.len == 16 && s.va == kSiteDartSpin[2].va + 16u * (uint32_t)i, s.name, "in a row");
+            memcpy(was + 16 * i, s.bytes, 16);
+            memcpy(now + 16 * i, kDartStraight[2 + i], 16);
+        }
+        for (int i = 0; i < 4; ++i)  // fld [esp+44h+4i] / fsub [esp+34h+4i] / fstp [esp+14h+4i]
+            Check(was[12 * i + 3] == 0x44 + 4 * i && was[12 * i + 7] == 0x34 + 4 * i && was[12 * i + 11] == 0x14 + 4 * i, "dart pitch", "the tip's way");
+        const auto load = [&](int at, uint8_t op, uint32_t field) { return now[at] == op && now[at + 1] == 0x86 && Rd32(now + at + 2) == field; };
+        const auto store = [&](int at, uint8_t to) { return now[at] == 0xD9 && now[at + 1] == 0x5C && now[at + 2] == 0x24 && now[at + 3] == to; };
+        Check(load(0, 0xD9, 0x464) && store(6, 0x14) && load(10, 0xD9, 0x46C) && store(16, 0x1C) && load(20, 0xD9, 0x468) && load(26, 0xD8, 0x484) &&
+              store(32, 0x18) && now[36] == 0xD9 && now[37] == 0xEE && store(38, 0x20), "dart pitch", "the velocity");
+        for (int i = 42; i < 48; ++i) Check(now[i] == 0x90, "dart pitch", "nop");
+    }
     // mouse scale: the original fmul, then ours
     {
         uint8_t ms[16];
