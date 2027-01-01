@@ -35,6 +35,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
    - [3.4 Aim limit tolerance](#34-aim-limit-tolerance)
    - [3.5 Difficulty](#35-difficulty)
    - [3.6 Flash effects at console speed](#36-flash-effects-at-console-speed)
+   - [3.7 Car doors without the animation](#37-car-doors-without-the-animation)
 4. [World](#4-world)
    - [4.1 Wet reflections gate](#41-wet-reflections-gate)
    - [4.2 HOUSE_LIST byte order](#42-house_list-byte-order)
@@ -295,6 +296,14 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
 - **Fix** — both places are rewritten to use 0.5. `[Fixes] HalveFlashEffects=1`; restart needed; off with `[Debug] SafeMode=1`.
 - **Code** — `src/modules/small_fixes.cpp` (`InstallEffectStep`).
 - **Status** — not confirmed in the game.
+
+### 3.7 Car doors without the animation
+
+- **Symptom** — every time York gets into or out of a car, the door animation has to be waited for.
+- **Cause** — player state `38h` (`FUN_004DE5D0`) plays motion `258Bh`/`258Dh` (in) or `258Ch`/`258Eh` (out) and goes on when it has ended. The game has its own skip: while the player action flag `4000000h` (high word, manager+8C5CCh) is set, the field function `FUN_004533C0` asks for button `10h` (Start, Esc), freezes the scene, fades out and then calls get-in `FUN_004DDDB0` or get-out `FUN_004DE1D0` itself (`0x453600`), with the car's door put to its end.
+- **Fix** — a gate on `mov ebx,3` (`0x45352C`), right behind the question for the button, sends the game straight to `0x453600` in the second update in which the skip is allowed: the same way, without the button, the freeze and the fade. York's place beside the car comes from a node of the car, not from the motion. Scenes never come here (`FUN_0042D010`). A press of the button while the option is off works as before. The calls are the ones multiplayer wraps, so the seat beside the other player's driver is taken the same way. `[Gameplay] SkipCarAnimations=0`, switched at once.
+- **Code** — `src/modules/gameplay.cpp` (`InstallCarSkip`), `BuildCarSkipGate` in `src/stubs.h`, `kSiteCarSkip` in `src/sites.h`.
+- **Status** — confirmed in the game by a player (Steam version). Not tried in multiplayer or on the GOG version: the GOG addresses were worked out from the shift of the code around them, not read from a GOG `DP.exe`.
 
 ---
 
@@ -594,6 +603,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
 | 3.4 Aim limit tolerance | `[Gameplay] AimTolerance` | 0 | not confirmed |
 | 3.5 Difficulty | `[Gameplay] DifficultyControl`, `Difficulty` | 1, 1 | confirmed |
 | 3.6 Flash effects at console speed | `[Fixes] HalveFlashEffects` | 1 | not confirmed |
+| 3.7 Car doors without the animation | `[Gameplay] SkipCarAnimations` | 0 | confirmed (Steam) |
 | 4.1 Wet reflections | `[Gameplay] WetReflections` | 1 | confirmed |
 | 4.2 HOUSE_LIST byte order | `[Fixes] HouseListFix` | 1 | not confirmed |
 | 4.3 Culling distances | `[World] FarClass3/4/5` | 5000, 1000, 3000 | confirmed (doors, 0.7.19) |
