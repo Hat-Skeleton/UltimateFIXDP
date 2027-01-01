@@ -36,6 +36,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
    - [3.5 Difficulty](#35-difficulty)
    - [3.6 Flash effects at console speed](#36-flash-effects-at-console-speed)
    - [3.7 Car doors without the animation](#37-car-doors-without-the-animation)
+   - [3.8 The driving camera stays behind the car](#38-the-driving-camera-stays-behind-the-car)
 4. [World](#4-world)
    - [4.1 Wet reflections gate](#41-wet-reflections-gate)
    - [4.2 HOUSE_LIST byte order](#42-house_list-byte-order)
@@ -304,6 +305,14 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
 - **Fix** — a gate on `mov ebx,3` (`0x45352C`), right behind the question for the button, sends the game straight to `0x453600` in the second update in which the skip is allowed: the same way, without the button, the freeze and the fade. York's place beside the car comes from a node of the car, not from the motion. Scenes never come here (`FUN_0042D010`). A press of the button while the option is off works as before. The calls are the ones multiplayer wraps, so the seat beside the other player's driver is taken the same way. `[Gameplay] SkipCarAnimations=0`, switched at once.
 - **Code** — `src/modules/gameplay.cpp` (`InstallCarSkip`), `BuildCarSkipGate` in `src/stubs.h`, `kSiteCarSkip` in `src/sites.h`.
 - **Status** — confirmed in the game by a player (Steam version). Not tried in multiplayer or on the GOG version; the GOG addresses were checked against the GOG `DP.exe` by `tools/gog_map.py`. Contributed by Hat-Skeleton (pull request 51, 1.0.6).
+
+### 3.8 The driving camera stays behind the car
+
+- **Symptom** — in a bend the driving camera swings to the side of the car and trails behind its turn.
+- **Cause** — the car camera `FUN_00537F10` (the two views from outside) wants the car's heading plus the steering's part: the left stick gathered frame by frame at `0x1392D08`, at most 25 degrees, a tenth of it taken off in each frame without steering. The camera's own angle (CCamera+30h) closes `10 / fps` of the gap to the wanted one (+70h) in a frame, so in a steady turn of 90 degrees a second it stays about 9 degrees behind.
+- **Fix** — the load of the steering's part (`0x53825C`) goes through a worker. It keeps a heading of its own, which follows the car's through two equal stages and hangs back in a steady bend of 90 degrees a second by `CarCameraLag` degrees (3 to 30), turns the camera's own angle along with it, and gives the game the difference to the car's heading in place of the steering's part. The game's easing is then left with the right stick, which still looks around as before. The two stages also even out the car's turn, which comes in whole physics steps, 60 a second. The view from inside the car and looking back are the game's own. Off, the worker gives the game's value back. Switched at once.
+- **Code** — `src/carcam.h` (host-tested at 30 to 200 frames a second), `src/modules/gameplay.cpp` (`InstallCarCam`), `BuildCarCamStub` in `src/stubs.h`, `kSiteCarCamSwing` in `src/sites.h`.
+- **Status** — confirmed in the game by a player (Steam version, lag 10 to 30). Not tried in multiplayer or on the GOG version: the GOG addresses were worked out from the shift of the code around them, not read from a GOG `DP.exe`.
 
 ---
 
@@ -604,6 +613,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
 | 3.5 Difficulty | `[Gameplay] DifficultyControl`, `Difficulty` | 1, 1 | confirmed |
 | 3.6 Flash effects at console speed | `[Fixes] HalveFlashEffects` | 1 | not confirmed |
 | 3.7 Car doors without the animation | `[Gameplay] SkipCarAnimations` | 0 | confirmed (Steam) |
+| 3.8 The driving camera stays behind the car | `[Gameplay] CarCameraBehind`, `CarCameraLag` | 0, 10 | confirmed (Steam) |
 | 4.1 Wet reflections | `[Gameplay] WetReflections` | 1 | confirmed |
 | 4.2 HOUSE_LIST byte order | `[Fixes] HouseListFix` | 1 | not confirmed |
 | 4.3 Culling distances | `[World] FarClass3/4/5` | 5000, 1000, 3000 | confirmed (doors, 0.7.19) |

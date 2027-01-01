@@ -4,8 +4,10 @@
 // jumps inside the stub. `make test` runs the checks; it does not disassemble the files.
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include "sites.h"
 #include "stubs.h"
+#include "carcam.h"
 using namespace ufx;
 
 static int g_failures = 0;
@@ -226,6 +228,52 @@ int main(int argc, char** argv) {
     Check(Rel32To(cs, csVa, 23, kCarSkipResume), "car skip gate", "jmp resume");
     Check(kCarSkipResume == kSiteCarSkip.va + kSiteCarSkip.len && kCarSkipResume == kCarSkipChecks[0].va, "car skip gate", "resume is the button's test");
     Check(kCarSkipGo + 5 == kCarSkipChecks[1].va, "car skip gate", "the way on is the one that was checked");
+
+    // The driving camera behind the car: the stub, then the camera's angle in a bend at several frame rates (the car turns 60 times a
+    // second, the game's easing is 10/fps a frame).
+    uint8_t cc[16];
+    const uint32_t ccVa = 0xA9100000, ccWorker = 0xA9101000;
+    Check(BuildCarCamStub(cc, ccVa, ccWorker) == 11 && cc[0] == 0x57 && cc[1] == 0x56 && cc[10] == 0xC3, "car camera stub", "the arguments, 11 bytes, ret");
+    Check(Rel32To(cc, ccVa, 2, ccWorker) && cc[7] == 0x83 && cc[8] == 0xC4 && cc[9] == 8, "car camera stub", "call worker, the arguments off the stack");
+    const int ccRates[] = {30, 60, 97, 144, 200};
+    const float ccLags[] = {3.f, 10.f, 30.f};
+    for (int mode = 0; mode < 15; ++mode) {
+        const int fps = ccRates[mode % 5];
+        const float lag = ccLags[mode / 5], rate = 1.570796f;  // a quarter turn a second, on past the point where the heading wraps
+        ufx::CarCam cam;
+        float car = 0.f, angle = 0.f, most = -9.f, least = 9.f, before = 0.f, over = 0.f, sum = 0.f;
+        double steps = 0.0;
+        int n = 0;
+        for (int i = 0; i < 10 * fps; ++i) {
+            const bool bend = i < 5 * fps;  // then straight on, and from the seventh second the right stick looks aside
+            for (steps += 60.0 / fps; steps >= 0.9999; steps -= 1.0) car = ufx::CarCamWrap(car + (bend ? rate / 60.f : 0.f));
+            const float look = i < 7 * fps ? 0.f : 1.f;
+            angle += ufx::CarCamTurn(cam, car, 1.f / fps, lag);
+            const float aim = car + ufx::CarCamWrap(cam.heading - car) + look;  // what the game aims at with the worker's answer
+            angle += ufx::CarCamWrap(aim - angle) * 10.f / fps;
+            if (i > 3 * fps && bend) {
+                const float speed = (angle - before) * fps / rate;
+                if (speed < least) least = speed;
+                if (speed > most) most = speed;
+                sum += ufx::CarCamWrap(car - angle);
+                ++n;
+            }
+            if (!bend && i < 7 * fps && ufx::CarCamWrap(angle - car) > over) over = ufx::CarCamWrap(angle - car);
+            before = angle;
+        }
+        printf("  car camera, lag %2.0f, at %3d fps: hangs back %.1f degrees in the bend, turning at %.2f..%.2f of the car's rate\n", lag, fps, sum / n * 57.3f, least, most);
+        Check(fabsf(sum / n * 57.3f - lag) < 1.f, "car camera", "hangs back by what is set, at any frame rate");
+        Check(least > 0.8f && most < 1.2f, "car camera", "the picture turns evenly though the car turns in whole steps");
+        Check(over < 0.002f, "car camera", "out of the bend it does not swing past the car");
+        Check(fabsf(ufx::CarCamWrap(angle - car) - 1.f) < 0.02f, "car camera", "the right stick still looks aside");
+    }
+    {
+        ufx::CarCam cam;
+        cam.stage = cam.heading = 1.f;
+        Check(ufx::CarCamTurn(cam, 2.f, 0.f, 10.f) == 0.f && cam.heading == 1.f, "car camera", "no time, no turn");
+        volatile float zero = 0.f;
+        Check(ufx::CarCamTurn(cam, zero / zero, 0.01f, 10.f) == 0.f && cam.heading == 1.f, "car camera", "a heading that is not a number is passed over");
+    }
 
     uint8_t eh[64];
     const uint32_t ehVa = 0xB0000000, ehWorker = 0xB0001000;

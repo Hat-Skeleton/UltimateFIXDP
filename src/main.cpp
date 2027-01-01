@@ -203,6 +203,7 @@ static void Startup() {
     if (!(bis & 512) && !g_cfg.safeMode && InstallCombatStrafe()) ++on;
     if (!g_cfg.safeMode && InstallQuickTurn()) ++on;
     if (!g_cfg.safeMode && InstallCarSkip()) ++on;
+    if (!g_cfg.safeMode && InstallCarCam()) ++on;
     if (!g_cfg.safeMode && g_cfg.waypoint && InstallWaypoint()) ++on;
     if (!g_cfg.safeMode) InstallNetRace();
     if (!g_cfg.safeMode && InstallNpcMap()) ++on;  // after the waypoint: its map pass draws the residents

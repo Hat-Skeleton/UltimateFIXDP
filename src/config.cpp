@@ -367,6 +367,11 @@ static const char kDefaultIni[] =
     "; 1 = York gets into and out of a car at once, without the animation. The game itself can skip it with Start or Esc; this does\r\n"
     "; the same every time and without the fade. Scenes are not touched.\r\n"
     "SkipCarAnimations=0\r\n"
+    "; 1 = the driving camera stays behind the car in a bend. The game swings it aside with the steering, by up to 25 degrees. The\r\n"
+    "; right stick still looks around. CarCameraLag: how far the camera hangs back then, in degrees in a hard bend (a quarter turn a\r\n"
+    "; second): 3 = straight behind the car, 30 = very loose. Both change at once.\r\n"
+    "CarCameraBehind=0\r\n"
+    "CarCameraLag=10\r\n"
     "\r\n"
     "[FreeCam]\r\n"
     "; Free camera (idea of FreeCam by Behelit09, MIT). Enabled switches the F5 / F4 hotkeys (F6 always works). Key switches the camera,\r\n"
@@ -1367,6 +1372,10 @@ void LoadConfig(const wchar_t* ini) {
     g_cfg.wetReflections = (int)GetPrivateProfileIntW(L"Gameplay", L"WetReflections", 1, ini);
     g_cfg.aimTolerance = (int)GetPrivateProfileIntW(L"Gameplay", L"AimTolerance", 0, ini);
     g_cfg.skipCarDoors = GetPrivateProfileIntW(L"Gameplay", L"SkipCarAnimations", 0, ini) ? 1 : 0;
+    g_cfg.carCamBehind = GetPrivateProfileIntW(L"Gameplay", L"CarCameraBehind", 0, ini) ? 1 : 0;
+    g_cfg.carCamLag = (int)GetPrivateProfileIntW(L"Gameplay", L"CarCameraLag", 10, ini);
+    if (g_cfg.carCamLag < 3) g_cfg.carCamLag = 3;
+    if (g_cfg.carCamLag > 30) g_cfg.carCamLag = 30;
     g_cfg.activationScale = (int)GetPrivateProfileIntW(L"World", L"ActivationScale", 1, ini);
     if (g_cfg.activationScale < 1) g_cfg.activationScale = 1;
     if (g_cfg.activationScale > 3) g_cfg.activationScale = 3;

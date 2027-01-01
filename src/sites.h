@@ -1241,6 +1241,14 @@ constexpr SiteDef kCarSkipChecks[] = {
     {"car door: behind the fade", 0x453605, 7, {0x81, 0x60, 0x04, 0xFF, 0xFF, 0xEF, 0xFF}},
 };
 
+// The driving camera (FUN_00537F10), the views from outside: `fld dword [01392D08h]`, the steering's part of the camera's angle in
+// degrees (gathered from the left stick, at most 25). ESI = CCamera, EDI = the car, the x87 stack is empty. Behind it the game adds it
+// to the angle wanted (+70h) and moves the camera's own angle (+30h) towards that.
+constexpr SiteDef kSiteCarCamSwing = {"car camera: the steering's part", 0x53825C, 6, {0xD9, 0x05, 0x08, 0x2D, 0x39, 0x01}};
+constexpr uint32_t kCarCamSwingVa = 0x1392D08;
+// What the worker relies on: where the two angles are.
+constexpr SiteDef kCarCamCheck = {"car camera: the two angles", 0x538274, 6, {0xD9, 0x56, 0x70, 0xD8, 0x66, 0x30}};
+
 // The fit of one sun shadow cascade (FUN_007334C0, three times a frame outdoors): `call FUN_00735220` with the light's view and
 // projection to fill in. int __cdecl (float* view, float* projection, const float* eye, const float* viewDirection,
 // const float* lightDirection, float range); on entry the two matrices hold the camera's view and its projection cut to the
@@ -1331,6 +1339,7 @@ constexpr const SiteDef* kAllSites[] = {
     &kSiteCascadeFitCall, &kSiteCascadeFitCallWorld,
     &kSiteGetInCall, &kSiteGetOutCall, &kSiteGetInJump, &kSiteGetOutCall2,
     &kSiteCarSkip, &kCarSkipChecks[0], &kCarSkipChecks[1],
+    &kSiteCarCamSwing, &kCarCamCheck,
     &kSiteSteerLimit, &kSiteCarSuspension[0], &kSiteCarSuspension[1], &kSiteCarSuspension[2], &kSiteCarSuspension[3], &kSiteCarSuspension[4], &kSiteCarTorque[0], &kSiteCarTorque[1], &kSiteCarTorque[2], &kSiteCarTorque[3], &kSiteCarTorque[4], &kSiteCarTorque[5], &kSiteCarTorque[6], &kSiteCarTorque[7], &kSiteCarTorque[8], &kSiteCarTorque[9], &kSiteCarTorque[10], &kSiteLampLight[0], &kSiteLampLight[1], &kSiteLampLight[2], &kSiteLampLight[3], &kSiteLampLight[4], &kSiteLampLight[5], &kSiteItemTimers[0], &kSiteItemTimers[1], &kSiteSunShadowFar[0], &kSiteSunShadowFar[1], &kSiteSunShadowFar[2], &kSiteSunShadowFar[3], &kSiteSunShadowFar[4], &kSiteSunShadowFar[5], &kSiteSunShadowFar[6], &kSiteEventSoundFade[0], &kSiteEventSoundFade[1], &kSiteMoreTicks[0], &kSiteMoreTicks[1], &kSiteMoreTicks[2], &kSiteMoreTicks[3], &kSiteMoreTicks[4], &kSiteMoreTicks[5], &kSiteMoreTicks[6], &kSiteMoreTicks[7], &kSiteMoreTicks[8], &kSiteMoreTicks[9], &kSiteMoreTicks[10], &kSiteMoreTicks[11], &kSiteMoreTicks[12], &kSiteTipLife, &kSiteBalanceChapter,
     &kSiteWeedStop, &kSiteWeedDtor,
     &kSiteNanTrap,
