@@ -1,6 +1,7 @@
 // Gameplay fixes: difficulty (the PC port always plays on Easy), the wet reflection gate, and a tolerance for
 // the camera angle limits (exact x87 float compares that fail by one ulp).
 #include "../base.h"
+#include "../carcam.h"
 #include "../sites.h"
 #include "../stubs.h"
 
@@ -232,6 +233,41 @@ bool InstallCarSkip() {
     BuildCarSkipGate(stub, (u32)(uintptr_t)stub, (u32)(uintptr_t)CarSkipWorker, kCarSkipResume, kCarSkipGo);
     if (!PatchJump(s.va, s.bytes, s.len, stub)) return false;
     Log("car doors: the skip of getting in and out is ready (%s)", g_cfg.skipCarDoors ? "on" : "off, switch on in the menu");
+    return true;
+}
+
+// The driving camera behind the car (carcam.h). Off: the game's own value, nothing else is touched.
+namespace {
+float __cdecl CarCamWorker(u8* camera, const u8* car) {
+    static CarCam cam;
+    static const u8* lastCar = nullptr;
+    static DWORD last = 0;
+    if (!g_cfg.carCamBehind) {
+        lastCar = nullptr;
+        return *(volatile const float*)(uintptr_t)kCarCamSwingVa;
+    }
+    const float heading = *(volatile const float*)(car + 0x7C);
+    const DWORD now = GetTickCount();
+    if (car != lastCar || now - last > 250) cam.stage = cam.heading = heading;  // just got in, switched on, back from the inside view or a pause
+    lastCar = car;
+    last = now;
+    volatile float* angle = (volatile float*)(camera + 0x30);
+    *angle = *angle + CarCamTurn(cam, heading, *(volatile const float*)(uintptr_t)kFrameDeltaVa / 60.0f, (float)g_cfg.carCamLag);
+    return CarCamWrap(cam.heading - heading) * 57.29578f;  // the game adds it to the heading it aims at
+}
+}  // namespace
+
+bool InstallCarCam() {
+    const SiteDef& s = kSiteCarCamSwing;
+    if (!BytesMatch(s.va, s.bytes, s.len) || !BytesMatch(kCarCamCheck.va, kCarCamCheck.bytes, kCarCamCheck.len)) {
+        Log("car camera: the code at %08X differs from DP.exe 1.01b, left as it is", s.va);
+        return false;
+    }
+    u8* stub = AllocStub(16);
+    if (!stub) return false;
+    BuildCarCamStub(stub, (u32)(uintptr_t)stub, (u32)(uintptr_t)CarCamWorker);
+    if (!PatchCall(s.va, s.bytes, s.len, stub)) return false;
+    Log("car camera: staying behind the car is ready (%s, lag %d)", g_cfg.carCamBehind ? "on" : "off, switch on in the menu", g_cfg.carCamLag);
     return true;
 }
 

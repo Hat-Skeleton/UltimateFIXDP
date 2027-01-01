@@ -339,6 +339,20 @@ inline size_t BuildCarSkipGate(uint8_t* out, uint32_t stubVa, uint32_t workerVa,
     return (size_t)(p - out);
 }
 
+// In place of `fld dword [swing]` in the driving camera (a call): worker(camera = ESI, car = EDI), cdecl, leaves its float in st0 as the
+// load did. EAX, ECX, EDX and the flags are dead at the site.
+//     push edi / push esi / call worker / add esp,8 / ret
+inline size_t BuildCarCamStub(uint8_t* out, uint32_t stubVa, uint32_t workerVa) {
+    uint8_t* p = out;
+    *p++ = 0x57;
+    *p++ = 0x56;
+    *p++ = 0xE8;
+    StubPut32(p, workerVa - (stubVa + (uint32_t)(p - out) + 4));
+    *p++ = 0x83; *p++ = 0xC4; *p++ = 0x08;
+    *p++ = 0xC3;
+    return (size_t)(p - out);
+}
+
 // Entry hook of a thiscall function with one stack argument: worker(thisPtr, arg) (cdecl) runs first with everything saved,
 // then the first `len` original bytes (position independent) are replayed and execution continues after them.
 inline size_t BuildEntryHook(uint8_t* out, uint32_t stubVa, uint32_t workerVa, const uint8_t* orig, size_t len, uint32_t returnVa) {

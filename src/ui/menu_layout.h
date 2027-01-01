@@ -146,6 +146,8 @@ const Place kPlaces[] = {
     {L"Повна деталізація зовнішніх клітинок", kWorldDistance, 1, {L"Зовнішнє кільце світу з усіма ресурсами", L"The outer ring with all its data"}},
     {L"Видимість в інтер'єрах", kWorldDistance, 1, {L"Якщо зникають речі біля стін", L"If things by walls disappear"}},
     // ---- game and world: the car (all of it an experiment, off by default)
+    {L"Камера тримається за машиною", kWorldCar, 0, {L"У поворотах її не відводить убік", L"It does not swing aside in a bend"}},
+    {L"Відставання камери машини, °", kWorldCar, 0, {L"Більше — вільніша камера", L"More is a looser camera"}},
     {L"Кермо м'якшає зі швидкістю, %", kWorldCar, 0, {L"Менш різка машина на швидкості", L"A less twitchy car at speed"}},
     {L"Швидкість керма, %", kWorldCar, 0, {L"Кермо повертається плавніше", L"The wheel turns more gently"}},
     {L"Тяга двигуна, %", kWorldCar, 0, {L"На 60 к/с тяга вдвічі слабша, ніж на консолі", L"At 60 fps the pull is half the console's"}},

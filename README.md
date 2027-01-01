@@ -163,6 +163,9 @@ port with the Xbox 360 original:
   wheel or beside the car at once. The game has this skip itself on Start or
   Esc, with a fade; the option uses it every time, without the fade. _Seen in
   the game (Steam)._
+- 🎥 **Camera behind the car** (off by default) — in a bend the game swings the
+  driving camera aside with the steering. With the option it stays behind the
+  car, and a second row sets how far it hangs back. _Seen in the game (Steam)._
 - 🧠 **2 GB of memory** — the game is 32-bit and sees only 2 GB; a big render
   scale runs it out. The mod gives `DP.exe` the 4 GB flag by itself (from the
   next start, the original kept as `DP.exe.bak`).
