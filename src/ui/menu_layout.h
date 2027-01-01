@@ -119,6 +119,7 @@ const Place kPlaces[] = {
     {L"Дротики летять рівно", kWorldPlay, 0, {L"Вістрям уперед, без перекидання", L"Point first, no tumbling"}},
     {L"Звуки кроків на високому FPS", kWorldPlay, 0, {L"Кожен крок звучить один раз", L"Each step sounds once"}},
     {L"Пози не тремтять на високому FPS", kWorldPlay, 0, {L"Кришка запальнички не трясеться", L"The lighter's lid does not shake"}},
+    {L"Годинники на високому FPS", kWorldPlay, 0, {L"Маятник іде за часом", L"The pendulum keeps time"}},
     {L"Мухи на високому FPS", kWorldPlay, 0, {L"Літають як на 60 к/с", L"They fly as at 60 fps"}},
     {L"Пропускати заставки", kWorldPlay, 0, {L"Одразу до титульного екрана", L"Straight to the title screen"}},
     {L"Без анімації посадки в машину", kWorldPlay, 0, {L"Сідати й виходити одразу", L"In and out at once"}},

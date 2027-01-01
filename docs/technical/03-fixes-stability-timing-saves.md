@@ -25,6 +25,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x5E19E
    - [1.15 The flies round a dirty suit](#115-the-flies-round-a-dirty-suit)
    - [1.16 Steps that sound several times](#116-steps-that-sound-several-times)
    - [1.17 Poses that tremble at the end of a motion](#117-poses-that-tremble-at-the-end-of-a-motion)
+   - [1.18 The pendulum of a clock](#118-the-pendulum-of-a-clock)
 2. [The 45 FPS problem: the missing-pad poll](#2-the-45-fps-problem-the-missing-pad-poll)
    - [2.1 ThrottleMissingPad](#21-throttlemissingpad)
    - [2.2 PadPollThread](#22-padpollthread)
@@ -240,6 +241,14 @@ Background for the whole section. The game measures a frame with `QueryPerforman
 - **Fix** — in place of the comparison with the last frame (`0x6B82F1`, and `0x6B8AD7` in play mode 0, which `FUN_00412290` uses for the lighter) a motion that does not repeat and goes forward by less than a frame is over as soon as it is past the last frame - 1. It then stands there, and says in every frame that it is over, as at 60 FPS (before only in every second to fourth). The same holds for every motion of every figure and thing that is played once. It is over up to 1/60 s earlier. Steps of a frame and more and motions that repeat are the game's own. `[Fixes] MotionEndFix=1`, switched at once.
 - **Code** — `src/fpsmotion.h` (`MotionEndLimit`), `src/modules/stability.cpp` (`InstallMotionEndFix`), `BuildMotionEndStub` in `src/stubs.h`, `kSiteMotionEnd` in `src/sites.h`.
 - **Status** — confirmed in the game by a player (Steam version): the lighter's lid stands still, and small things in general look steadier. Not run on the GOG version; its address is worked out from the code around it.
+
+### 1.18 The pendulum of a clock
+
+- **Symptom** — the pendulums of clocks swing too fast at a high frame rate.
+- **Cause** — the step of a clock (`FUN_005611B0`) adds 0.04 degrees to the pendulum's speed (+47Ch) and the speed to its angle (+480h) once per frame, without the frame delta: one swing takes 60 frames. That is 2 seconds at the 30 FPS of the console, as in a real pendulum clock, 1 second at 60 and 0.3 at 200. The hands of a clock that runs wild turn by 2 and 4.9 degrees a frame in the same way.
+- **Fix** — the same swing by time: 2 seconds at any frame rate. Simply multiplying by the frame delta would let the swing grow or shrink with the frame rate, so the way between two passes of the middle is worked out as a whole. The wild hands turn as at 30 FPS. The time on the clock is the game's. `[Fixes] ClockFix=1`, switched at once.
+- **Code** — `src/fpsmotion.h` (`ClockSwing`), `src/modules/stability.cpp` (`InstallClockFix`), `kSiteClockStep` in `src/sites.h`.
+- **Status** — confirmed in the game by a player (Steam version): the pendulum. The wild hands were not looked at. Not run on the GOG version; its addresses are worked out from the code around them.
 
 ## 2. The 45 FPS problem: the missing-pad poll
 
@@ -629,6 +638,7 @@ These change no game behaviour. They are listed because they are how several fix
 | 1.15 Flies round a dirty suit | `[Fixes] SuitFliesFix` | 1 | confirmed (Steam) |
 | 1.16 Steps that sound several times | `[Fixes] MotionSoundFix` | 1 | confirmed (Steam) |
 | 1.17 Poses that tremble at the end of a motion | `[Fixes] MotionEndFix` | 1 | confirmed (Steam) |
+| 1.18 The pendulum of a clock | `[Fixes] ClockFix` | 1 | confirmed (Steam) |
 | 2.1 Missing-pad throttle | `[Input] ThrottleMissingPad` | 1 | confirmed |
 | 2.2 Missing-pad worker thread | `[Input] PadPollThread` | 1 | not confirmed |
 | 2.3 Only pad slot 0 | `[Input] OnlyFirstPad` | 1 | not confirmed |
