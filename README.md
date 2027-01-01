@@ -32,8 +32,8 @@ _Універсальний фікс для_ **Deadly Premonition: The Director'
 One DLL in the game folder instead of DPfix, a stability fix, a map fix and a crash fix, for the Steam and GOG versions of the game (1.01b) on Windows, Steam Deck and Linux.
 No installer: press **F10** in game and everything is there. The mod also gives the game 4 GB of memory by itself (from the second start).
 
-> **Version 1.0.5.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
-> <br>Newest: the first two fixes made by a player: darts that fly straight and flies at their proper speed at a high frame rate. **Work on the fix is paused until new feedback, test results or reports of faults arrive** — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
+> **Version 1.0.6.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
+> <br>Newest: footsteps that sound once at a high frame rate, and an option to skip getting in and out of the car. **Work on the fix is paused until new feedback, test results or reports of faults arrive** — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="The new F10 menu"/>
 
@@ -224,21 +224,19 @@ port with the Xbox 360 original:
 
 ### What's new
 
+**1.0.6**
+
+- **Two more changes by [Hat-Skeleton](https://github.com/Hat-Skeleton)**, who also made the fixes of 1.0.5. Thank you! Both change at once, without a restart. _Hat-Skeleton has both working in the Steam version; in the GOG version nobody has run them yet, only their places in its `DP.exe` were checked._
+- **Footsteps at a high frame rate** ([#50](https://github.com/LittleBitUA/UltimateFIXDP/pull/50)): above 60 FPS the game started the sound of the same step two or three times in a row, and it distorted. Now each step sounds once at any frame rate. The same goes for the other sounds, effects and item actions that a movement carries, of every character. On by default: **F10 → Game and world → "Footsteps at high FPS"**, `[Fixes] MotionSoundFix`.
+- **Skip getting in and out of the car** ([#51](https://github.com/LittleBitUA/UltimateFIXDP/pull/51)): York is at the wheel or beside the car at once. The game can skip this animation itself with Start or Esc; the option does it every time and without the fade. Scenes are not touched. **Off by default**: **F10 → Game and world → "Skip getting in and out of the car"**, `[Gameplay] SkipCarAnimations`. _The sound of the door may be missing. Not tried in multiplayer yet._
+- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
+
 **1.0.5**
 
 - **The first fixes made by a player.** Both were written by [Hat-Skeleton](https://github.com/Hat-Skeleton) and sent to the mod's repository. Thank you! Both are on by default and change at once, without a restart. _Hat-Skeleton has seen both working in the Steam version at a high frame rate; in the GOG version nobody has run them yet, only their places in its `DP.exe` were checked._
 - **Darts fly straight** ([#48](https://github.com/LittleBitUA/UltimateFIXDP/pull/48)): from about 120 FPS a dart in flight jerked its point up and down, because the game took its tilt from how far the point had moved since the last frame, and the tilt itself moves the point. The tilt now comes from the dart's speed. The turn about its own axis, which went by the frame, is gone. **F10 → Game and world → "Darts fly straight"**, `[Fixes] DartSpinFix`.
 - **The flies round a dirty suit** ([#49](https://github.com/LittleBitUA/UltimateFIXDP/pull/49)): they moved by the frame, so at 200 FPS they were over three times as fast as at 60. They now fly as at 60 FPS at any frame rate. **F10 → Game and world → "Flies at high FPS"**, `[Fixes] SuitFliesFix`.
 - **For those who take the game apart**: a map of `DP.exe`: every function, its class and what is known about it, with a name for 7,047 of the game's 9,724 functions; most of the names come from reading the code and are leads, not facts (`docs/technical/15-executable-map.md`).
-- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
-
-**1.0.4**
-
-- **Please test.** New in this version: soft sun shadows (off by default) and a script that remakes the game's textures and models on your PC. The soft shadows' wide edge has not been seen in the game yet. Copy `savedata\dp.sav` first.
-- **Work on the fix is paused until we hear from you.** Most of the game's problems are fixed by now; what is left is cosmetic changes and players' wishes. No new versions are planned until new feedback, test results or reports of faults arrive.
-- **Please try again what you asked for.** Most of what players asked for has been done, but many of our answers in the issues are still without a reply. If one of these is yours, please try it in this version and tell us there whether it works: [#4](https://github.com/LittleBitUA/UltimateFIXDP/issues/4) a hole in the hotel wall at some camera angles, [#13](https://github.com/LittleBitUA/UltimateFIXDP/issues/13) a floating character (please try the same spot without the mod), [#16](https://github.com/LittleBitUA/UltimateFIXDP/issues/16) tips that vanish too soon, [#19](https://github.com/LittleBitUA/UltimateFIXDP/issues/19) the bridge that is see-through from below, [#21](https://github.com/LittleBitUA/UltimateFIXDP/issues/21) a far area that gets brighter as the camera turns, [#24](https://github.com/LittleBitUA/UltimateFIXDP/issues/24) the voice line that never ends in the third storeroom job, [#25](https://github.com/LittleBitUA/UltimateFIXDP/issues/25) the overhead camera of the storeroom job, [#28](https://github.com/LittleBitUA/UltimateFIXDP/issues/28) the brightness of the objective's light pillar, [#29](https://github.com/LittleBitUA/UltimateFIXDP/issues/29) the jingle cut off after a race, [#34](https://github.com/LittleBitUA/UltimateFIXDP/issues/34) a diagonal line across the picture, [#38](https://github.com/LittleBitUA/UltimateFIXDP/issues/38) the car's handling, [#39](https://github.com/LittleBitUA/UltimateFIXDP/issues/39) shadows that crawl as the camera moves, [#41](https://github.com/LittleBitUA/UltimateFIXDP/issues/41) the colour of the spray when a shadow is hit, [#43](https://github.com/LittleBitUA/UltimateFIXDP/issues/43) and [#45](https://github.com/LittleBitUA/UltimateFIXDP/issues/45) the crashes in the collision code, [#44](https://github.com/LittleBitUA/UltimateFIXDP/issues/44) the right stick of a DualSense through Steam, [#46](https://github.com/LittleBitUA/UltimateFIXDP/issues/46) the jerky run animation, [#47](https://github.com/LittleBitUA/UltimateFIXDP/issues/47) the picture drawn into a smaller rectangle. One line and `UltimateFix\ufx.log` are enough.
-- **Soft sun shadows** (_experimental_): **F10 → Game and world → Experimental → "Soft sun shadows"** (16 or 36 taps) and **"Soft shadow edge width"** under it. The game smooths the edge of a sun shadow over about one pixel of its shadow map: hard, and stair-stepped where the map is coarse. The mod makes the edge about 9, 18 or 36 cm wide near the camera (with "Steady sun shadows" on; with the game's own fit of the shadow maps the width is another), and far shadows stay as sharp as the game's. Both rows change at once; the option costs the video card time, the more the higher the 3D resolution. It is a look the game never had, not a console restoration. _The first build ran on the author's PC with no fault, but its edge was too narrow to see; the wide edge of this version has not run in the game yet._ What helps: is the edge softer, are there dark specks or stripes on lit ground, slopes and walls, does grain show on the edge.
-- **All textures and the characters' models, remade on your PC**: `tools/remaster.py` in the mod's repository (with `remaster.bat`; for a Windows PC with an NVIDIA card) enlarges the game's textures with a neural network and refines the characters' models, in nine parts that can be made one at a time, and writes each part as a mod made from your own copy of the game. Nothing of the game is distributed; how to use it is in [tools/README.md](https://github.com/LittleBitUA/UltimateFIXDP/blob/main/tools/README.md). _On the author's RTX 5070 four parts were made (the hero, weapons, cars, the open world); in the game the hero's textures and the hero's refined model were seen, the rest not yet._
 - **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
 
 Earlier versions: [CHANGELOG.md](CHANGELOG.md). The Releases page keeps only the newest version.
@@ -303,7 +301,7 @@ The code is our own (MIT). The ideas, facts and addresses came from earlier comm
 | **Fix** (texture mod, shipped with the mod) | Darkanioid1997 | The smoke texture of the prologue and the Greenvale signs, from the Xbox 360 version; the finding that the PC port uses a black texture for the smoke |
 | **[AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR)** | AMD | The RCAS formula of the adaptive sharpening, written in our own HLSL (MIT) |
 
-🛠️ **Contributors:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: the darts and the flies at a high frame rate (1.0.5).
+🛠️ **Contributors:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: the darts and the flies at a high frame rate (1.0.5), the footsteps and the car without the door animation (1.0.6).
 
 🧪 **Testers:** **Gold flin**, **Tree Fan** and **EliParker**. Thank you for playing the unfinished builds and reporting everything that broke.
 
@@ -452,8 +450,8 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 Одна DLL у теці гри замість DPfix, фіксу стабільності, фіксу мапи й фіксу вильотів, для версій гри зі Steam і GOG (1.01b) на Windows, Steam Deck і Linux.
 Без інсталятора: натисніть **F10** у грі, і все там. Мод також сам дає грі 4 ГБ пам'яті (з другого запуску).
 
-> **Версія 1.0.5.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
-> <br>Найновіше: перші два виправлення від гравця: на високому FPS дротики летять рівно, а мухи — з належною швидкістю. **Роботу над фіксом призупинено, доки не з'являться нові відгуки, результати тестів або повідомлення про помилки** — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
+> **Версія 1.0.6.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
+> <br>Найновіше: на високому FPS кожен крок звучить один раз, і можна сідати в машину й виходити без анімації. **Роботу над фіксом призупинено, доки не з'являться нові відгуки, результати тестів або повідомлення про помилки** — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="Нове меню F10"/>
 
@@ -575,6 +573,13 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 - 🪰 **Мухи на високому FPS** — мухи довкола Йорка в брудному костюмі рухалися
   за кадрами: на 200 FPS утричі швидше, ніж на 60. Тепер вони літають як на
   60 FPS. _Бачили в грі (Steam)._
+- 👣 **Звуки кроків на високому FPS** — вище 60 FPS гра запускала звук кроку,
+  удару чи іншого руху два-три рази поспіль, і вони спотворювалися. Тепер
+  кожен звучить один раз. _Чули в грі (Steam)._
+- 🚪 **Без анімації посадки в машину** (типово вимкнено) — Йорк одразу за кермом
+  або біля машини. Гра й сама вміє пропускати анімацію (Start або Esc, із
+  затемненням); параметр робить це щоразу й без затемнення. _Бачили в грі
+  (Steam)._
 - 🧠 **2 ГБ пам'яті** — гра 32-бітна і бачить лише 2 ГБ; великий масштаб
   рендеру їх вичерпує. Мод сам ставить `DP.exe` прапор 4 ГБ (з наступного
   запуску, оригінал лишається як `DP.exe.bak`).
@@ -634,21 +639,19 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 
 ### Що нового
 
+**1.0.6**
+
+- **Ще дві зміни від [Hat-Skeleton](https://github.com/Hat-Skeleton)**, чиї виправлення були й у 1.0.5. Дякуємо! Обидві вмикаються й вимикаються одразу, без перезапуску. _Hat-Skeleton підтверджує, що обидві працюють у версії Steam; у версії GOG їх ще ніхто не запускав, перевірено лише їхні місця в її `DP.exe`._
+- **Звуки кроків на високому FPS** ([#50](https://github.com/LittleBitUA/UltimateFIXDP/pull/50)): вище 60 FPS гра запускала звук того самого кроку два-три рази поспіль, і він спотворювався. Тепер кожен крок звучить один раз на будь-якому FPS. Те саме стосується інших звуків, ефектів і дій із предметами, прив'язаних до рухів усіх персонажів. Типово ввімкнено: **F10 → Гра і світ → «Звуки кроків на високому FPS»**, `[Fixes] MotionSoundFix`.
+- **Без анімації посадки в машину** ([#51](https://github.com/LittleBitUA/UltimateFIXDP/pull/51)): Йорк одразу опиняється за кермом або біля машини. Гра й сама вміє пропускати цю анімацію кнопкою Start або Esc; параметр робить це щоразу й без затемнення. Сюжетних сцен не змінює. **Типово вимкнено**: **F10 → Гра і світ → «Без анімації посадки в машину»**, `[Gameplay] SkipCarAnimations`. _Звуку дверей може не бути. У мультиплеєрі ще не перевірено._
+- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
+
 **1.0.5**
 
 - **Перші виправлення від гравця.** Автор обох: [Hat-Skeleton](https://github.com/Hat-Skeleton). Дякуємо! Обидва типово ввімкнені й змінюються одразу, без перезапуску. _Hat-Skeleton підтверджує, що обидва працюють у версії Steam на високому FPS; у версії GOG їх ще ніхто не запускав, перевірено лише їхні місця в її `DP.exe`._
 - **Дротики летять рівно** ([#48](https://github.com/LittleBitUA/UltimateFIXDP/pull/48)): приблизно від 120 FPS дротик у польоті смикався вістрям угору й униз, бо гра рахувала його нахил за тим, наскільки вістря зсунулося від минулого кадру, а нахил сам рухає вістря. Тепер нахил береться зі швидкості дротика. Обертання навколо осі, яке йшло за кадрами, прибрано. **F10 → Гра і світ → «Дротики летять рівно»**, `[Fixes] DartSpinFix`.
 - **Мухи довкола брудного костюма** ([#49](https://github.com/LittleBitUA/UltimateFIXDP/pull/49)): вони рухалися за кадрами, тож на 200 FPS були втричі швидші, ніж на 60. Тепер на будь-якому FPS вони літають як на 60. **F10 → Гра і світ → «Мухи на високому FPS»**, `[Fixes] SuitFliesFix`.
 - **Для тих, хто розбирає гру**: мапа `DP.exe`: кожна функція, її клас і що про неї відомо, з назвами для 7047 із 9724 функцій гри; більшість назв дало читання коду, це підказки, а не факти (`docs/technical/15-executable-map.md`).
-- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
-
-**1.0.4**
-
-- **Просимо протестувати.** Нове в цій версії: м'які тіні сонця (типово вимкнено) і скрипт, що переробляє текстури й моделі гри на вашому ПК. Широкий край м'яких тіней у грі ще не бачили. Спершу зробіть копію `savedata\dp.sav`.
-- **Роботу над фіксом призупинено, доки не буде відгуків.** Більшість проблем гри вже виправлено; лишилися косметичні правки та побажання гравців. Нових версій не плануємо, доки не з'являться нові відгуки, результати тестів або повідомлення про помилки.
-- **Перевірте, будь ласка, ще раз те, про що просили.** Більшість прохань гравців виконано, але багато наших відповідей у зверненнях лишилися без відповіді. Якщо це ваше звернення, спробуйте в цій версії й напишіть там, чи працює: [#4](https://github.com/LittleBitUA/UltimateFIXDP/issues/4) дірка в стіні готелю під певним кутом камери, [#13](https://github.com/LittleBitUA/UltimateFIXDP/issues/13) персонаж, що висить у повітрі (спробуйте те саме місце без мода), [#16](https://github.com/LittleBitUA/UltimateFIXDP/issues/16) підказки, що зникають надто швидко, [#19](https://github.com/LittleBitUA/UltimateFIXDP/issues/19) міст, прозорий знизу, [#21](https://github.com/LittleBitUA/UltimateFIXDP/issues/21) далека ділянка, що світлішає при повороті камери, [#24](https://github.com/LittleBitUA/UltimateFIXDP/issues/24) репліка, що не закінчується, у третьому завданні на складі, [#25](https://github.com/LittleBitUA/UltimateFIXDP/issues/25) камера згори в завданні на складі, [#28](https://github.com/LittleBitUA/UltimateFIXDP/issues/28) яскравість світлового стовпа цілі, [#29](https://github.com/LittleBitUA/UltimateFIXDP/issues/29) мелодія, що обривається після перегонів, [#34](https://github.com/LittleBitUA/UltimateFIXDP/issues/34) діагональна лінія через картинку, [#38](https://github.com/LittleBitUA/UltimateFIXDP/issues/38) керування автомобілем, [#39](https://github.com/LittleBitUA/UltimateFIXDP/issues/39) тіні, що повзуть за камерою, [#41](https://github.com/LittleBitUA/UltimateFIXDP/issues/41) колір бризок від влучання в тінь, [#43](https://github.com/LittleBitUA/UltimateFIXDP/issues/43) і [#45](https://github.com/LittleBitUA/UltimateFIXDP/issues/45) вильоти в коді колізії, [#44](https://github.com/LittleBitUA/UltimateFIXDP/issues/44) правий стік DualSense через Steam, [#46](https://github.com/LittleBitUA/UltimateFIXDP/issues/46) смикана анімація бігу, [#47](https://github.com/LittleBitUA/UltimateFIXDP/issues/47) картинка, намальована в меншому прямокутнику. Досить одного рядка і файла `UltimateFix\ufx.log`.
-- **М'які тіні сонця** (_експериментально_): **F10 → Гра і світ → Експериментальне → «М'які тіні сонця»** (16 або 36 відліків) і **«Ширина краю м'яких тіней»** під ним. Гра згладжує край тіні сонця приблизно на один піксель мапи тіней: він жорсткий, а де мапа груба — «сходинками». Мод робить край приблизно 9, 18 або 36 см завширшки біля камери (зі «Стабільними тінями сонця»; з ігровою підгонкою мап тіней ширина інша), а далекі тіні лишаються чіткими, як у грі. Обидва рядки змінюються одразу; опція коштує часу відеокарти, і то більше, що вища роздільність 3D. Це вигляд, якого в грі не було, не відновлення з консолі. _Перша збірка пропрацювала на ПК автора без збоїв, але її край був надто вузький, щоб його побачити; широкий край цієї версії в грі ще не запускали._ Що допоможе: чи край м'якший, чи немає темних цяток або смуг на освітленій землі, схилах і стінах, чи видно зерно на краю.
-- **Усі текстури й моделі персонажів, перероблені на вашому ПК**: `tools/remaster.py` у репозиторії мода (разом із `remaster.bat`; для ПК з Windows і відеокартою NVIDIA) збільшує текстури гри нейромережею й подрібнює моделі персонажів, дев'ятьма частинами, які можна робити по одній, і записує кожну частину як мод із вашої власної копії гри. Нічого з гри не поширюється; як користуватися, написано в [tools/README.md](https://github.com/LittleBitUA/UltimateFIXDP/blob/main/tools/README.md). _На RTX 5070 автора зроблено чотири частини (герой, зброя, автомобілі, відкритий світ); у грі бачили текстури героя та його подрібнену модель, решту ще ні._
 - **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
 
 Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md). На сторінці Releases лежить лише найновіша версія.
@@ -713,7 +716,7 @@ _Те саме в приміщенні: `/go` і `/all` приводять гр�
 | **Fix** (текстурний мод, іде разом із модом) | Darkanioid1997 | Текстура диму прологу й вивіски Greenvale з версії для Xbox 360; знахідка, що комп'ютерна версія малює дим чорною текстурою |
 | **[AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR)** | AMD | Формула RCAS для адаптивної різкості, переписана нашим власним HLSL (MIT) |
 
-🛠️ **Учасники:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: дротики й мухи на високому FPS (1.0.5).
+🛠️ **Учасники:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: дротики й мухи на високому FPS (1.0.5), звуки кроків і посадка в машину без анімації (1.0.6).
 
 🧪 **Тестувальники:** **Gold flin**, **Tree Fan** і **EliParker**. Дякуємо, що грали в недороблені збірки й повідомляли про все, що ламалось.
 

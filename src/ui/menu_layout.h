@@ -120,7 +120,7 @@ const Place kPlaces[] = {
     {L"Звуки кроків на високому FPS", kWorldPlay, 0, {L"Кожен крок звучить один раз", L"Each step sounds once"}},
     {L"Мухи на високому FPS", kWorldPlay, 0, {L"Літають як на 60 к/с", L"They fly as at 60 fps"}},
     {L"Пропускати заставки", kWorldPlay, 0, {L"Одразу до титульного екрана", L"Straight to the title screen"}},
-    {L"Без анімації дверей машини", kWorldPlay, 0, {L"Сідати й виходити одразу", L"In and out at once"}},
+    {L"Без анімації посадки в машину", kWorldPlay, 0, {L"Сідати й виходити одразу", L"In and out at once"}},
     {L"Об'ємний звук 5.1 / 7.1", kWorldPlay, 0, {L"Лише з багатоканальним пристроєм", L"Needs a multichannel device"}},
     {L"Виправлення диму в пролозі", kWorldPlay, 1, {L"Дим замість чорної плями", L"Smoke instead of a black blot"}},
     {L"Допуск кута прицілу (при збоях)", kWorldPlay, 1, {L"Лише при збоях прицілу", L"Only if aiming misbehaves"}},

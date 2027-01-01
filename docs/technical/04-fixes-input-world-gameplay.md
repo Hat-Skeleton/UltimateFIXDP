@@ -303,7 +303,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
 - **Cause** — player state `38h` (`FUN_004DE5D0`) plays motion `258Bh`/`258Dh` (in) or `258Ch`/`258Eh` (out) and goes on when it has ended. The game has its own skip: while the player action flag `4000000h` (high word, manager+8C5CCh) is set, the field function `FUN_004533C0` asks for button `10h` (Start, Esc), freezes the scene, fades out and then calls get-in `FUN_004DDDB0` or get-out `FUN_004DE1D0` itself (`0x453600`), with the car's door put to its end.
 - **Fix** — a gate on `mov ebx,3` (`0x45352C`), right behind the question for the button, sends the game straight to `0x453600` in the second update in which the skip is allowed: the same way, without the button, the freeze and the fade. York's place beside the car comes from a node of the car, not from the motion. Scenes never come here (`FUN_0042D010`). A press of the button while the option is off works as before. The calls are the ones multiplayer wraps, so the seat beside the other player's driver is taken the same way. `[Gameplay] SkipCarAnimations=0`, switched at once.
 - **Code** — `src/modules/gameplay.cpp` (`InstallCarSkip`), `BuildCarSkipGate` in `src/stubs.h`, `kSiteCarSkip` in `src/sites.h`.
-- **Status** — confirmed in the game by a player (Steam version). Not tried in multiplayer or on the GOG version: the GOG addresses were worked out from the shift of the code around them, not read from a GOG `DP.exe`.
+- **Status** — confirmed in the game by a player (Steam version). Not tried in multiplayer or on the GOG version; the GOG addresses were checked against the GOG `DP.exe` by `tools/gog_map.py`. Contributed by Hat-Skeleton (pull request 51, 1.0.6).
 
 ---
 
