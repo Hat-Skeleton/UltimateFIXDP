@@ -155,6 +155,10 @@ port with the Xbox 360 original:
 - 🪰 **Flies at high FPS** — the flies round York in a dirty suit moved by the
   frame: at 200 FPS they were over three times as fast as at 60. Now they fly
   as at 60 FPS. _Seen in the game (Steam)._
+- 👣 **Footsteps at high FPS** — above 60 FPS the game started the sound of a
+  step, a blow or another movement two or three times in a row, and they
+  distorted on top of each other. Now each starts once. _Heard in the game
+  (Steam)._
 - 🧠 **2 GB of memory** — the game is 32-bit and sees only 2 GB; a big render
   scale runs it out. The mod gives `DP.exe` the 4 GB flag by itself (from the
   next start, the original kept as `DP.exe.bak`).

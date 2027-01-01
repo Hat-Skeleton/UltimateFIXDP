@@ -384,6 +384,17 @@ int main(int argc, char** argv) {
               q[10] == 0xDA && q[11] == 0xC1 && q[12] == 0xDD && q[13] == 0xD9 && q[14] == 0xDE && q[15] == 0xC9 && q[16] == 0xC3, "qte", "stub bytes");
         Check(Rd32(kSiteQteGauge.bytes + 2) == 0x14AFFE0, "qte", "the site multiplies by the frame delta");
     }
+    // the marks of a motion: only the mask of the last test changes, 41h (below or equal) to 5 (below)
+    {
+        const SiteDef& s = kSiteMotionMark;
+        int changed = 0;
+        for (int i = 0; i < s.len; ++i) changed += s.bytes[i] != kMotionMarkOnce[i];
+        Check(s.len == (int)sizeof(kMotionMarkOnce) && changed == 1 && s.bytes[2] == 0x41 && kMotionMarkOnce[2] == 0x05, s.name, "one byte, the mask");
+        // `test ah,mask / jp past`: taken when an even number of the masked bits is set. ah after fcompp: below = 1, equal = 40h, above = 0
+        auto takes = [](uint8_t ah, uint8_t mask) { return (__builtin_popcount((unsigned)(ah & mask)) & 1) != 0; };
+        Check(takes(0x01, 0x41) && takes(0x40, 0x41) && !takes(0x00, 0x41), s.name, "the game's: below or equal");
+        Check(takes(0x01, 0x05) && !takes(0x40, 0x05) && !takes(0x00, 0x05), s.name, "the mod's: below only");
+    }
     // the flies: the site's own instruction, then x the frame delta
     for (const SiteDef& s : kSiteSuitFlies) {
         uint8_t f[16];

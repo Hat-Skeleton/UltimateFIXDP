@@ -23,6 +23,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x5E19E
    - [1.13 x87 precision kept at 24 bits (PinFpu)](#113-x87-precision-kept-at-24-bits-pinfpu)
    - [1.14 The tumbling dart](#114-the-tumbling-dart)
    - [1.15 The flies round a dirty suit](#115-the-flies-round-a-dirty-suit)
+   - [1.16 Steps that sound several times](#116-steps-that-sound-several-times)
 2. [The 45 FPS problem: the missing-pad poll](#2-the-45-fps-problem-the-missing-pad-poll)
    - [2.1 ThrottleMissingPad](#21-throttlemissingpad)
    - [2.2 PadPollThread](#22-padpollthread)
@@ -222,6 +223,14 @@ Background for the whole section. The game measures a frame with `QueryPerforman
 - **Fix** — both are multiplied by the frame delta, the turn and the step alike, so a fly's circle stays as wide as it was. In a model of the step the speed is 60 units a second and the median distance from York 11 units at 30, 60, 120 and 200 FPS. `[Fixes] SuitFliesFix=1`, switched at once.
 - **Code** — `src/modules/stability.cpp` (`InstallSuitFliesFix`), `BuildThenTimesDelta` in `src/stubs.h`, `kSiteSuitFlies` in `src/sites.h`.
 - **Status** — confirmed in the game by a player (Steam version). Not run on the GOG version; its addresses were checked against the GOG `DP.exe` by `tools/gog_map.py`. Contributed by Hat-Skeleton (pull request 49, 1.0.5).
+
+### 1.16 Steps that sound several times
+
+- **Symptom** — at a high frame rate footsteps distort, as if several played at the same time.
+- **Cause** — a motion carries marks (34h bytes each: first frame +0Ah, last frame +0Ch, kind +0Eh) for steps, blows, rustling and effects. `FUN_006C31E0` collects those of this frame from the motion's frame before and now, both rounded down. Its last test, `first <= frame <= last` (`0x6C3447`), does not ask whether the rounded frame has changed. The marks of steps and sounds are one frame long, so at 60 FPS each is taken once, and at 120 to 200 FPS the same one is taken in 2 to 3 frames in a row (more when the motion is played slowly), each time with a new sound. York's walk `P001G101` has its steps at 27 and 65, his run `P001G201` at 1 and 23.
+- **Fix** — the last test becomes `first <= frame < last`: one byte, the mask of `test ah`. The tests before it already take a mark when the motion passes its first or last frame. In a model of the function a step comes once in a round of the motion at 30 to 200 FPS, and a mark of several frames still lasts as long as it did. It holds for every sound and effect a motion carries, of every character. `[Fixes] MotionSoundFix=1`, switched at once.
+- **Code** — `src/modules/stability.cpp` (`InstallMotionMarkFix`), `kSiteMotionMark` and `kMotionMarkOnce` in `src/sites.h`.
+- **Status** — confirmed in the game by a player (Steam version, 150 to 200 FPS): footsteps. Not tried on the GOG version: its address was worked out from the shift of the code around it, not read from a GOG `DP.exe`.
 
 ## 2. The 45 FPS problem: the missing-pad poll
 
@@ -609,6 +618,7 @@ These change no game behaviour. They are listed because they are how several fix
 | 1.13 x87 precision at 24 bits | `[Fixes] PinFpu` | 1 | not confirmed |
 | 1.14 The tumbling dart | `[Fixes] DartSpinFix` | 1 | confirmed (Steam) |
 | 1.15 Flies round a dirty suit | `[Fixes] SuitFliesFix` | 1 | confirmed (Steam) |
+| 1.16 Steps that sound several times | `[Fixes] MotionSoundFix` | 1 | confirmed (Steam) |
 | 2.1 Missing-pad throttle | `[Input] ThrottleMissingPad` | 1 | confirmed |
 | 2.2 Missing-pad worker thread | `[Input] PadPollThread` | 1 | not confirmed |
 | 2.3 Only pad slot 0 | `[Input] OnlyFirstPad` | 1 | not confirmed |
