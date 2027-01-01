@@ -32,8 +32,8 @@ _Універсальний фікс для_ **Deadly Premonition: The Director'
 One DLL in the game folder instead of DPfix, a stability fix, a map fix and a crash fix, for the Steam and GOG versions of the game (1.01b) on Windows, Steam Deck and Linux.
 No installer: press **F10** in game and everything is there. The mod also gives the game 4 GB of memory by itself (from the second start).
 
-> **Version 1.0.6.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
-> <br>Newest: footsteps that sound once at a high frame rate, and an option to skip getting in and out of the car. **Work on the fix is paused until new feedback, test results or reports of faults arrive** — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
+> **Version 1.0.7.** Most features are tested in game, the rest are marked _experimental_; the Experimental tab holds what is unchecked and off by default. Back up `savedata\dp.sav` first.
+> <br>Newest: an option that keeps the driving camera behind the car in a bend. **Work on the fix is paused until new feedback, test results or reports of faults arrive** — see [What's new](#whats-new). Earlier versions: [CHANGELOG.md](CHANGELOG.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="The new F10 menu"/>
 
@@ -227,19 +227,18 @@ port with the Xbox 360 original:
 
 ### What's new
 
+**1.0.7**
+
+- **Camera behind the car** ([#52](https://github.com/LittleBitUA/UltimateFIXDP/pull/52)), by [Hat-Skeleton](https://github.com/Hat-Skeleton), who also made the changes of 1.0.5 and 1.0.6. Thank you! In a bend the game swings the driving camera aside with the steering, by up to 25°. With this option it stays behind the car. **Off by default**: **F10 → Game and world → Car → "Camera stays behind the car"**, `[Gameplay] CarCameraBehind`.
+- **How far it hangs back** is up to you: **"Car camera lag, °"** right below it, from 3 (straight behind the car) to 30 (very loose), 10 by default, `[Gameplay] CarCameraLag`. Both change at once, without a restart. The right stick still looks around, and the view from inside the car stays as it was.
+- _Hat-Skeleton has it working in the Steam version. In the GOG version nobody has run it yet, only its places in that `DP.exe` were checked; multiplayer is untried too._
+- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
+
 **1.0.6**
 
 - **Two more changes by [Hat-Skeleton](https://github.com/Hat-Skeleton)**, who also made the fixes of 1.0.5. Thank you! Both change at once, without a restart. _Hat-Skeleton has both working in the Steam version; in the GOG version nobody has run them yet, only their places in its `DP.exe` were checked._
 - **Footsteps at a high frame rate** ([#50](https://github.com/LittleBitUA/UltimateFIXDP/pull/50)): above 60 FPS the game started the sound of the same step two or three times in a row, and it distorted. Now each step sounds once at any frame rate. The same goes for the other sounds, effects and item actions that a movement carries, of every character. On by default: **F10 → Game and world → "Footsteps at high FPS"**, `[Fixes] MotionSoundFix`.
 - **Skip getting in and out of the car** ([#51](https://github.com/LittleBitUA/UltimateFIXDP/pull/51)): York is at the wheel or beside the car at once. The game can skip this animation itself with Start or Esc; the option does it every time and without the fade. Scenes are not touched. **Off by default**: **F10 → Game and world → "Skip getting in and out of the car"**, `[Gameplay] SkipCarAnimations`. _The sound of the door may be missing. Not tried in multiplayer yet._
-- **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
-
-**1.0.5**
-
-- **The first fixes made by a player.** Both were written by [Hat-Skeleton](https://github.com/Hat-Skeleton) and sent to the mod's repository. Thank you! Both are on by default and change at once, without a restart. _Hat-Skeleton has seen both working in the Steam version at a high frame rate; in the GOG version nobody has run them yet, only their places in its `DP.exe` were checked._
-- **Darts fly straight** ([#48](https://github.com/LittleBitUA/UltimateFIXDP/pull/48)): from about 120 FPS a dart in flight jerked its point up and down, because the game took its tilt from how far the point had moved since the last frame, and the tilt itself moves the point. The tilt now comes from the dart's speed. The turn about its own axis, which went by the frame, is gone. **F10 → Game and world → "Darts fly straight"**, `[Fixes] DartSpinFix`.
-- **The flies round a dirty suit** ([#49](https://github.com/LittleBitUA/UltimateFIXDP/pull/49)): they moved by the frame, so at 200 FPS they were over three times as fast as at 60. They now fly as at 60 FPS at any frame rate. **F10 → Game and world → "Flies at high FPS"**, `[Fixes] SuitFliesFix`.
-- **For those who take the game apart**: a map of `DP.exe`: every function, its class and what is known about it, with a name for 7,047 of the game's 9,724 functions; most of the names come from reading the code and are leads, not facts (`docs/technical/15-executable-map.md`).
 - **Something wrong?** Open an [issue](https://github.com/LittleBitUA/UltimateFIXDP/issues) with `UltimateFix\ufx.log`, for the co-op from every player, and the `.dmp` file if the game crashed.
 
 Earlier versions: [CHANGELOG.md](CHANGELOG.md). The Releases page keeps only the newest version.
@@ -304,7 +303,7 @@ The code is our own (MIT). The ideas, facts and addresses came from earlier comm
 | **Fix** (texture mod, shipped with the mod) | Darkanioid1997 | The smoke texture of the prologue and the Greenvale signs, from the Xbox 360 version; the finding that the PC port uses a black texture for the smoke |
 | **[AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR)** | AMD | The RCAS formula of the adaptive sharpening, written in our own HLSL (MIT) |
 
-🛠️ **Contributors:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: the darts and the flies at a high frame rate (1.0.5), the footsteps and the car without the door animation (1.0.6).
+🛠️ **Contributors:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: the darts and the flies at a high frame rate (1.0.5), the footsteps and the car without the door animation (1.0.6), the camera behind the car (1.0.7).
 
 🧪 **Testers:** **Gold flin**, **Tree Fan** and **EliParker**. Thank you for playing the unfinished builds and reporting everything that broke.
 
@@ -453,8 +452,8 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 Одна DLL у теці гри замість DPfix, фіксу стабільності, фіксу мапи й фіксу вильотів, для версій гри зі Steam і GOG (1.01b) на Windows, Steam Deck і Linux.
 Без інсталятора: натисніть **F10** у грі, і все там. Мод також сам дає грі 4 ГБ пам'яті (з другого запуску).
 
-> **Версія 1.0.6.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
-> <br>Найновіше: на високому FPS кожен крок звучить один раз, і можна сідати в машину й виходити без анімації. **Роботу над фіксом призупинено, доки не з'являться нові відгуки, результати тестів або повідомлення про помилки** — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
+> **Версія 1.0.7.** Більшість функцій перевірено в грі, решту позначено як _експериментальні_; у вкладці «Експериментальне» зібрано неперевірене, типово вимкнене. Спершу зробіть копію `savedata\dp.sav`.
+> <br>Найновіше: параметр, із яким камера в поворотах лишається позаду машини. **Роботу над фіксом призупинено, доки не з'являться нові відгуки, результати тестів або повідомлення про помилки** — див. [Що нового](#що-нового). Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md).
 
 <img src="docs/screenshots/f10-home.jpg" alt="Нове меню F10"/>
 
@@ -583,6 +582,9 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
   або біля машини. Гра й сама вміє пропускати анімацію (Start або Esc, із
   затемненням); параметр робить це щоразу й без затемнення. _Бачили в грі
   (Steam)._
+- 🎥 **Камера позаду машини** (типово вимкнено) — у поворотах гра відводить
+  камеру вбік разом із кермом. З цим параметром вона лишається позаду машини,
+  а другий пункт задає, наскільки вона відстає. _Бачили в грі (Steam)._
 - 🧠 **2 ГБ пам'яті** — гра 32-бітна і бачить лише 2 ГБ; великий масштаб
   рендеру їх вичерпує. Мод сам ставить `DP.exe` прапор 4 ГБ (з наступного
   запуску, оригінал лишається як `DP.exe.bak`).
@@ -642,19 +644,18 @@ Every patch checks the game's bytes first: if they differ, only that patch switc
 
 ### Що нового
 
+**1.0.7**
+
+- **Камера позаду машини** ([#52](https://github.com/LittleBitUA/UltimateFIXDP/pull/52)), автор — [Hat-Skeleton](https://github.com/Hat-Skeleton), чиї зміни були й у 1.0.5 та 1.0.6. Дякуємо! У поворотах гра відводить камеру машини вбік разом із кермом, до 25°. З цим параметром вона лишається позаду машини. **Типово вимкнено**: **F10 → Гра і світ → Машина → «Камера тримається за машиною»**, `[Gameplay] CarCameraBehind`.
+- **Наскільки камера відстає**, вирішуєте ви: пункт **«Відставання камери машини, °»** одразу нижче, від 3 (рівно позаду машини) до 30 (дуже вільно), типово 10, `[Gameplay] CarCameraLag`. Обидва пункти діють одразу, без перезапуску. Правим стіком, як і раніше, можна озирнутися, а вид із салону не змінився.
+- _Hat-Skeleton підтверджує, що у версії Steam це працює. У версії GOG цього ще ніхто не запускав, перевірено лише місця в її `DP.exe`; у мультиплеєрі теж не перевірено._
+- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
+
 **1.0.6**
 
 - **Ще дві зміни від [Hat-Skeleton](https://github.com/Hat-Skeleton)**, чиї виправлення були й у 1.0.5. Дякуємо! Обидві вмикаються й вимикаються одразу, без перезапуску. _Hat-Skeleton підтверджує, що обидві працюють у версії Steam; у версії GOG їх ще ніхто не запускав, перевірено лише їхні місця в її `DP.exe`._
 - **Звуки кроків на високому FPS** ([#50](https://github.com/LittleBitUA/UltimateFIXDP/pull/50)): вище 60 FPS гра запускала звук того самого кроку два-три рази поспіль, і він спотворювався. Тепер кожен крок звучить один раз на будь-якому FPS. Те саме стосується інших звуків, ефектів і дій із предметами, прив'язаних до рухів усіх персонажів. Типово ввімкнено: **F10 → Гра і світ → «Звуки кроків на високому FPS»**, `[Fixes] MotionSoundFix`.
 - **Без анімації посадки в машину** ([#51](https://github.com/LittleBitUA/UltimateFIXDP/pull/51)): Йорк одразу опиняється за кермом або біля машини. Гра й сама вміє пропускати цю анімацію кнопкою Start або Esc; параметр робить це щоразу й без затемнення. Сюжетних сцен не змінює. **Типово вимкнено**: **F10 → Гра і світ → «Без анімації посадки в машину»**, `[Gameplay] SkipCarAnimations`. _Звуку дверей може не бути. У мультиплеєрі ще не перевірено._
-- **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
-
-**1.0.5**
-
-- **Перші виправлення від гравця.** Автор обох: [Hat-Skeleton](https://github.com/Hat-Skeleton). Дякуємо! Обидва типово ввімкнені й змінюються одразу, без перезапуску. _Hat-Skeleton підтверджує, що обидва працюють у версії Steam на високому FPS; у версії GOG їх ще ніхто не запускав, перевірено лише їхні місця в її `DP.exe`._
-- **Дротики летять рівно** ([#48](https://github.com/LittleBitUA/UltimateFIXDP/pull/48)): приблизно від 120 FPS дротик у польоті смикався вістрям угору й униз, бо гра рахувала його нахил за тим, наскільки вістря зсунулося від минулого кадру, а нахил сам рухає вістря. Тепер нахил береться зі швидкості дротика. Обертання навколо осі, яке йшло за кадрами, прибрано. **F10 → Гра і світ → «Дротики летять рівно»**, `[Fixes] DartSpinFix`.
-- **Мухи довкола брудного костюма** ([#49](https://github.com/LittleBitUA/UltimateFIXDP/pull/49)): вони рухалися за кадрами, тож на 200 FPS були втричі швидші, ніж на 60. Тепер на будь-якому FPS вони літають як на 60. **F10 → Гра і світ → «Мухи на високому FPS»**, `[Fixes] SuitFliesFix`.
-- **Для тих, хто розбирає гру**: мапа `DP.exe`: кожна функція, її клас і що про неї відомо, з назвами для 7047 із 9724 функцій гри; більшість назв дало читання коду, це підказки, а не факти (`docs/technical/15-executable-map.md`).
 - **Щось не так?** Напишіть у [звернення](https://github.com/LittleBitUA/UltimateFIXDP/issues) і додайте `UltimateFix\ufx.log`, для кооперативу від кожного гравця, та файл `.dmp`, якщо гра вилетіла.
 
 Попередні версії: [CHANGELOG_UA.md](CHANGELOG_UA.md). На сторінці Releases лежить лише найновіша версія.
@@ -719,7 +720,7 @@ _Те саме в приміщенні: `/go` і `/all` приводять гр�
 | **Fix** (текстурний мод, іде разом із модом) | Darkanioid1997 | Текстура диму прологу й вивіски Greenvale з версії для Xbox 360; знахідка, що комп'ютерна версія малює дим чорною текстурою |
 | **[AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR)** | AMD | Формула RCAS для адаптивної різкості, переписана нашим власним HLSL (MIT) |
 
-🛠️ **Учасники:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: дротики й мухи на високому FPS (1.0.5), звуки кроків і посадка в машину без анімації (1.0.6).
+🛠️ **Учасники:** **[Hat-Skeleton](https://github.com/Hat-Skeleton)**: дротики й мухи на високому FPS (1.0.5), звуки кроків і посадка в машину без анімації (1.0.6), камера позаду машини (1.0.7).
 
 🧪 **Тестувальники:** **Gold flin**, **Tree Fan** і **EliParker**. Дякуємо, що грали в недороблені збірки й повідомляли про все, що ламалось.
 
