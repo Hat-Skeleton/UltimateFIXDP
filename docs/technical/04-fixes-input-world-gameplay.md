@@ -37,6 +37,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
    - [3.6 Flash effects at console speed](#36-flash-effects-at-console-speed)
    - [3.7 Car doors without the animation](#37-car-doors-without-the-animation)
    - [3.8 The driving camera stays behind the car](#38-the-driving-camera-stays-behind-the-car)
+   - [3.9 Side missions without the next-day wait](#39-side-missions-without-the-next-day-wait)
 4. [World](#4-world)
    - [4.1 Wet reflections gate](#41-wet-reflections-gate)
    - [4.2 HOUSE_LIST byte order](#42-house_list-byte-order)
@@ -313,6 +314,14 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
 - **Fix** — the load of the steering's part (`0x53825C`) goes through a worker. It keeps a heading of its own, which follows the car's through two equal stages and hangs back in a steady bend of 90 degrees a second by `CarCameraLag` degrees (3 to 30), turns the camera's own angle along with it, and gives the game the difference to the car's heading in place of the steering's part. The game's easing is then left with the right stick, which still looks around as before. The two stages also even out the car's turn, which comes in whole physics steps, 60 a second. The view from inside the car and looking back are the game's own. Off, the worker gives the game's value back. Switched at once.
 - **Code** — `src/carcam.h` (host-tested at 30 to 200 frames a second), `src/modules/gameplay.cpp` (`InstallCarCam`), `BuildCarCamStub` in `src/stubs.h`, `kSiteCarCamSwing` in `src/sites.h`.
 - **Status** — confirmed in the game by a player (Steam version, lag 10 to 30). Not tried in multiplayer or on the GOG version; the GOG addresses were checked against the GOG `DP.exe` by `tools/gog_map.py`. Contributed by Hat-Skeleton (pull request 52, 1.0.7).
+
+### 3.9 Side missions without the next-day wait
+
+- **Symptom** — after side missions 006 and 007 the same character has nothing more to ask for until the next day, even in a later chapter.
+- **Cause** — a row of `SUBEVENT.PRM` can depend on another mission (+7 the kind, +8 the mission). In `FUN_0043B3F0` kind 1 wants that mission done in an earlier chapter than the present one (`CGame+8CAAAh`), and kind 12 wants a midnight since then (`CGame+8CA46h`) as well. Only missions 7 and 8 have kind 12. Twelve others have kind 1.
+- **Fix** — the load of the kind (`0x43B7EE`) goes through a worker that gives kind 1 for kind 12. The chapter, the weather, the place and the range of chapters are tested as before, so no mission comes earlier in the story. Mission 9's second row, a day after it was taken, is left alone. The talk, the icon and the map ask this one function. `[Gameplay] SideMissionNoWait=0`, switched at once.
+- **Code** — `src/sidewait.h` (host-tested), `src/modules/gameplay.cpp` (`InstallSideWait`), `BuildSideWaitStub` in `src/stubs.h`, `kSiteSideWait` in `src/sites.h`.
+- **Status** — not confirmed in the game yet. The GOG addresses were worked out from the shift of the code around them (+80h), not read from a GOG `DP.exe`.
 
 ---
 
@@ -614,6 +623,7 @@ Conventions: addresses are virtual addresses in `DP.exe` 1.01b, written `0x503FA
 | 3.6 Flash effects at console speed | `[Fixes] HalveFlashEffects` | 1 | not confirmed |
 | 3.7 Car doors without the animation | `[Gameplay] SkipCarAnimations` | 0 | confirmed (Steam) |
 | 3.8 The driving camera stays behind the car | `[Gameplay] CarCameraBehind`, `CarCameraLag` | 0, 10 | confirmed (Steam) |
+| 3.9 Side missions without the next-day wait | `[Gameplay] SideMissionNoWait` | 0 | not confirmed |
 | 4.1 Wet reflections | `[Gameplay] WetReflections` | 1 | confirmed |
 | 4.2 HOUSE_LIST byte order | `[Fixes] HouseListFix` | 1 | not confirmed |
 | 4.3 Culling distances | `[World] FarClass3/4/5` | 5000, 1000, 3000 | confirmed (doors, 0.7.19) |

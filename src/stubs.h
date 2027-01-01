@@ -353,6 +353,20 @@ inline size_t BuildCarCamStub(uint8_t* out, uint32_t stubVa, uint32_t workerVa) 
     return (size_t)(p - out);
 }
 
+// In place of `mov al,[ebp+7] / test al,al` in the side missions' question (a call): worker(row = EBP), cdecl, gives the
+// kind in AL. ECX and EDX are dead at the site; the flags are those of the game's own test.
+//     push ebp / call worker / add esp,4 / test al,al / ret
+inline size_t BuildSideWaitStub(uint8_t* out, uint32_t stubVa, uint32_t workerVa) {
+    uint8_t* p = out;
+    *p++ = 0x55;
+    *p++ = 0xE8;
+    StubPut32(p, workerVa - (stubVa + (uint32_t)(p - out) + 4));
+    *p++ = 0x83; *p++ = 0xC4; *p++ = 0x04;
+    *p++ = 0x84; *p++ = 0xC0;
+    *p++ = 0xC3;
+    return (size_t)(p - out);
+}
+
 // Entry hook of a thiscall function with one stack argument: worker(thisPtr, arg) (cdecl) runs first with everything saved,
 // then the first `len` original bytes (position independent) are replayed and execution continues after them.
 inline size_t BuildEntryHook(uint8_t* out, uint32_t stubVa, uint32_t workerVa, const uint8_t* orig, size_t len, uint32_t returnVa) {

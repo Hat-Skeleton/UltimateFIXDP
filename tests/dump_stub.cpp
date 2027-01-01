@@ -7,6 +7,7 @@
 #include <math.h>
 #include "sites.h"
 #include "stubs.h"
+#include "sidewait.h"
 #include "carcam.h"
 using namespace ufx;
 
@@ -273,6 +274,17 @@ int main(int argc, char** argv) {
         Check(ufx::CarCamTurn(cam, 2.f, 0.f, 10.f) == 0.f && cam.heading == 1.f, "car camera", "no time, no turn");
         volatile float zero = 0.f;
         Check(ufx::CarCamTurn(cam, zero / zero, 0.01f, 10.f) == 0.f && cam.heading == 1.f, "car camera", "a heading that is not a number is passed over");
+    }
+
+    {
+        uint8_t sw[16];
+        Check(BuildSideWaitStub(sw, ccVa, ccWorker) == 12 && sw[0] == 0x55 && Rel32To(sw, ccVa, 1, ccWorker), "side mission stub", "the row, call worker, 12 bytes");
+        Check(sw[6] == 0x83 && sw[7] == 0xC4 && sw[8] == 4 && sw[9] == 0x84 && sw[10] == 0xC0 && sw[11] == 0xC3, "side mission stub", "the argument off the stack, then the game's own test");
+        for (int kind = 0; kind < 256; ++kind) {
+            uint8_t row[0x30] = {};
+            row[7] = (uint8_t)kind;
+            Check(ufx::SideWaitKind(row, false) == kind && ufx::SideWaitKind(row, true) == (kind == 12 ? 1 : kind), "side missions", "only the wait for the day goes, the one for the chapter stays");
+        }
     }
 
     uint8_t eh[64];

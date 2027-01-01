@@ -307,6 +307,8 @@ $(OUT)/dump_stub: tests/dump_stub.cpp src/stubs.h src/sites.h src/carcam.h
 	@mkdir -p $(OUT)
 	$(HOSTCXX) -std=c++17 -Isrc -o $@ tests/dump_stub.cpp
 
+$(OUT)/dump_stub: src/sidewait.h
+
 test: $(OUT)/test_smaa
 test: $(OUT)/verify_sites $(OUT)/dump_stub $(OUT)/test_pacer $(OUT)/test_hash $(OUT)/test_dsreport $(OUT)/test_surround
 	$(OUT)/test_surround

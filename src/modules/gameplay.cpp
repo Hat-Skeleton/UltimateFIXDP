@@ -2,6 +2,7 @@
 // the camera angle limits (exact x87 float compares that fail by one ulp).
 #include "../base.h"
 #include "../carcam.h"
+#include "../sidewait.h"
 #include "../sites.h"
 #include "../stubs.h"
 
@@ -268,6 +269,27 @@ bool InstallCarCam() {
     BuildCarCamStub(stub, (u32)(uintptr_t)stub, (u32)(uintptr_t)CarCamWorker);
     if (!PatchCall(s.va, s.bytes, s.len, stub)) return false;
     Log("car camera: staying behind the car is ready (%s, lag %d)", g_cfg.carCamBehind ? "on" : "off, switch on in the menu", g_cfg.carCamLag);
+    return true;
+}
+
+// Side missions without the wait for the next day (sidewait.h). The talk, the icon over the head and the map all ask the same function.
+namespace {
+int __cdecl SideWaitWorker(const u8* row) {
+    return SideWaitKind(row, g_cfg.sideMissionNoWait != 0);
+}
+}  // namespace
+
+bool InstallSideWait() {
+    const SiteDef& s = kSiteSideWait;
+    if (!BytesMatch(s.va, s.bytes, s.len) || !BytesMatch(kSideWaitCheck.va, kSideWaitCheck.bytes, kSideWaitCheck.len)) {
+        Log("side missions: the code at %08X differs from DP.exe 1.01b, left as it is", s.va);
+        return false;
+    }
+    u8* stub = AllocStub(16);
+    if (!stub) return false;
+    BuildSideWaitStub(stub, (u32)(uintptr_t)stub, (u32)(uintptr_t)SideWaitWorker);
+    if (!PatchCall(s.va, s.bytes, s.len, stub)) return false;
+    Log("side missions: no wait for the next day is ready (%s)", g_cfg.sideMissionNoWait ? "on" : "off, switch on in the menu");
     return true;
 }
 

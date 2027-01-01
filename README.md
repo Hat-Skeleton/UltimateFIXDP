@@ -163,6 +163,9 @@ port with the Xbox 360 original:
   wheel or beside the car at once. The game has this skip itself on Start or
   Esc, with a fade; the option uses it every time, without the fade. _Seen in
   the game (Steam)._
+- 📅 **Side missions without the next-day wait** (off by default) — missions
+  007 and 008 are only offered the day after the one before them. With the
+  option York need not wait for that day; the wait for a later chapter stays.
 - 🎥 **Camera behind the car** (off by default) — in a bend the game swings the
   driving camera aside with the steering. With the option it stays behind the
   car, and a second row sets how far it hangs back. _Seen in the game (Steam)._

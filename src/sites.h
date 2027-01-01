@@ -1271,6 +1271,10 @@ constexpr SiteDef kSiteStoryScripts = {"story: the scripts' step", 0x43C7D6, 5, 
 // `int CEvent::PendingSideMission(event*, npc, int dog, char icon, char)`: has this resident a side mission now, and which script
 // event begins it. The talk (00440140) and the icon over a resident and on the map (0044E360) both ask it.
 constexpr SiteDef kSiteQuestOffer = {"quest: a resident's side mission", 0x43B3F0, 8, {0x83, 0xEC, 0x68, 0xA1, 0xCC, 0x5E, 0xBD, 0x00}};
+// In it, for each row of SUBEVENT.PRM: `mov al,[ebp+7] / test al,al`, the kind of the row's condition. EBP = the row.
+// Behind it the game jumps by the kind; the second place is kind 1, "the other mission is done, in an earlier chapter".
+constexpr SiteDef kSiteSideWait = {"side missions: the condition's kind", 0x43B7EE, 5, {0x8A, 0x45, 0x07, 0x84, 0xC0}};
+constexpr SiteDef kSideWaitCheck = {"side missions: done in an earlier chapter", 0x43B80D, 6, {0x0F, 0xBE, 0x75, 0x08, 0x4E, 0xE8}};
 // The number beside that icon: `push "No.%03d"` in the drawing of a resident's sign (004C8DE0), which asks the function above first.
 constexpr SiteDef kSiteQuestSign = {"quest: the sign over a resident", 0x4C93F9, 5, {0x68, 0x00, 0x51, 0x77, 0x00}};
 // The talk's choice (00440140): `test [record+8], 800000h`, is this resident's own talk a shopkeeper's. If it is, the side mission is
@@ -1340,6 +1344,7 @@ constexpr const SiteDef* kAllSites[] = {
     &kSiteGetInCall, &kSiteGetOutCall, &kSiteGetInJump, &kSiteGetOutCall2,
     &kSiteCarSkip, &kCarSkipChecks[0], &kCarSkipChecks[1],
     &kSiteCarCamSwing, &kCarCamCheck,
+    &kSiteSideWait, &kSideWaitCheck,
     &kSiteSteerLimit, &kSiteCarSuspension[0], &kSiteCarSuspension[1], &kSiteCarSuspension[2], &kSiteCarSuspension[3], &kSiteCarSuspension[4], &kSiteCarTorque[0], &kSiteCarTorque[1], &kSiteCarTorque[2], &kSiteCarTorque[3], &kSiteCarTorque[4], &kSiteCarTorque[5], &kSiteCarTorque[6], &kSiteCarTorque[7], &kSiteCarTorque[8], &kSiteCarTorque[9], &kSiteCarTorque[10], &kSiteLampLight[0], &kSiteLampLight[1], &kSiteLampLight[2], &kSiteLampLight[3], &kSiteLampLight[4], &kSiteLampLight[5], &kSiteItemTimers[0], &kSiteItemTimers[1], &kSiteSunShadowFar[0], &kSiteSunShadowFar[1], &kSiteSunShadowFar[2], &kSiteSunShadowFar[3], &kSiteSunShadowFar[4], &kSiteSunShadowFar[5], &kSiteSunShadowFar[6], &kSiteEventSoundFade[0], &kSiteEventSoundFade[1], &kSiteMoreTicks[0], &kSiteMoreTicks[1], &kSiteMoreTicks[2], &kSiteMoreTicks[3], &kSiteMoreTicks[4], &kSiteMoreTicks[5], &kSiteMoreTicks[6], &kSiteMoreTicks[7], &kSiteMoreTicks[8], &kSiteMoreTicks[9], &kSiteMoreTicks[10], &kSiteMoreTicks[11], &kSiteMoreTicks[12], &kSiteTipLife, &kSiteBalanceChapter,
     &kSiteWeedStop, &kSiteWeedDtor,
     &kSiteNanTrap,

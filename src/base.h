@@ -168,6 +168,7 @@ struct Config {
     int keepSavedDifficulty; // do not reset the difficulty to easy when a slot is loaded
     int wetReflections;      // the wet-surface reflection gate of the renderer
     int aimTolerance;        // camera angle limits compare with a tolerance
+    int sideMissionNoWait;   // side missions 7 and 8 do not wait for the next day; the waits for a later chapter stay
     int skipCarDoors;        // getting into and out of a car without the animation
     int carCamBehind;        // the driving camera stays behind the car in a bend, without the steering's swing
     int carCamLag;           // how far it hangs back then, degrees in a bend of a quarter turn a second, 3..30
@@ -441,6 +442,7 @@ bool InstallCombatStrafe();
 bool InstallQuickTurn();
 bool InstallCarSkip();         // gameplay.cpp
 bool InstallCarCam();          // gameplay.cpp
+bool InstallSideWait();        // gameplay.cpp
 bool InstallGlyphIndexFix();
 void CheatsTick(void* player);
 void CheatMoney(int amount);

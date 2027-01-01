@@ -372,6 +372,9 @@ static const char kDefaultIni[] =
     "; second): 3 = straight behind the car, 30 = very loose. Both change at once.\r\n"
     "CarCameraBehind=0\r\n"
     "CarCameraLag=10\r\n"
+    "; 1 = side missions 007 and 008 no longer make York wait for the next day after the one before them. The wait for a later chapter\r\n"
+    "; of the story stays, for these and for every other side mission.\r\n"
+    "SideMissionNoWait=0\r\n"
     "\r\n"
     "[FreeCam]\r\n"
     "; Free camera (idea of FreeCam by Behelit09, MIT). Enabled switches the F5 / F4 hotkeys (F6 always works). Key switches the camera,\r\n"
@@ -1371,6 +1374,7 @@ void LoadConfig(const wchar_t* ini) {
     g_cfg.keepSavedDifficulty = 1;  // always: a loaded slot keeps its difficulty
     g_cfg.wetReflections = (int)GetPrivateProfileIntW(L"Gameplay", L"WetReflections", 1, ini);
     g_cfg.aimTolerance = (int)GetPrivateProfileIntW(L"Gameplay", L"AimTolerance", 0, ini);
+    g_cfg.sideMissionNoWait = GetPrivateProfileIntW(L"Gameplay", L"SideMissionNoWait", 0, ini) ? 1 : 0;
     g_cfg.skipCarDoors = GetPrivateProfileIntW(L"Gameplay", L"SkipCarAnimations", 0, ini) ? 1 : 0;
     g_cfg.carCamBehind = GetPrivateProfileIntW(L"Gameplay", L"CarCameraBehind", 0, ini) ? 1 : 0;
     g_cfg.carCamLag = (int)GetPrivateProfileIntW(L"Gameplay", L"CarCameraLag", 10, ini);
