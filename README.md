@@ -159,6 +159,10 @@ port with the Xbox 360 original:
   step, a blow or another movement two or three times in a row, and they
   distorted on top of each other. Now each starts once. _Heard in the game
   (Steam)._
+- 🚪 **Skip getting in and out of the car** (off by default) — York is at the
+  wheel or beside the car at once. The game has this skip itself on Start or
+  Esc, with a fade; the option uses it every time, without the fade. _Seen in
+  the game (Steam)._
 - 🧠 **2 GB of memory** — the game is 32-bit and sees only 2 GB; a big render
   scale runs it out. The mod gives `DP.exe` the 4 GB flag by itself (from the
   next start, the original kept as `DP.exe.bak`).

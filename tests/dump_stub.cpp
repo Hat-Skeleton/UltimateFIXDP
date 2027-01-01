@@ -213,6 +213,20 @@ int main(int argc, char** argv) {
     Check(Rel32To(qt, qtVa, 29, kQuickTurnExit), "quick-turn gate", "jmp exit");
     Check(kQuickTurnExit == kQuickTurnChecks[1].va, "quick-turn gate", "exit is the verified epilogue");
 
+    // The skip of the car's doors: what the gate replays, both answers and both ways on.
+    uint8_t cs[48];
+    const uint32_t csVa = 0xA9000000, csWorker = 0xA9001000;
+    size_t ncs = BuildCarSkipGate(cs, csVa, csWorker, kCarSkipResume, kCarSkipGo);
+    Check(ncs == 28, "car skip gate", "size 28");
+    Check(memcmp(cs, kSiteCarSkip.bytes, 5) == 0, "car skip gate", "replayed mov ebx,3");
+    Check(Rel8To(cs, 7, 23), "car skip gate", "the button pressed: on as the game does");
+    Check(Rel32To(cs, csVa, 9, csWorker), "car skip gate", "call worker");
+    Check(Rel8To(cs, 16, 23), "car skip gate", "the worker's no: on as the game does");
+    Check(Rel32To(cs, csVa, 18, kCarSkipGo), "car skip gate", "the worker's yes: behind the fade");
+    Check(Rel32To(cs, csVa, 23, kCarSkipResume), "car skip gate", "jmp resume");
+    Check(kCarSkipResume == kSiteCarSkip.va + kSiteCarSkip.len && kCarSkipResume == kCarSkipChecks[0].va, "car skip gate", "resume is the button's test");
+    Check(kCarSkipGo + 5 == kCarSkipChecks[1].va, "car skip gate", "the way on is the one that was checked");
+
     uint8_t eh[64];
     const uint32_t ehVa = 0xB0000000, ehWorker = 0xB0001000;
     size_t neh = BuildEntryHook(eh, ehVa, ehWorker, kSiteStateEntry.bytes, kSiteStateEntry.len, kStateEntryReturn);

@@ -168,6 +168,7 @@ struct Config {
     int keepSavedDifficulty; // do not reset the difficulty to easy when a slot is loaded
     int wetReflections;      // the wet-surface reflection gate of the renderer
     int aimTolerance;        // camera angle limits compare with a tolerance
+    int skipCarDoors;        // getting into and out of a car without the animation
     int activationScale;     // object activation radius multiplier 1..3 (game: 1)
     int lodScale;            // mesh LOD distance multiplier 1..4 (game: 1)
     int highDetail;          // 1 = the outer streaming cells also use the full resource set (needs memory)
@@ -436,6 +437,7 @@ bool InstallAmbientOcclusion();
 bool InstallBlurLook();
 bool InstallCombatStrafe();
 bool InstallQuickTurn();
+bool InstallCarSkip();         // gameplay.cpp
 bool InstallGlyphIndexFix();
 void CheatsTick(void* player);
 void CheatMoney(int amount);

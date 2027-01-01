@@ -1229,6 +1229,18 @@ constexpr SiteDef kSiteGetInJump = {"player get-in tail jump (state 38h)", 0x4DE
 constexpr SiteDef kSiteGetOutCall2 = {"player get-out call (state 38h)", 0x4DECBD, 5, {0xE8, 0x0E, 0xF5, 0xFF, 0xFF}};
 constexpr uint32_t kGetInFn = 0x4DDDB0, kGetOutFn = 0x4DE1D0;
 
+// The game's own skip of the door animation, in the same function: in state 38h, while the player action flag 4000000h (high word,
+// manager+8C5CCh) allows it, it asks for button 10h (Start, Esc), fades out (flag 2000000h) and, when the screen is black, goes on at
+// 00453600 to the two calls above, with the car's door put to its end (event 13h or 14h). The gate sits behind the button call, on
+// `mov ebx,3`, and can send the game to 00453600 at once, without the button and without the fade.
+constexpr SiteDef kSiteCarSkip = {"car door: the skip button", 0x45352C, 5, {0xBB, 0x03, 0x00, 0x00, 0x00}};
+constexpr uint32_t kCarSkipResume = 0x453531, kCarSkipGo = 0x453600;
+// What the gate relies on: the test of the button behind it, and the first thing the game does when the screen is black.
+constexpr SiteDef kCarSkipChecks[] = {
+    {"car door: the button's test", 0x453531, 4, {0x85, 0xC0, 0x74, 0x77}},
+    {"car door: behind the fade", 0x453605, 7, {0x81, 0x60, 0x04, 0xFF, 0xFF, 0xEF, 0xFF}},
+};
+
 // The fit of one sun shadow cascade (FUN_007334C0, three times a frame outdoors): `call FUN_00735220` with the light's view and
 // projection to fill in. int __cdecl (float* view, float* projection, const float* eye, const float* viewDirection,
 // const float* lightDirection, float range); on entry the two matrices hold the camera's view and its projection cut to the
@@ -1318,6 +1330,7 @@ constexpr const SiteDef* kAllSites[] = {
     &kSiteMotionMark, &kSiteSuitFlies[0], &kSiteSuitFlies[1], &kSiteDartSpin[0], &kSiteDartSpin[1], &kSiteDartSpin[2], &kSiteDartSpin[3], &kSiteDartSpin[4], &kSiteDartBoard, &kSiteDrawAsked, &kSiteFoeMade, &kSiteFoeHit, &kSiteStoryDrop, &kSiteStoryPlace, &kSiteStoryGot, &kSiteStoryWindow, &kSiteStoryDoor, &kSiteStoryUpdate, &kSiteStoryScripts, &kSiteStoryStart, &kSiteStoryCommand, &kSiteStoryChoice, &kSiteStoryButtons, &kSiteStorySkip, &kSiteStorySkipEnter, &kSiteStorySceneSkip, &kSiteStoryMovieEnter, &kSiteStoryLoad, &kSiteStoryNew, &kSiteStoryReplay, &kSiteStoryRetry, &kSiteStoryShop, &kSiteTitleUpdate, &kSiteTitleDraw, &kSiteTitleConfirm, &kSiteTitleUp, &kSiteTitleDown, &kSiteTitleRow, &kSiteFoeStep, &kSiteStoryMovieSkip[0], &kSiteStoryMovieSkip[1], &kSiteStoryPage[0], &kSiteStoryPage[1], &kSiteStoryPage[2], &kSiteStoryPage[3], &kSiteStoryProfileSkip[0], &kSiteStoryProfileSkip[1], &kSiteStoryProfileSkip[2], &kSiteStoryProfileSkip[3],
     &kSiteCascadeFitCall, &kSiteCascadeFitCallWorld,
     &kSiteGetInCall, &kSiteGetOutCall, &kSiteGetInJump, &kSiteGetOutCall2,
+    &kSiteCarSkip, &kCarSkipChecks[0], &kCarSkipChecks[1],
     &kSiteSteerLimit, &kSiteCarSuspension[0], &kSiteCarSuspension[1], &kSiteCarSuspension[2], &kSiteCarSuspension[3], &kSiteCarSuspension[4], &kSiteCarTorque[0], &kSiteCarTorque[1], &kSiteCarTorque[2], &kSiteCarTorque[3], &kSiteCarTorque[4], &kSiteCarTorque[5], &kSiteCarTorque[6], &kSiteCarTorque[7], &kSiteCarTorque[8], &kSiteCarTorque[9], &kSiteCarTorque[10], &kSiteLampLight[0], &kSiteLampLight[1], &kSiteLampLight[2], &kSiteLampLight[3], &kSiteLampLight[4], &kSiteLampLight[5], &kSiteItemTimers[0], &kSiteItemTimers[1], &kSiteSunShadowFar[0], &kSiteSunShadowFar[1], &kSiteSunShadowFar[2], &kSiteSunShadowFar[3], &kSiteSunShadowFar[4], &kSiteSunShadowFar[5], &kSiteSunShadowFar[6], &kSiteEventSoundFade[0], &kSiteEventSoundFade[1], &kSiteMoreTicks[0], &kSiteMoreTicks[1], &kSiteMoreTicks[2], &kSiteMoreTicks[3], &kSiteMoreTicks[4], &kSiteMoreTicks[5], &kSiteMoreTicks[6], &kSiteMoreTicks[7], &kSiteMoreTicks[8], &kSiteMoreTicks[9], &kSiteMoreTicks[10], &kSiteMoreTicks[11], &kSiteMoreTicks[12], &kSiteTipLife, &kSiteBalanceChapter,
     &kSiteWeedStop, &kSiteWeedDtor,
     &kSiteNanTrap,

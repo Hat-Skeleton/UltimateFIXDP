@@ -319,6 +319,26 @@ inline size_t BuildQuickTurnGate(uint8_t* out, uint32_t stubVa, uint32_t workerV
     return (size_t)(p - out);
 }
 
+// Gate on `mov ebx,3` at 0045352C, right behind the game's question for its skip button (eax = the answer). The button pressed: the
+// game goes on as it is. Otherwise the worker (cdecl, no arguments) is asked: 1 sends the game to `goVa`, behind the fade; 0 lets it go
+// on as if the button was not pressed. ebx is set first, both ways need it; ECX, EDX and the flags are dead at the site.
+//     mov ebx,3 / test eax,eax / jnz on / call worker / test eax,eax / jz on / jmp go
+//   on: jmp resume
+inline size_t BuildCarSkipGate(uint8_t* out, uint32_t stubVa, uint32_t workerVa, uint32_t resumeVa, uint32_t goVa) {
+    uint8_t* p = out;
+    *p++ = 0xBB;
+    StubPut32(p, 3);                        // mov ebx, 3
+    *p++ = 0x85; *p++ = 0xC0;               // test eax, eax
+    *p++ = 0x75; *p++ = 0x0E;               // jnz on (skips the 14 bytes below)
+    *p++ = 0xE8;
+    StubPut32(p, workerVa - (stubVa + (uint32_t)(p - out) + 4));  // call worker
+    *p++ = 0x85; *p++ = 0xC0;               // test eax, eax
+    *p++ = 0x74; *p++ = 0x05;               // jz on
+    StubJmp(p, out, stubVa, goVa);
+    StubJmp(p, out, stubVa, resumeVa);      // on:
+    return (size_t)(p - out);
+}
+
 // Entry hook of a thiscall function with one stack argument: worker(thisPtr, arg) (cdecl) runs first with everything saved,
 // then the first `len` original bytes (position independent) are replayed and execution continues after them.
 inline size_t BuildEntryHook(uint8_t* out, uint32_t stubVa, uint32_t workerVa, const uint8_t* orig, size_t len, uint32_t returnVa) {

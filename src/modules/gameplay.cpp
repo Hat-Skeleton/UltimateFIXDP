@@ -192,6 +192,49 @@ bool InstallLockOnAim() {
     return true;
 }
 
+// Getting into and out of a car without the animation. The game can skip it itself (Start or Esc, with a fade), so nothing is played
+// faster or cut: the gate takes the game's own way, which seats York or puts him beside the car, moves the door to its end and sets
+// the camera. Only where the game allows its own skip: not in scenes, and not before the boarding has begun.
+namespace {
+int __cdecl CarSkipWorker() {
+    static int seen = 0;       // updates since the game began to allow the skip
+    static DWORD last = 0;
+    const DWORD now = GetTickCount();
+    if (now - last > 500) seen = 0;
+    last = now;
+    const u8* mgr = *(u8* volatile*)(uintptr_t)kGameManagerPtrVa;
+    // (2000000h: the player pressed the button and the game's own fade is running)
+    if (!g_cfg.skipCarDoors || !mgr || (*(volatile u32*)(mgr + 0x8C5CC) & 0x2000000)) return 0;
+    if (++seen < 2) return 0;  // the car's and York's own update have run once with the boarding begun, as with the button
+    seen = 0;
+    static int budget = 20;
+    if (budget > 0) {
+        --budget;
+        Log("car doors: the animation is skipped (getting %s)", *(volatile u32*)(mgr + 0x8C5CC) & 0x4000 ? "in" : "out");
+    }
+    return 1;
+}
+}  // namespace
+
+bool InstallCarSkip() {
+    for (const SiteDef& c : kCarSkipChecks)
+        if (!BytesMatch(c.va, c.bytes, c.len)) {
+            Log("car doors: %s at %08X differs from DP.exe 1.01b, no skip", c.name, c.va);
+            return false;
+        }
+    const SiteDef& s = kSiteCarSkip;
+    if (!BytesMatch(s.va, s.bytes, s.len)) {
+        Log("car doors: %s at %08X differs from DP.exe 1.01b, no skip", s.name, s.va);
+        return false;
+    }
+    u8* stub = AllocStub(48);
+    if (!stub) return false;
+    BuildCarSkipGate(stub, (u32)(uintptr_t)stub, (u32)(uintptr_t)CarSkipWorker, kCarSkipResume, kCarSkipGo);
+    if (!PatchJump(s.va, s.bytes, s.len, stub)) return false;
+    Log("car doors: the skip of getting in and out is ready (%s)", g_cfg.skipCarDoors ? "on" : "off, switch on in the menu");
+    return true;
+}
+
 bool InstallGameplay() {
     int n = 0;
     if (g_cfg.difficultyEnabled && InstallDifficulty()) ++n;

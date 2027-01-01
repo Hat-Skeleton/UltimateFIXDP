@@ -364,6 +364,9 @@ static const char kDefaultIni[] =
     "; Camera angle limits compare with a tolerance. Only needed when the FPU runs in a precision other than\r\n"
     "; the 24 bits Direct3D sets (some wrappers); off by default. Changes at once.\r\n"
     "AimTolerance=0\r\n"
+    "; 1 = York gets into and out of a car at once, without the animation. The game itself can skip it with Start or Esc; this does\r\n"
+    "; the same every time and without the fade. Scenes are not touched.\r\n"
+    "SkipCarAnimations=0\r\n"
     "\r\n"
     "[FreeCam]\r\n"
     "; Free camera (idea of FreeCam by Behelit09, MIT). Enabled switches the F5 / F4 hotkeys (F6 always works). Key switches the camera,\r\n"
@@ -1363,6 +1366,7 @@ void LoadConfig(const wchar_t* ini) {
     g_cfg.keepSavedDifficulty = 1;  // always: a loaded slot keeps its difficulty
     g_cfg.wetReflections = (int)GetPrivateProfileIntW(L"Gameplay", L"WetReflections", 1, ini);
     g_cfg.aimTolerance = (int)GetPrivateProfileIntW(L"Gameplay", L"AimTolerance", 0, ini);
+    g_cfg.skipCarDoors = GetPrivateProfileIntW(L"Gameplay", L"SkipCarAnimations", 0, ini) ? 1 : 0;
     g_cfg.activationScale = (int)GetPrivateProfileIntW(L"World", L"ActivationScale", 1, ini);
     if (g_cfg.activationScale < 1) g_cfg.activationScale = 1;
     if (g_cfg.activationScale > 3) g_cfg.activationScale = 3;
