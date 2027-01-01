@@ -93,6 +93,9 @@ static const char kDefaultIni[] =
     "DartSpinFix=1\r\n"
     "; 1 = the flies round York in a dirty suit fly as fast as at 60 FPS. The game moves them by the frame, so above 60 they rush.\r\n"
     "SuitFliesFix=1\r\n"
+    "; 1 = a footstep, a blow and any other sound or effect of an animation starts once. Above 60 FPS the game starts it again in\r\n"
+    "; every frame that falls on the same animation frame, so several play on top of each other and distort.\r\n"
+    "MotionSoundFix=1\r\n"
     "; Experiment, no visible change yet: 1 = smoke volumes (the doorways of the prologue) are not drawn into the G-buffer.\r\n"
     "FogFix=0\r\n"
     "; 1 = the light pillar of an objective is half transparent, as its texture says. The game draws it without blending when\r\n"
@@ -1493,6 +1496,7 @@ void LoadConfig(const wchar_t* ini) {
     g_cfg.qteFix = GetPrivateProfileIntW(L"Fixes", L"QteFix", 1, ini) ? 1 : 0;
     g_cfg.dartSpinFix = GetPrivateProfileIntW(L"Fixes", L"DartSpinFix", 1, ini) ? 1 : 0;
     g_cfg.suitFliesFix = GetPrivateProfileIntW(L"Fixes", L"SuitFliesFix", 1, ini) ? 1 : 0;
+    g_cfg.motionMarkFix = GetPrivateProfileIntW(L"Fixes", L"MotionSoundFix", 1, ini) ? 1 : 0;
     g_cfg.smokeFix = GetPrivateProfileIntW(L"Debug", L"SmokeFix", 0, ini) ? 1 : 0;  // [Fixes] SmokeFix of the 0.7.8 test builds is not read: unfinished
     g_cfg.fogFix = GetPrivateProfileIntW(L"Fixes", L"FogFix", 0, ini) ? 1 : 0;
     g_cfg.markerLightFix = GetPrivateProfileIntW(L"Fixes", L"MarkerLightFix", 1, ini) ? 1 : 0;

@@ -145,6 +145,17 @@ bool InstallQteFix() {
     return true;
 }
 
+bool InstallMotionMarkFix() {
+    const SiteDef& s = kSiteMotionMark;
+    if (!BytesMatch(s.va, s.bytes, s.len)) {
+        Log("stability: the motion marks at %08X differ from DP.exe 1.01b, left as they are", s.va);
+        return false;
+    }
+    if (!WriteCode(s.va, kMotionMarkOnce, s.len)) return false;
+    Log("stability: a step or another sound of a motion starts once, not again in every frame above 60 FPS");
+    return true;
+}
+
 bool InstallSuitFliesFix() {
     for (const SiteDef& s : kSiteSuitFlies)
         if (!BytesMatch(s.va, s.bytes, s.len)) {
@@ -196,6 +207,7 @@ bool InstallStability() {
     if (g_cfg.qteFix) any = InstallQteFix() || any;
     if (g_cfg.dartSpinFix) any = InstallDartSpinFix() || any;
     if (g_cfg.suitFliesFix) any = InstallSuitFliesFix() || any;
+    if (g_cfg.motionMarkFix) any = InstallMotionMarkFix() || any;
     // The window is not swapped for a white "not responding" ghost while a long load keeps the game thread busy.
     typedef void(WINAPI * GhostFn)();
     if (GhostFn ghost = (GhostFn)(void*)GetProcAddress(GetModuleHandleW(L"user32.dll"), "DisableProcessWindowsGhosting")) ghost();
