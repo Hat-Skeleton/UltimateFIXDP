@@ -161,6 +161,12 @@ port with the Xbox 360 original:
 - 🕰️ **Clocks at high FPS** — the pendulums swung by the frame, nearly seven
   times as fast at 200 FPS as at 30. Now a full swing takes two seconds at any
   frame rate. _Seen in the game (Steam)._
+- 📺 **TV static at high FPS** — a broken TV changed its static in every frame,
+  200 times a second at 200 FPS. Now it does so 30 times a second at any frame
+  rate. _Seen in the game (Steam)._
+- 📺 **Steady TV picture** (off by default) — a TV that shows a programme goes
+  between a lighter and a darker picture 30 times a second; with this the
+  lighter one stays. _Seen in the game (Steam)._
 - 👣 **Footsteps at high FPS** — above 60 FPS the game started the sound of a
   step, a blow or another movement two or three times in a row, and they
   distorted on top of each other. Now each starts once. _Heard in the game

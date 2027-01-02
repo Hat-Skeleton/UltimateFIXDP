@@ -824,6 +824,19 @@ inline size_t BuildMotionEndStub(uint8_t* out, uint32_t stubVa, uint32_t workerV
     return (size_t)(p - out);
 }
 
+// Jumped to from the start of a broken TV's step (kSiteTvStatic): goes back to the caller unless the byte at dueVa is set, otherwise
+// does the site's own 9 bytes (push ecx / push esi / mov esi, ecx / call the random number) and goes on behind them.
+inline size_t BuildTvStaticStub(uint8_t* out, uint32_t stubVa, uint32_t dueVa, const uint8_t* site, uint32_t siteVa) {
+    uint8_t* p = out;
+    *p++ = 0x80; *p++ = 0x3D; StubPut32(p, dueVa); *p++ = 0x00;  // cmp byte [due], 0
+    *p++ = 0x75; *p++ = 0x01; *p++ = 0xC3;                       // jne +1 / ret
+    for (int i = 0; i < 5; ++i) *p++ = site[i];
+    const uint32_t rel = (uint32_t)site[5] | (uint32_t)site[6] << 8 | (uint32_t)site[7] << 16 | (uint32_t)site[8] << 24;
+    StubPut32(p, siteVa + 9 + rel - (stubVa + (uint32_t)(p - out) + 4));
+    *p++ = 0xE9; StubPut32(p, siteVa + 9 - (stubVa + (uint32_t)(p - out) + 4));
+    return (size_t)(p - out);
+}
+
 // Called in place of an x87 instruction of 6 bytes with a constant in memory (kSiteSuitFlies): does it, then st0 x the frame delta.
 // <the instruction> / fmul dword [delta] / ret. No register and no flag changes.
 inline size_t BuildThenTimesDelta(uint8_t* out, const uint8_t* instruction, uint32_t deltaVa) {

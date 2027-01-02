@@ -208,6 +208,36 @@ bool InstallClockFix() {
     return true;
 }
 
+namespace {
+volatile u8 g_tvStaticDue = 1;  // read by the stub: the broken TVs take new static in this frame
+float g_tvStaticLeft = 0;
+}
+
+bool InstallTvStaticFix() {
+    const SiteDef& s = kSiteTvStatic;
+    if (!BytesMatch(s.va, s.bytes, s.len)) {
+        Log("stability: the static of a broken TV at %08X differs from DP.exe 1.01b, left as it is", s.va);
+        return false;
+    }
+    u8* stub = AllocStub(32);
+    if (!stub) return false;
+    BuildTvStaticStub(stub, (u32)(uintptr_t)stub, (u32)(uintptr_t)&g_tvStaticDue, s.bytes, s.va);
+    if (!PatchJump(s.va, s.bytes, s.len, stub)) return false;
+    Log("stability: the static of a broken TV changes 30 times a second");
+    return true;
+}
+
+bool InstallSteadyTv() {
+    const SiteDef& s = kSiteTvPicture;
+    if (!BytesMatch(s.va, s.bytes, s.len)) {
+        Log("stability: the picture of a TV at %08X differs from DP.exe 1.01b, left as it is", s.va);
+        return false;
+    }
+    if (!WriteCode(s.va, kTvFirstPicture, s.len)) return false;
+    Log("stability: the picture of a TV stands still");
+    return true;
+}
+
 bool InstallSuitFliesFix() {
     for (const SiteDef& s : kSiteSuitFlies)
         if (!BytesMatch(s.va, s.bytes, s.len)) {
@@ -262,6 +292,8 @@ bool InstallStability() {
     if (g_cfg.motionMarkFix) any = InstallMotionMarkFix() || any;
     if (g_cfg.motionEndFix) any = InstallMotionEndFix() || any;
     if (g_cfg.clockFix) any = InstallClockFix() || any;
+    if (g_cfg.tvStaticFix) any = InstallTvStaticFix() || any;
+    if (g_cfg.steadyTv) any = InstallSteadyTv() || any;
     // The window is not swapped for a white "not responding" ghost while a long load keeps the game thread busy.
     typedef void(WINAPI * GhostFn)();
     if (GhostFn ghost = (GhostFn)(void*)GetProcAddress(GetModuleHandleW(L"user32.dll"), "DisableProcessWindowsGhosting")) ghost();
@@ -310,6 +342,7 @@ void MemoryLine() {
 void StabilityFrame() {
     MemoryLine();
     LargeAddressFrame();
+    g_tvStaticDue = TimeAgain(g_tvStaticLeft, *(const volatile float*)(uintptr_t)kFrameDeltaVa, kStaticEvery);
     if (g_cfg.pinAudio && !g_audioPinned && g_pinTries < 600) {  // the sound engine exists by the first frame; ten seconds of tries at most
         ++g_pinTries;
         const bool x2 = Pin(L"XAudio2_7.dll"), xact = Pin(L"xactengine3_7.dll");

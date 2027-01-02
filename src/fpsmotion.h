@@ -55,4 +55,15 @@ inline float ClockWrap(float degrees) { return degrees < 0.f ? degrees + 360.f :
 constexpr float kWildHour = 2.f, kWildMinute = 4.9f;
 inline bool ClockTurned(float before, float after, float by) { return MotionAbs(ClockWrap(after - before) - by) < 0.01f; }
 
+// Something the game does in every frame, made for 30 frames a second: is it time again? `left` = the ticks (1/60 s) until then.
+constexpr float kStaticEvery = 2.f;
+inline bool TimeAgain(float& left, float ticks, float every) {
+    if (!(ticks > 0.f)) return false;
+    left -= ticks;
+    if (left > 0.001f) return false;
+    left += every;
+    if (!(left > 0.001f && left <= every)) left = every;  // a long frame: once, no catching up
+    return true;
+}
+
 }  // namespace ufx

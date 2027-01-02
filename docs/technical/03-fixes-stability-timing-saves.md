@@ -250,6 +250,15 @@ Background for the whole section. The game measures a frame with `QueryPerforman
 - **Code** — `src/fpsmotion.h` (`ClockSwing`), `src/modules/stability.cpp` (`InstallClockFix`), `kSiteClockStep` in `src/sites.h`.
 - **Status** — confirmed in the game by a player (Steam version): the pendulum. The wild hands were not looked at. Not run on the GOG version; its addresses are worked out from the code around them.
 
+### 1.19 The screens of TVs
+
+- **Symptom** — the static on the screen of a broken TV flickers too fast at a high frame rate.
+- **Cause** — the step of a broken TV (`CObjectBrokenTV`, `FUN_005B5680`) moves its picture to a random place in every frame, without the frame delta: 30 times a second on the console, 200 times at 200 FPS.
+- **Fix** — it takes a new place 30 times a second at any frame rate, and in every frame below that. `[Fixes] TvStaticFix=1`, switched at once.
+- **A TV that shows a programme** (`CObjectTVScreen`, `FUN_005B5590`) shimmers by design. Its texture holds the picture twice, the second a little darker, and the game goes from one to the other every 2 units of the frame delta: 30 times a second at any frame rate. `[Gameplay] SteadyTvPicture=1` (0 by default, switched at once) multiplies the number of the picture by 0 in place of 0.5 (`0x5B55FE`), so the lighter one stays; the programmes still change with the hour. The monitors (`FUN_005B5540`, `FUN_005B5AA0`) move by time too.
+- **Code** — `src/fpsmotion.h` (`TimeAgain`), `src/modules/stability.cpp` (`InstallTvStaticFix`, `InstallSteadyTv`), `BuildTvStaticStub` in `src/stubs.h`, `kSiteTvStatic` and `kSiteTvPicture` in `src/sites.h`.
+- **Status** — both confirmed in the game by a player (Steam version). Not run on the GOG version; its addresses are worked out from the code around it.
+
 ## 2. The 45 FPS problem: the missing-pad poll
 
 On some PCs the game sat at about 45 FPS with an idle video card. The mod's own sampling profiler (10.3) found 80% of the frame in `ntdll`: with no gamepad connected, Windows answers `joyGetPosEx(0)` only after looking through the device list (cfgmgr32, kernel calls), and the game asks every frame. The frame rate came back while the F10 menu was open because the pad poll is skipped there. All of the fixes below sit in the mod's hook of the `joyGetPosEx` import (`WINMM.dll`, slot at `0x76E250`).
@@ -639,6 +648,8 @@ These change no game behaviour. They are listed because they are how several fix
 | 1.16 Steps that sound several times | `[Fixes] MotionSoundFix` | 1 | confirmed (Steam) |
 | 1.17 Poses that tremble at the end of a motion | `[Fixes] MotionEndFix` | 1 | confirmed (Steam) |
 | 1.18 The pendulum of a clock | `[Fixes] ClockFix` | 1 | confirmed (Steam) |
+| 1.19 The static of a broken TV | `[Fixes] TvStaticFix` | 1 | confirmed (Steam) |
+| 1.19 A steady picture on TVs | `[Gameplay] SteadyTvPicture` | 0 | confirmed (Steam) |
 | 2.1 Missing-pad throttle | `[Input] ThrottleMissingPad` | 1 | confirmed |
 | 2.2 Missing-pad worker thread | `[Input] PadPollThread` | 1 | not confirmed |
 | 2.3 Only pad slot 0 | `[Input] OnlyFirstPad` | 1 | not confirmed |
