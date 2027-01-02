@@ -537,6 +537,13 @@ int main(int argc, char** argv) {
             Check(place == 0, "TV picture", "always the first");
         }
     }
+    {
+        // the steps of a height on the stage of the pause menu, York's 20 units included
+        const float h = ufx::kMenuStageHeight;
+        Check(nextafterf(h - 20, 0) - (h - 20) < 0.001f && nextafterf(-100000.f, 0) + 100000.f > 0.007f, "menu stage", "eight times finer than the game's");
+        Check(h + 50 < -10000.f, "menu stage", "stays under the height of things that fell out of the world");
+        Check(kSiteMenuStage.len == 6 && kSiteMenuStage.bytes[0] == 0xD9 && kSiteMenuStage.bytes[1] == 0x05 && Rd32(kSiteMenuStage.bytes + 2) == 0x7771E8, "menu stage", "the site loads a float from memory");
+    }
     // the flies: the site's own instruction, then x the frame delta
     for (const SiteDef& s : kSiteSuitFlies) {
         uint8_t f[16];

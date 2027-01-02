@@ -66,4 +66,8 @@ inline bool TimeAgain(float& left, float ticks, float every) {
     return true;
 }
 
+// The height of the pause menu's stage. At the game's -100,000 a float goes in steps of 1/128, which the face and the hands of York close
+// to the camera show; here in steps of 1/1024. Still under -10,000, where the game takes things for fallen out of the world.
+constexpr float kMenuStageHeight = -16000.f;
+
 }  // namespace ufx

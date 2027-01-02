@@ -227,6 +227,24 @@ bool InstallTvStaticFix() {
     return true;
 }
 
+namespace {
+volatile float g_menuStageHeight = kMenuStageHeight;  // read by the game's own instruction
+}
+
+bool InstallMenuStageFix() {
+    const SiteDef& s = kSiteMenuStage;
+    if (!BytesMatch(s.va, s.bytes, s.len)) {
+        Log("stability: the stage of the pause menu at %08X differs from DP.exe 1.01b, left as it is", s.va);
+        return false;
+    }
+    u8 code[6] = {0xD9, 0x05};
+    const u32 at = (u32)(uintptr_t)&g_menuStageHeight;
+    for (int i = 0; i < 4; ++i) code[2 + i] = (u8)(at >> (8 * i));
+    if (!WriteCode(s.va, code, s.len)) return false;
+    Log("stability: the stage of the pause menu stands nearer to zero, York does not tremble on it");
+    return true;
+}
+
 bool InstallSteadyTv() {
     const SiteDef& s = kSiteTvPicture;
     if (!BytesMatch(s.va, s.bytes, s.len)) {
@@ -293,6 +311,7 @@ bool InstallStability() {
     if (g_cfg.motionEndFix) any = InstallMotionEndFix() || any;
     if (g_cfg.clockFix) any = InstallClockFix() || any;
     if (g_cfg.tvStaticFix) any = InstallTvStaticFix() || any;
+    if (g_cfg.menuStageFix) any = InstallMenuStageFix() || any;
     if (g_cfg.steadyTv) any = InstallSteadyTv() || any;
     // The window is not swapped for a white "not responding" ghost while a long load keeps the game thread busy.
     typedef void(WINAPI * GhostFn)();

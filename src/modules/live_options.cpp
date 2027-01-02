@@ -19,13 +19,14 @@ bool InstallMotionEndFix();  // stability.cpp
 bool InstallClockFix();      // stability.cpp
 bool InstallTvStaticFix();   // stability.cpp
 bool InstallSteadyTv();      // stability.cpp
+bool InstallMenuStageFix();  // stability.cpp
 bool InstallFasterLoading(); // stability.cpp
 bool InstallAimTolerance();  // gameplay.cpp
 bool InstallLockOnAim();     // gameplay.cpp
 
 namespace {
 
-constexpr int kMostBytes = 32, kOptions = 14;
+constexpr int kMostBytes = 32, kOptions = 15;
 
 struct Option {
     const int* value;
@@ -49,6 +50,7 @@ const Option kOption[kOptions] = {
     {&g_cfg.clockFix, 1, InstallClockFix, &kSiteClockStep, 1, nullptr, "ClockFix"},
     {&g_cfg.tvStaticFix, 1, InstallTvStaticFix, &kSiteTvStatic, 1, nullptr, "TvStaticFix"},
     {&g_cfg.steadyTv, 1, InstallSteadyTv, &kSiteTvPicture, 1, nullptr, "SteadyTvPicture"},
+    {&g_cfg.menuStageFix, 1, InstallMenuStageFix, &kSiteMenuStage, 1, nullptr, "MenuStageFix"},
     {&g_cfg.fasterLoading, 1, InstallFasterLoading, &kSiteLoaderSleep, 1, nullptr, "FasterLoading"},
     {&g_cfg.aimTolerance, 1, InstallAimTolerance, &kSiteAimH, 1, &kSiteAimV, "AimTolerance"},
     {&g_cfg.lockOnAim, 1, InstallLockOnAim, &kSiteLockOnDrop, 1, &kSiteLockOnHeight, "LockOnAim"},

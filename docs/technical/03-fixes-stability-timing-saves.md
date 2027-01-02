@@ -259,6 +259,14 @@ Background for the whole section. The game measures a frame with `QueryPerforman
 - **Code** — `src/fpsmotion.h` (`TimeAgain`), `src/modules/stability.cpp` (`InstallTvStaticFix`, `InstallSteadyTv`), `BuildTvStaticStub` in `src/stubs.h`, `kSiteTvStatic` and `kSiteTvPicture` in `src/sites.h`.
 - **Status** — both confirmed in the game by a player (Steam version). Not run on the GOG version; its addresses are worked out from the code around it.
 
+### 1.20 York trembles in the pause menu and while he smokes
+
+- **Symptom** — while York smokes to pass the time his hands, eyes and hair shake, at any frame rate.
+- **Cause** — the scene is a page of the pause menu (`FUN_00662130`, called by `FUN_006516E0`), and the menu builds its stage at 0, -100000, 0 (`0x65218E`). A float goes there in steps of 1/128 of a unit, about a millimetre on York, and the camera is some nine units away. Recorded from a running game: the heights of his bones change only in such steps while the other two axes move smoothly; the motion itself runs evenly.
+- **Fix** — the stage stands at -16000, where the steps are 1/1024. The figures, the curtain and the camera take their places from it. It stays under -10000, where the game takes things for fallen out of the world (`0x52ED11`, `0x57BBD0`), and far enough from the world not to have it in view. `[Fixes] MenuStageFix=1`, from the next opening of the menu on.
+- **Code** — `kMenuStageHeight` in `src/fpsmotion.h`, `src/modules/stability.cpp` (`InstallMenuStageFix`), `kSiteMenuStage` in `src/sites.h`.
+- **Status** — confirmed in the game by a player (Steam version). Not run on the GOG version; its addresses are worked out from the code around them.
+
 ## 2. The 45 FPS problem: the missing-pad poll
 
 On some PCs the game sat at about 45 FPS with an idle video card. The mod's own sampling profiler (10.3) found 80% of the frame in `ntdll`: with no gamepad connected, Windows answers `joyGetPosEx(0)` only after looking through the device list (cfgmgr32, kernel calls), and the game asks every frame. The frame rate came back while the F10 menu was open because the pad poll is skipped there. All of the fixes below sit in the mod's hook of the `joyGetPosEx` import (`WINMM.dll`, slot at `0x76E250`).
@@ -650,6 +658,7 @@ These change no game behaviour. They are listed because they are how several fix
 | 1.18 The pendulum of a clock | `[Fixes] ClockFix` | 1 | confirmed (Steam) |
 | 1.19 The static of a broken TV | `[Fixes] TvStaticFix` | 1 | confirmed (Steam) |
 | 1.19 A steady picture on TVs | `[Gameplay] SteadyTvPicture` | 0 | confirmed (Steam) |
+| 1.20 York trembles in the pause menu | `[Fixes] MenuStageFix` | 1 | confirmed (Steam) |
 | 2.1 Missing-pad throttle | `[Input] ThrottleMissingPad` | 1 | confirmed |
 | 2.2 Missing-pad worker thread | `[Input] PadPollThread` | 1 | not confirmed |
 | 2.3 Only pad slot 0 | `[Input] OnlyFirstPad` | 1 | not confirmed |

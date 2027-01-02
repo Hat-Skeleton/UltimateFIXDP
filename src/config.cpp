@@ -103,6 +103,9 @@ static const char kDefaultIni[] =
     "ClockFix=1\r\n"
     "; 1 = the static on the screen of a broken TV changes 30 times a second. The game changes it in every frame.\r\n"
     "TvStaticFix=1\r\n"
+    "; 1 = York does not tremble in the pause menu and while he smokes to pass the time. The game puts that stage 100,000 units under\r\n"
+    "; the world, where its numbers are too coarse. From the next opening of the menu on.\r\n"
+    "MenuStageFix=1\r\n"
     "; Experiment, no visible change yet: 1 = smoke volumes (the doorways of the prologue) are not drawn into the G-buffer.\r\n"
     "FogFix=0\r\n"
     "; 1 = the light pillar of an objective is half transparent, as its texture says. The game draws it without blending when\r\n"
@@ -1522,6 +1525,7 @@ void LoadConfig(const wchar_t* ini) {
     g_cfg.motionMarkFix = GetPrivateProfileIntW(L"Fixes", L"MotionSoundFix", 1, ini) ? 1 : 0;
     g_cfg.motionEndFix = GetPrivateProfileIntW(L"Fixes", L"MotionEndFix", 1, ini) ? 1 : 0;
     g_cfg.clockFix = GetPrivateProfileIntW(L"Fixes", L"ClockFix", 1, ini) ? 1 : 0;
+    g_cfg.menuStageFix = GetPrivateProfileIntW(L"Fixes", L"MenuStageFix", 1, ini) ? 1 : 0;
     g_cfg.tvStaticFix = GetPrivateProfileIntW(L"Fixes", L"TvStaticFix", 1, ini) ? 1 : 0;
     g_cfg.smokeFix = GetPrivateProfileIntW(L"Debug", L"SmokeFix", 0, ini) ? 1 : 0;  // [Fixes] SmokeFix of the 0.7.8 test builds is not read: unfinished
     g_cfg.fogFix = GetPrivateProfileIntW(L"Fixes", L"FogFix", 0, ini) ? 1 : 0;

@@ -167,6 +167,9 @@ port with the Xbox 360 original:
 - 📺 **Steady TV picture** (off by default) — a TV that shows a programme goes
   between a lighter and a darker picture 30 times a second; with this the
   lighter one stays. _Seen in the game (Steam)._
+- 🚬 **York stands still in the pause menu** — his hands, eyes and hair trembled
+  there, most of all while he smokes to pass the time: the game shows that
+  scene where its numbers are too coarse. _Seen in the game (Steam)._
 - 👣 **Footsteps at high FPS** — above 60 FPS the game started the sound of a
   step, a blow or another movement two or three times in a row, and they
   distorted on top of each other. Now each starts once. _Heard in the game

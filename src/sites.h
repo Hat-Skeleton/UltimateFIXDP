@@ -934,6 +934,9 @@ constexpr SiteDef kSiteMotionEnd[2] = {
 // +480h = the pendulum's speed and angle, +488h and +490h = the angles of the hands. Only the hands of kind 2 use the frame delta.
 constexpr SiteDef kSiteClockStep = {"clock: its step", 0x5C94C6, 5, {0xE8, 0xE5, 0x7C, 0xF9, 0xFF}};
 constexpr uint32_t kClockStepFn = 0x5611B0;
+// The pause menu puts its stage at 0, -100000, 0 (`fld dword [007771E8h]`); York, the one who smokes, the curtain and the camera take
+// their places from it.
+constexpr SiteDef kSiteMenuStage = {"pause menu: the height of its stage", 0x65218E, 6, {0xD9, 0x05, 0xE8, 0x71, 0x77, 0x00}};
 // The step of a TV with a programme (CObjectTVScreen, slot 34): every 2 ticks the number of the picture, 0 or 1, x 0.5 (`fmul qword`) is
 // the place of the picture in the texture. x 0 (`fldz / fmulp` and two NOPs) always gives the first picture.
 constexpr SiteDef kSiteTvPicture = {"TV: which picture", 0x5B55FE, 6, {0xDC, 0x0D, 0xB0, 0x02, 0x77, 0x00}};
@@ -1352,7 +1355,7 @@ constexpr const SiteDef* kAllSites[] = {
     &kSiteQuestShop,
     &kSiteQuestBegin,
     &kSiteSoundEffect, &kSiteSoundMusic, &kSiteSoundAreaMusic, &kSiteSoundStop,
-    &kSiteMotionEnd[0], &kSiteMotionEnd[1], &kSiteClockStep, &kSiteTvStatic, &kSiteTvPicture, &kSiteMotionMark, &kSiteSuitFlies[0], &kSiteSuitFlies[1], &kSiteDartSpin[0], &kSiteDartSpin[1], &kSiteDartSpin[2], &kSiteDartSpin[3], &kSiteDartSpin[4], &kSiteDartBoard, &kSiteDrawAsked, &kSiteFoeMade, &kSiteFoeHit, &kSiteStoryDrop, &kSiteStoryPlace, &kSiteStoryGot, &kSiteStoryWindow, &kSiteStoryDoor, &kSiteStoryUpdate, &kSiteStoryScripts, &kSiteStoryStart, &kSiteStoryCommand, &kSiteStoryChoice, &kSiteStoryButtons, &kSiteStorySkip, &kSiteStorySkipEnter, &kSiteStorySceneSkip, &kSiteStoryMovieEnter, &kSiteStoryLoad, &kSiteStoryNew, &kSiteStoryReplay, &kSiteStoryRetry, &kSiteStoryShop, &kSiteTitleUpdate, &kSiteTitleDraw, &kSiteTitleConfirm, &kSiteTitleUp, &kSiteTitleDown, &kSiteTitleRow, &kSiteFoeStep, &kSiteStoryMovieSkip[0], &kSiteStoryMovieSkip[1], &kSiteStoryPage[0], &kSiteStoryPage[1], &kSiteStoryPage[2], &kSiteStoryPage[3], &kSiteStoryProfileSkip[0], &kSiteStoryProfileSkip[1], &kSiteStoryProfileSkip[2], &kSiteStoryProfileSkip[3],
+    &kSiteMotionEnd[0], &kSiteMotionEnd[1], &kSiteClockStep, &kSiteTvStatic, &kSiteTvPicture, &kSiteMenuStage, &kSiteMotionMark, &kSiteSuitFlies[0], &kSiteSuitFlies[1], &kSiteDartSpin[0], &kSiteDartSpin[1], &kSiteDartSpin[2], &kSiteDartSpin[3], &kSiteDartSpin[4], &kSiteDartBoard, &kSiteDrawAsked, &kSiteFoeMade, &kSiteFoeHit, &kSiteStoryDrop, &kSiteStoryPlace, &kSiteStoryGot, &kSiteStoryWindow, &kSiteStoryDoor, &kSiteStoryUpdate, &kSiteStoryScripts, &kSiteStoryStart, &kSiteStoryCommand, &kSiteStoryChoice, &kSiteStoryButtons, &kSiteStorySkip, &kSiteStorySkipEnter, &kSiteStorySceneSkip, &kSiteStoryMovieEnter, &kSiteStoryLoad, &kSiteStoryNew, &kSiteStoryReplay, &kSiteStoryRetry, &kSiteStoryShop, &kSiteTitleUpdate, &kSiteTitleDraw, &kSiteTitleConfirm, &kSiteTitleUp, &kSiteTitleDown, &kSiteTitleRow, &kSiteFoeStep, &kSiteStoryMovieSkip[0], &kSiteStoryMovieSkip[1], &kSiteStoryPage[0], &kSiteStoryPage[1], &kSiteStoryPage[2], &kSiteStoryPage[3], &kSiteStoryProfileSkip[0], &kSiteStoryProfileSkip[1], &kSiteStoryProfileSkip[2], &kSiteStoryProfileSkip[3],
     &kSiteCascadeFitCall, &kSiteCascadeFitCallWorld,
     &kSiteGetInCall, &kSiteGetOutCall, &kSiteGetInJump, &kSiteGetOutCall2,
     &kSiteCarSkip, &kCarSkipChecks[0], &kCarSkipChecks[1],

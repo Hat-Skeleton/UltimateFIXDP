@@ -120,6 +120,7 @@ const Place kPlaces[] = {
     {L"Звуки кроків на високому FPS", kWorldPlay, 0, {L"Кожен крок звучить один раз", L"Each step sounds once"}},
     {L"Пози не тремтять на високому FPS", kWorldPlay, 0, {L"Кришка запальнички не трясеться", L"The lighter's lid does not shake"}},
     {L"Годинники на високому FPS", kWorldPlay, 0, {L"Маятник іде за часом", L"The pendulum keeps time"}},
+    {L"Йорк не тремтить у меню паузи", kWorldPlay, 0, {L"І коли курить, щоб згаяти час", L"Also while he smokes to pass time"}},
     {L"Телевізійний шум на високому FPS", kWorldPlay, 0, {L"Змінюється як на 30 к/с", L"It changes as at 30 fps"}},
     {L"Телевізори без мерехтіння", kWorldPlay, 0, {L"Картинка стоїть рівно", L"The picture does not shimmer"}},
     {L"Мухи на високому FPS", kWorldPlay, 0, {L"Літають як на 60 к/с", L"They fly as at 60 fps"}},
